@@ -14,7 +14,8 @@ each in a worktree of its own, and coordinate on the board
 
 NixOS needs the FHS environment of `shell.nix` (a C compiler for `pyhyphen`,
 the libraries the PyTorch/Qt wheels load at their ordinary paths). `uv` takes
-its own Python 3.12, as CI does. Every command goes through it:
+its own Python 3.12 (downloaded on first use), as CI does. The environment
+has no NVIDIA driver: it is for CPU work; GPU runs are on the GPU PC. Every command goes through it:
 
 ```
 nix-shell --run "ultrasinger-env -c '<command>'"
@@ -31,7 +32,7 @@ nix-shell --run "ultrasinger-env -c 'uv run pytest --import-mode=append -q pytes
 `nix-shell` alone opens an interactive shell in the environment, where the
 commands need no wrapper. The first start builds the environment (a few
 minutes); later ones are instant. `gh` is in it, and a `gh auth login` outside
-it is kept. The full suite on main: 3157 passed, 64 skipped, about 2.5 minutes.
+it is kept. The full suite on main: 3826 passed, 28 skipped (Windows-only and manual tests), about 2.5 minutes.
 
 `tools/agent_board.py` needs only Python 3: it works without the environment.
 

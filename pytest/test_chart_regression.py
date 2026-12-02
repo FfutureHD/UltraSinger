@@ -6,7 +6,7 @@ pitch detection, named as ``transcribe_audio`` and ``pitch_audio`` name them, fo
 ``cache_override_path``; the separation; the forced alignment of the synced lyrics), the lyrics
 and song databases by stored answers. What it writes is compared with the copies in
 ``pytest/fixtures/chart_regression/expected``. A change that is meant to change charts
-rewrites the copies: ``UPDATE_CHART_FIXTURES=1 pytest pytest/test_chart_regression.py``, and the
+rewrites the copies: ``UPDATE_CHART_FIXTURES=1 pytest --import-mode=append pytest/test_chart_regression.py``, and the
 diff of the copies is the review of the change."""
 
 import contextlib
@@ -16,6 +16,7 @@ import os
 import re
 import shutil
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -26,7 +27,7 @@ from modules.Pitcher.pitched_data import PitchedData
 from modules.Speech_Recognition.TranscriptionResult import TranscriptionResult
 
 FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "chart_regression")
-sys.path.insert(0, FIXTURES)
+sys.path.append(FIXTURES)
 import clips  # noqa: E402  (the fixtures folder is no package)
 
 EXPECTED = os.path.join(FIXTURES, "expected")
@@ -116,6 +117,15 @@ def _convert_case(case, tmp_path, monkeypatch):
     found = LyricsInfo(**lyrics) if lyrics_kind != NO_LYRICS else None
 
     _cache_files(str(cache), clip)
+
+    def no_model(name):
+        def refuse(*args, **kwargs):
+            raise AssertionError(f"{name} ran: a stored result was not found under the name the pipeline looks for")
+        return refuse
+
+    for name in ("transcribe_with_whisper", "transcribe_with_qwen3", "get_pitch_with_file"):
+        monkeypatch.setattr(us, name, no_model(name))
+    monkeypatch.delenv("CUBLAS_WORKSPACE_CONFIG", raising=False)  # the info file names it
     monkeypatch.setattr(us.conversion_cache, "content_key", lambda path: CONTENT_KEY)
     monkeypatch.setattr(us, "search_musicbrainz",
                         lambda *args, **kwargs: SongInfo(title=info["title"], artist=info["artist"], year="2024",
@@ -164,7 +174,7 @@ def test_chart_is_unchanged(case, tmp_path, monkeypatch):
             with open(os.path.join(expected, name), "wb") as file:
                 file.write(data)
         return
-    stored = {name: open(os.path.join(expected, name), "rb").read() for name in sorted(os.listdir(expected))}
+    stored = {name: Path(expected, name).read_bytes() for name in sorted(os.listdir(expected))}
     assert sorted(written) == sorted(stored), "the files written differ from the stored copies"
     for name in stored:
         assert written[name] == stored[name], (

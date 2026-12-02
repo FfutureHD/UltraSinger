@@ -13,7 +13,6 @@ import json
 import math
 import os
 import struct
-import sys
 import wave
 
 import librosa
@@ -163,4 +162,3 @@ def write_fixtures():
 
 if __name__ == "__main__":
     write_fixtures()
-    sys.exit(0)

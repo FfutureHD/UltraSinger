@@ -17,7 +17,7 @@ the same, byte for byte, through the refactors (steps C2 and later).
 A change that is meant to change charts rewrites `expected/`:
 
 ```
-UPDATE_CHART_FIXTURES=1 pytest --import-mode=append pytest/test_chart_regression.py
+UPDATE_CHART_FIXTURES=1 uv run pytest --import-mode=append pytest/test_chart_regression.py
 ```
 
 and the diff of `expected/` goes into the pull request (the chart gate of

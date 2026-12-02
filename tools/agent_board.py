@@ -7,6 +7,10 @@ folder of the repository (``.git/agents/``), which every worktree sees at
 once and which is never committed. ``steps.md``, which is committed, holds
 the plan and marks the steps that are done.
 
+Several agents may run in the main checkout, so there every command names
+its agent (``--as <name>``). A step's worktree knows the agent that claimed
+the step, and the commands run there need no name.
+
 A step is claimed before work on it starts. A claim is refused while a step
 it depends on is not done, and while another claimed step changes the same
 files (its areas), until the agent has written to the agent of that step
@@ -17,10 +21,10 @@ steps change.
 Only the standard library is used: the board works before the project's
 environment does.
 
-Usage (in the repository or any of its worktrees):
+Usage (in the main checkout, with --as; in a step's worktree, without):
     python3 tools/agent_board.py register --name ada --session "ada"
-    python3 tools/agent_board.py status
-    python3 tools/agent_board.py claim C2 --worktree
+    python3 tools/agent_board.py --as ada status
+    python3 tools/agent_board.py --as ada claim C2 --worktree
     python3 tools/agent_board.py inbox
     python3 tools/agent_board.py post "run() now calls _word_steps()" --step C2
     python3 tools/agent_board.py post "May I move _align_plain_lyrics?" --to bob --kind question
@@ -38,13 +42,14 @@ import re
 import subprocess
 import sys
 import unicodedata
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
 try:
     import fcntl
-except ImportError:  # Windows: the messages file is appended to without a lock
+except ImportError:  # Windows: no locks, so two messages posted at once can get the same number
     fcntl = None
 
 STEPS_FILE = "steps.md"
@@ -183,18 +188,38 @@ def _slug(title: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text).strip("-")[:40].rstrip("-") or "step"
 
 
-def _write_json(path: Path, data: dict) -> None:
+def _write_text(path: Path, text: str) -> None:
     """Written whole or not at all: another agent never reads half a file."""
     temporary = path.with_name(f".{path.name}.{os.getpid()}")
-    temporary.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    temporary.write_text(text, encoding="utf-8")
     os.replace(temporary, path)
+
+
+def _write_json(path: Path, data: dict) -> None:
+    _write_text(path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+
+
+@contextmanager
+def _locked(path: Path):
+    """Only one agent at a time between the check of the claims and the new claim."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a", encoding="utf-8") as file:
+        if fcntl:
+            fcntl.flock(file, fcntl.LOCK_EX)
+        yield
+
+
+def _check_name(name: str) -> str:
+    if not _NAME.match(name) or name == EVERYONE:
+        raise BoardError(f"{name!r} is no name for an agent: letters, digits, - and _, up to 32")
+    return name
 
 
 class Board:
     def __init__(self, cwd: Path | None = None, root: Path | None = None):
         self.cwd = Path(cwd or Path.cwd())
-        common = Path(_git("rev-parse", "--path-format=absolute", "--git-common-dir", cwd=self.cwd))
-        self.root = Path(root) if root else common / BOARD_FOLDER
+        self.common = Path(_git("rev-parse", "--path-format=absolute", "--git-common-dir", cwd=self.cwd))
+        self.root = Path(root) if root else self.common / BOARD_FOLDER
         self.claims_folder = self.root / "claims"
         self.agents_folder = self.root / "agents"
         self.read_folder = self.root / "read"
@@ -202,30 +227,48 @@ class Board:
 
     # -- who is asking ------------------------------------------------------
 
-    def _identity_file(self, cwd: Path | None = None) -> Path:
-        return Path(_git("rev-parse", "--path-format=absolute", "--git-dir", cwd=cwd or self.cwd)) / "agent-name"
+    def _git_dir(self, cwd: Path | None = None) -> Path:
+        return Path(_git("rev-parse", "--path-format=absolute", "--git-dir", cwd=cwd or self.cwd))
+
+    def _identity_file(self, cwd: Path | None = None) -> Path | None:
+        """Where a step's worktree keeps the name of its agent; none in the
+        main checkout, which several agents share."""
+        git_dir = self._git_dir(cwd)
+        return None if git_dir == self.common else git_dir / "agent-name"
 
     def whoami(self, name: str | None = None) -> str:
         if name:
-            return name
+            return _check_name(name)
         file = self._identity_file()
-        if file.is_file():
+        if file is not None and file.is_file():
             return file.read_text(encoding="utf-8").strip()
-        raise BoardError("register first: python3 tools/agent_board.py register --name <name>")
+        if file is None:
+            raise BoardError("say which agent you are: --as <name> (always in the main checkout, which "
+                             "several agents share; register the name first)")
+        raise BoardError("this worktree has no agent: --as <name>")
 
-    def register(self, name: str, session: str | None = None) -> dict:
-        if not _NAME.match(name) or name == EVERYONE:
-            raise BoardError(f"{name!r} is no name for an agent: letters, digits, - and _, up to 32")
+    def register(self, name: str, session: str | None = None, again: bool = False) -> dict:
+        _check_name(name)
+        file = self.agents_folder / f"{name}.json"
+        if file.exists() and not again:
+            raise BoardError(f"{name} is registered already: pick another name, or --again when it is you "
+                             f"in a new session")
         self.agents_folder.mkdir(parents=True, exist_ok=True)
-        agent = {"name": name, "session": session, "worktree": str(self.cwd), "registered": _now()}
-        _write_json(self.agents_folder / f"{name}.json", agent)
-        self._identity_file().write_text(name + "\n", encoding="utf-8")
+        agent = {"name": name, "session": session, "registered": _now()}
+        _write_json(file, agent)
+        identity = self._identity_file()
+        if identity is not None:
+            identity.write_text(name + "\n", encoding="utf-8")
         return agent
 
     def agents(self) -> list[dict]:
         return list(self._records(self.agents_folder).values())
 
     # -- steps --------------------------------------------------------------
+
+    def worktree_steps_file(self) -> str:
+        """The steps.md of this worktree, as the agent edits it."""
+        return str(Path(_git("rev-parse", "--show-toplevel", cwd=self.cwd)) / STEPS_FILE)
 
     def load_steps(self, steps_file: str | None = None, fetch: bool = True) -> tuple[list[Step], str]:
         """The steps of main as the remote has it (where the merged pull
@@ -280,7 +323,20 @@ class Board:
         return records
 
     def claims(self) -> dict[str, dict]:
-        return self._records(self.claims_folder)
+        """The claims; one that cannot be read (left half-written) is still a
+        claim, which ``release --force`` removes."""
+        claims = {}
+        if self.claims_folder.is_dir():
+            for file in sorted(self.claims_folder.glob("*.json")):
+                try:
+                    claim = json.loads(file.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    claim = None
+                if not isinstance(claim, dict):
+                    claim = {"step": file.stem, "agent": "?", "state": "unreadable", "areas": [],
+                             "note": f"cannot be read: release {file.stem} --force"}
+                claims[file.stem] = claim
+        return claims
 
     def overlapping_claims(self, step: Step) -> dict[str, dict]:
         return {step_id: claim for step_id, claim in self.claims().items()
@@ -295,37 +351,48 @@ class Board:
         if waiting and not force:
             raise BoardError(f"{step.id} waits for {', '.join(waiting)} (--force claims it anyway, "
                              f"only when the owner said so)")
-        claims = self.claims()
-        if step.id in claims:
-            raise BoardError(f"{step.id} is claimed by {claims[step.id].get('agent')}")
-        overlapping = self.overlapping_claims(step)
-        if overlapping and not overlap_ok:
-            others = ", ".join(f"{step_id} ({claim.get('agent')})" for step_id, claim in overlapping.items())
-            raise BoardError(f"{step.id} changes files that {others} change too. Write to them first "
-                             f"(post --to <name> --step {step.id} --kind question ...), agree who changes "
-                             f"what, then claim with --overlap-ok")
-        branch = f"agent/{step.id.lower()}-{_slug(step.title)}"
         path = self._worktree_path(step) if worktree else None
-        record = {"step": step.id, "title": step.title, "agent": agent, "branch": branch,
-                  "worktree": str(path) if path else str(self.cwd), "areas": step.areas,
-                  "state": "working", "claimed": _now(), "updated": _now()}
-        self.claims_folder.mkdir(parents=True, exist_ok=True)
-        try:
-            descriptor = os.open(self.claims_folder / f"{step.id}.json", os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
-        except FileExistsError:
-            raise BoardError(f"{step.id} was claimed by another agent a moment ago") from None
-        with os.fdopen(descriptor, "w", encoding="utf-8") as file:
-            json.dump(record, file, indent=2, ensure_ascii=False)
+        # Without a worktree of its own, the step is worked on in the branch checked out here
+        branch = (f"agent/{step.id.lower()}-{_slug(step.title)}" if path
+                  else _git("branch", "--show-current", cwd=self.cwd, check=False) or "HEAD")
+        claim_file = self.claims_folder / f"{step.id}.json"
+        with _locked(self.claims_folder / ".lock"):
+            claims = self.claims()
+            if step.id in claims:
+                raise BoardError(f"{step.id} is claimed by {claims[step.id].get('agent')}")
+            overlapping = self.overlapping_claims(step)
+            if overlapping and not overlap_ok:
+                others = ", ".join(f"{step_id} ({claim.get('agent')})" for step_id, claim in overlapping.items())
+                raise BoardError(f"{step.id} changes files that {others} change too. Write to them first "
+                                 f"(post --to <name> --step {step.id} --kind question ...), agree who changes "
+                                 f"what, then claim with --overlap-ok")
+            record = {"step": step.id, "title": step.title, "agent": agent, "branch": branch,
+                      "worktree": str(path) if path else str(self.cwd), "areas": step.areas,
+                      "state": "working", "claimed": _now(), "updated": _now()}
+            # Published whole in one step (a link fails when the file exists), so
+            # no agent ever sees a claim without its record
+            temporary = claim_file.with_name(f".{claim_file.name}.{os.getpid()}")
+            temporary.write_text(json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            try:
+                os.link(temporary, claim_file)
+            except FileExistsError:
+                raise BoardError(f"{step.id} was claimed by another agent a moment ago") from None
+            finally:
+                temporary.unlink(missing_ok=True)
+        continued = False
         if path:
             try:
-                self._add_worktree(path, branch, agent)
-            except BoardError:
-                (self.claims_folder / f"{step.id}.json").unlink(missing_ok=True)
+                continued = self._add_worktree(path, branch, agent)
+            except (BoardError, OSError):
+                claim_file.unlink(missing_ok=True)
                 raise
         note = f"claimed {step.id} · {step.title}"
+        if continued:
+            note += f" (continues {branch})"
         if overlapping:
             note += " (shares files with " + ", ".join(overlapping) + ")"
         self.post(agent, note, step=step.id)
+        record["continued"] = continued
         return record
 
     def _worktree_path(self, step: Step) -> Path:
@@ -333,15 +400,26 @@ class Board:
         first = _git("worktree", "list", "--porcelain", cwd=self.cwd).splitlines()[0]
         return Path(first.split(" ", 1)[1]).parent / WORKTREES_FOLDER / step.id
 
-    def _add_worktree(self, path: Path, branch: str, agent: str) -> None:
+    def _add_worktree(self, path: Path, branch: str, agent: str) -> bool:
+        """A worktree for the step at ``path``; whether it continues the
+        branch of an earlier claim (one that was given back undone)."""
         if path.exists():
             raise BoardError(f"{path} exists already: remove it (git worktree remove) or work in it")
-        base = next((ref for ref in ("origin/main", "main")
-                     if _git("rev-parse", "--verify", "--quiet", ref, cwd=self.cwd, check=False)), "HEAD")
         path.parent.mkdir(parents=True, exist_ok=True)
-        _git("worktree", "add", "-b", branch, str(path), base, cwd=self.cwd)
+        continued = bool(_git("rev-parse", "--verify", "--quiet", f"refs/heads/{branch}", cwd=self.cwd, check=False))
+        if continued:
+            _git("worktree", "add", str(path), branch, cwd=self.cwd)
+        else:
+            base = next((ref for ref in ("origin/main", "main")
+                         if _git("rev-parse", "--verify", "--quiet", ref, cwd=self.cwd, check=False)), "HEAD")
+            _git("worktree", "add", "-b", branch, str(path), base, cwd=self.cwd)
         # The new worktree knows who works in it
-        self._identity_file(path).write_text(agent + "\n", encoding="utf-8")
+        try:
+            self._identity_file(path).write_text(agent + "\n", encoding="utf-8")
+        except OSError as e:
+            _git("worktree", "remove", "--force", str(path), cwd=self.cwd, check=False)
+            raise BoardError(f"could not name the agent of the worktree {path}: {e}") from None
+        return continued
 
     def _own_claim(self, step_id: str, agent: str, force: bool) -> tuple[Path, dict]:
         file = self.claims_folder / f"{step_id}.json"
@@ -431,7 +509,7 @@ class Board:
         new = [message for message in messages if message["id"] > cursor and for_me(message)]
         if not peek and messages:
             self.read_folder.mkdir(parents=True, exist_ok=True)
-            cursor_file.write_text(str(max(message["id"] for message in messages)), encoding="utf-8")
+            _write_text(cursor_file, str(max(message["id"] for message in messages)))
         return new
 
 
@@ -493,9 +571,10 @@ def build_parser() -> argparse.ArgumentParser:
     register = commands.add_parser("register", help="name the agent that works in this worktree")
     register.add_argument("--name", required=True)
     register.add_argument("--session", help="its name for SendMessage (as ListAgents shows it)")
+    register.add_argument("--again", action="store_true", help="register a name already on the board (yours, in a new session)")
 
     commands.add_parser("status", help="ready, claimed, waiting and done steps; the agents")
-    commands.add_parser("check", help=f"check {STEPS_FILE}")
+    commands.add_parser("check", help=f"check the {STEPS_FILE} of this worktree")
 
     claim = commands.add_parser("claim", help="claim a step")
     claim.add_argument("step")
@@ -538,10 +617,12 @@ def main(argv: list[str] | None = None, cwd: Path | None = None) -> int:
     try:
         board = Board(cwd=cwd, root=Path(args.board) if args.board else None)
         if args.command == "register":
-            board.register(args.name, args.session)
+            board.register(args.name, args.session, again=args.again)
             print(f"Registered {args.name} for {board.cwd}")
             return 0
-        steps, source = board.load_steps(args.steps, fetch=not args.no_fetch)
+        # check: the steps as this worktree has them (an edit is checked before it is committed)
+        steps_file = args.steps or (board.worktree_steps_file() if args.command == "check" else None)
+        steps, source = board.load_steps(steps_file, fetch=not args.no_fetch)
         if args.command == "check":
             problems = check_steps(steps)
             for problem in problems:
@@ -565,7 +646,9 @@ def main(argv: list[str] | None = None, cwd: Path | None = None) -> int:
         if args.command == "claim":
             record = board.claim(args.step, agent, steps, overlap_ok=args.overlap_ok, force=args.force,
                                  worktree=args.worktree)
-            print(f"{agent} claimed {args.step}. Branch {record['branch']}, worktree {record['worktree']}")
+            print(f"{agent} claimed {args.step}. Branch {record['branch']}"
+                  + (" (continues the work of an earlier claim)" if record["continued"] else "")
+                  + f", worktree {record['worktree']}")
             step = Board._step(steps, args.step)
             if step.changes_charts.lower().startswith("yes"):
                 print("This step changes charts: it needs a benchmark before merging (CLAUDE.md, Chart gate).")

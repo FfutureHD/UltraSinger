@@ -30,21 +30,26 @@ uv run pytest --import-mode=append -q pytest/<the tests of your step>  # while w
 ## The workflow of a step
 
 1. **Register** once per session: `python3 tools/agent_board.py register --name <name> --session <your name in ListAgents>`.
-   Pick a short name that no other agent on the board has.
-2. **Read** `python3 tools/agent_board.py status` and `inbox`.
+   Pick a short name that no other agent on the board has (the board refuses
+   a name it has; `--again` is for your own name in a new session).
+2. **Read** `python3 tools/agent_board.py --as <name> status` and `--as <name> inbox`.
+   In the main checkout, which several agents share, every command names
+   you with `--as <name>`; in your step's worktree the board knows you.
 3. **Pick** the first ready step (the order of `steps.md` is the priority)
    that does not share files with a claimed step. If every ready step shares
    files, write to the agent of the other step before claiming (below).
-4. **Claim** it: `python3 tools/agent_board.py claim <step> --worktree`. This
-   makes the branch `agent/<step>-…` from `origin/main` and the worktree
-   `../UltraSinger-worktrees/<step>`. Work only there; never edit the main
+4. **Claim** it: `python3 tools/agent_board.py --as <name> claim <step> --worktree`.
+   This makes the branch `agent/<step>-…` from `origin/main` and the worktree
+   `../UltraSinger-worktrees/<step>`; a step that was given back undone
+   continues the branch it was left on. Work only there; never edit the main
    checkout or another agent's worktree.
 5. **Work** in small commits. Read the inbox before every commit and before
    pushing.
 6. **Keep the board current**: `state <step> review` when the pull request is
    open, `state <step> blocked --note "<what blocks it>"` when you wait.
 7. **Finish**: in the same pull request, set the step's **Status** in
-   `steps.md` to `done`. After the merge,
+   `steps.md` to `done` (`python3 tools/agent_board.py check` checks this
+   worktree's `steps.md`). After the merge,
    `python3 tools/agent_board.py finish <step> "<handover: what changed, what the next steps should know>"`,
    then remove the worktree (`git worktree remove <path>` from the main checkout).
 

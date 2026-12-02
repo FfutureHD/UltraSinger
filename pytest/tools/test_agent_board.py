@@ -225,6 +225,46 @@ def test_claim_with_a_worktree_makes_branch_worktree_and_identity(repo, board, s
     assert in_worktree.whoami() == "ada"
 
 
+def test_a_step_given_back_is_continued_from_its_branch(repo, board, steps):
+    board.claim("A2", "ada", steps, worktree=True)
+    worktree = repo.parent / "UltraSinger-worktrees" / "A2"
+    (worktree / "half.py").write_text("# how far ada got\n", encoding="utf-8")
+    _git(worktree, "add", "half.py")
+    _git(worktree, "commit", "-q", "-m", "Half of A2")
+    board.release("A2", "ada", "half done, see half.py")
+    _git(repo, "worktree", "remove", str(worktree))
+    record = board.claim("A2", "bob", steps, worktree=True)
+    assert record["continued"] is True
+    assert (worktree / "half.py").is_file()
+    assert Board(cwd=worktree).whoami() == "bob"
+
+
+def test_an_unreadable_claim_still_counts_and_can_be_released(board, steps):
+    board.claims_folder.mkdir(parents=True)
+    (board.claims_folder / "A2.json").write_text("", encoding="utf-8")
+    assert "A2" not in [step.id for step in board.ready(steps)]
+    with pytest.raises(BoardError, match="claimed by"):
+        board.claim("A2", "bob", steps)
+    board.release("A2", "owner", force=True)
+    assert board.claim("A2", "bob", steps)["agent"] == "bob"
+
+
+def test_a_claim_without_a_worktree_names_the_branch_checked_out(board, steps):
+    assert board.claim("A2", "ada", steps)["branch"] == "main"
+
+
+def test_steps_come_from_the_remote_main_first(tmp_path, repo):
+    remote = tmp_path / "remote.git"
+    _git(tmp_path, "init", "-q", "--bare", str(remote))
+    _git(repo, "remote", "add", "origin", str(remote))
+    _git(repo, "push", "-q", "origin", "main")
+    (repo / "steps.md").write_text(STEPS.replace("A step elsewhere", "Only on the local main"), encoding="utf-8")
+    _git(repo, "commit", "-q", "-am", "Local change")
+    steps, source = Board(cwd=repo).load_steps(fetch=False)
+    assert source == "origin/main:steps.md"
+    assert steps[-1].title == "A step elsewhere"
+
+
 def test_a_failed_worktree_gives_the_claim_back(repo, board, steps):
     (repo.parent / "UltraSinger-worktrees" / "A2").mkdir(parents=True)
     with pytest.raises(BoardError, match="exists already"):
@@ -278,25 +318,46 @@ def test_a_broken_line_in_the_messages_is_skipped(board):
 
 def test_the_command_line(repo, capsys):
     assert main(["register", "--name", "ada", "--session", "ada-1"], cwd=repo) == 0
-    assert main(["--no-fetch", "claim", "A3"], cwd=repo) == 0
+    assert main(["--as", "ada", "--no-fetch", "claim", "A3"], cwd=repo) == 0
     output = capsys.readouterr().out
     assert "ada claimed A3" in output and "needs a benchmark" in output
-    assert main(["--no-fetch", "status"], cwd=repo) == 0
+    assert main(["--as", "ada", "--no-fetch", "status"], cwd=repo) == 0
     output = capsys.readouterr().out
     assert "A3 · A step in the same file - ada, working" in output
     assert "ada (session ada-1)" in output
-    assert main(["--no-fetch", "claim", "A2"], cwd=repo) == 1
+    assert main(["--as", "bob", "--no-fetch", "claim", "A2"], cwd=repo) == 1
     assert "Write to them first" in capsys.readouterr().err
-    assert main(["--no-fetch", "finish", "A3", "done and merged"], cwd=repo) == 0
+    assert main(["--as", "ada", "--no-fetch", "finish", "A3", "done and merged"], cwd=repo) == 0
     assert main(["--no-fetch", "log", "-n", "1"], cwd=repo) == 0
     assert "handover: released A3: done and merged" in capsys.readouterr().out
 
 
-def test_without_registering_the_agent_is_told_to(repo, capsys):
+def test_the_main_checkout_needs_the_agents_name(repo, capsys):
+    # Several agents share the main checkout: none of them is "the" agent there
+    assert main(["register", "--name", "ada"], cwd=repo) == 0
+    assert main(["register", "--name", "bob"], cwd=repo) == 0
     assert main(["--no-fetch", "inbox"], cwd=repo) == 1
-    assert "register first" in capsys.readouterr().err
+    assert "--as <name>" in capsys.readouterr().err
+    assert main(["--as", "ada", "--no-fetch", "post", "from ada"], cwd=repo) == 0
+    assert Board(cwd=repo).messages()[-1]["from"] == "ada"
+
+
+def test_a_name_is_registered_once(repo, capsys):
+    assert main(["register", "--name", "ada"], cwd=repo) == 0
+    assert main(["register", "--name", "ada"], cwd=repo) == 1
+    assert "registered already" in capsys.readouterr().err
+    assert main(["register", "--name", "ada", "--again", "--session", "ada-2"], cwd=repo) == 0
 
 
 def test_a_name_is_checked(repo, capsys):
     assert main(["register", "--name", "all"], cwd=repo) == 1
     assert main(["register", "--name", "a b"], cwd=repo) == 1
+    assert main(["--as", "../x", "--no-fetch", "inbox"], cwd=repo) == 1
+
+
+def test_check_reads_the_steps_of_this_worktree(repo, capsys):
+    assert main(["--no-fetch", "check"], cwd=repo) == 0
+    capsys.readouterr()
+    (repo / "steps.md").write_text(STEPS.replace("**Status:** done", "**Status:** finished"), encoding="utf-8")
+    assert main(["--no-fetch", "check"], cwd=repo) == 1
+    assert "'finished'" in capsys.readouterr().out

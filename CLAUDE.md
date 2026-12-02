@@ -1,0 +1,145 @@
+# UltraSinger — working on it as one of several agents
+
+UltraSinger turns a song (audio, video or a video link) into an UltraStar
+karaoke chart. `src/UltraSinger.py` holds the pipeline (`run()`); the steps
+live in `src/modules/`, the desktop GUI in `src/gui/` (it runs the CLI as a
+subprocess), the benchmark and training tools in `tools/`, the tests in
+`pytest/`. This is a fork of rakuri255/UltraSinger.
+
+The plan is [steps.md](steps.md). Several agents work on it at the same time,
+each in a worktree of its own, and coordinate on the board
+(`tools/agent_board.py`).
+
+## Environment
+
+Until step S0 is done, `uv sync` does not work on this machine (NixOS: no C
+compiler for `pyhyphen`, no system libraries for the PyTorch/Qt wheels), so
+nothing can be tested here. Take S0 first. Once S0 is done, its pull request
+puts the exact commands here.
+
+The commands, inside the environment of S0:
+
+```
+uv sync --extra scoring --extra gui                                  # in every new worktree (fast, from uv's cache)
+QT_QPA_PLATFORM=offscreen uv run pytest --import-mode=append -q pytest/
+uv run pytest --import-mode=append -q pytest/<the tests of your step>  # while working
+```
+
+`tools/agent_board.py` needs only Python 3: it works before the environment does.
+
+## The workflow of a step
+
+1. **Register** once per session: `python3 tools/agent_board.py register --name <name> --session <your name in ListAgents>`.
+   Pick a short name that no other agent on the board has.
+2. **Read** `python3 tools/agent_board.py status` and `inbox`.
+3. **Pick** the first ready step (the order of `steps.md` is the priority)
+   that does not share files with a claimed step. If every ready step shares
+   files, write to the agent of the other step before claiming (below).
+4. **Claim** it: `python3 tools/agent_board.py claim <step> --worktree`. This
+   makes the branch `agent/<step>-…` from `origin/main` and the worktree
+   `../UltraSinger-worktrees/<step>`. Work only there; never edit the main
+   checkout or another agent's worktree.
+5. **Work** in small commits. Read the inbox before every commit and before
+   pushing.
+6. **Keep the board current**: `state <step> review` when the pull request is
+   open, `state <step> blocked --note "<what blocks it>"` when you wait.
+7. **Finish**: in the same pull request, set the step's **Status** in
+   `steps.md` to `done`. After the merge,
+   `python3 tools/agent_board.py finish <step> "<handover: what changed, what the next steps should know>"`,
+   then remove the worktree (`git worktree remove <path>` from the main checkout).
+
+Give a step back undone with `release <step> "<why, and how far it got>"`.
+Steps you find on the way that are not in the plan: post them on the board
+(`--kind decision`) and ask the owner before adding them to `steps.md`.
+
+## Talking to the other agents
+
+- **The board is the record.** Everything that another agent may need goes
+  there: `post "<text>" [--to <name>] [--step <step>] [--kind question|answer|decision|blocked|handover|note]`.
+  Post when you change something others use: a function's name or signature,
+  a setting, a CLI option, a test fixture, a section of the README.
+- **The inbox** shows messages to you, to everyone, and about steps that
+  change the files your steps change, so related conversations reach you
+  without being addressed to you.
+- **Live questions** go with `SendMessage` to the agent's session (the board's
+  `status` lists the sessions), *and* on the board, so the answer is kept.
+  Answer a question on the board with `--kind answer` and the same `--step`.
+- **Shared files.** Before claiming a step whose files another claimed step
+  changes, write to that agent: which functions or parts each of you will
+  change and in which order you will merge. Then claim with `--overlap-ok`.
+  The one who merges second rebases and resolves the conflicts.
+
+## Writing code here
+
+- **House style.** Commit and pull request titles in plain English, saying
+  what the change does for the user, like the history
+  ("Notes without a pitch as rap notes, as an option"). Comments and
+  docstrings as dense and as worded as the code around them; names and idioms
+  of the surrounding code.
+- **Every change has tests**, in the folder of `pytest/` that mirrors the
+  code. Tests never touch the user's settings (`conftest.py` makes sure of it;
+  keep it so).
+- **Every user-visible change is documented**: the option in the README (or
+  its `docs/` page after T4), in the CLI help (`common_print.py`), in the GUI
+  settings with a tooltip when the GUI has the option.
+- **Upstream stays portable.** Keep module and function names where you can;
+  code that moves keeps its old name importable from its old place. No
+  formatting-only changes of existing code.
+- **No library data in the repository.** Songs, charts, audio, models,
+  benchmark reports with song names, and paths of the owner's library stay out
+  of the repository (several tools refuse to write into it; keep that so).
+
+## Gates before merging
+
+- **Chart gate.** A step with **Changes charts: yes** (and any change that
+  turns out to change charts) needs a benchmark: the branch against the
+  newest baseline (`docs/benchmark-baseline.md`), on the full set on the GPU PC,
+  or on the CPU set here for a small change. The comparison (overall numbers
+  only) goes into the pull request. Until S3 is done such steps cannot be
+  merged. A step marked **no** must keep the charts byte-identical (the test
+  of C1, once it exists).
+- **Dependencies.** Adding, removing or changing a dependency
+  (`pyproject.toml`, `uv.lock`) is allowed, but ask the owner first in a
+  question dialogue: what the change is, why it is wanted, its pros and cons,
+  and the alternative without it. Only after a yes.
+- **Benchmarks are asked for, every time.** Before a CPU benchmark on this
+  machine, and before every SSH session to the GPU PC (Arch Linux, RTX 5070 Ti,
+  over Tailscale SSH), ask the owner: what will run, about how long, in which
+  folder. How to reach the PC (its Tailscale address, user, work folder
+  `~/UltraSinger-bench`) is in `.git/agents/gpu.json`, outside the
+  repository. Nothing is installed there and no other folder is used without
+  asking. Its GPU is also the owner's everyday GPU: check the free memory
+  before a run (`nvidia-smi`) and do not start when most of it is in use.
+
+## Asking the owner
+
+When a step needs a decision of the owner, or you are blocked: ask in a
+question dialogue (AskUserQuestion) with concrete options and your
+recommendation, and post the question on the board (`--kind question`) with
+`state <step> blocked`, so the other agents see it. Record the answer on the
+board (`--kind decision`). While you wait, you may work on another ready step.
+
+## Review and merge
+
+1. Rebase on `origin/main`, run the full test suite, push the branch and open
+   the pull request with `gh pr create`. Its description: the step, what
+   changed, the tests run, the benchmark comparison (chart gate), and the
+   owner's yes for dependency changes.
+2. **Two reviewer agents**, started fresh (not forks of yourself, so they do
+   not share your assumptions), each given the pull request:
+   - one for correctness — bugs, edge cases, silent failures (as `/code-review` does),
+   - one for this file's rules — house style, tests, documentation, upstream
+     portability, the gates (`pr-review-toolkit:code-reviewer`).
+3. Fix what they find, push, and let both review the changes again. After
+   three rounds with blocking findings left, ask the owner.
+4. Merge yourself when both reviewers have no blocking findings and every
+   check of `gh pr checks` passes: `gh pr merge <number> --squash --delete-branch`.
+   Never push to `main` directly, never force-push a branch that is not yours.
+5. `finish` the step on the board (see the workflow).
+
+## The board's files
+
+The board keeps its state in `.git/agents/` (claims, agents, `messages.jsonl`,
+read marks). It is shared by all worktrees and never committed. Do not edit
+these files by hand; only the owner releases a claim of another agent
+(`release <step> --force`), e.g. one left behind by a session that ended.

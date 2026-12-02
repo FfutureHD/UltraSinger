@@ -1,0 +1,473 @@
+# Steps
+
+The plan for the work on this fork, by agents and by people. Every step ends
+as one pull request; a large step is split into lettered parts (N2a, N2b, …)
+that are steps of their own. Read [CLAUDE.md](CLAUDE.md) first: it says how a
+step is claimed, worked on, reviewed and merged.
+
+## How to read a step
+
+- **Status:** `todo`, `done` or `dropped`. The pull request that finishes a
+  step sets it to `done`. Who works on a step right now is on the board
+  (`python3 tools/agent_board.py status`), not here.
+- **Depends on:** the steps that must be `done` before this one is started.
+- **Areas:** the files and folders the step changes. The board refuses to
+  claim a step while another claimed step changes the same files, until the
+  two agents have written to each other.
+- **Changes charts:** `no` — the charts UltraSinger writes must stay the
+  same, byte for byte (C1 tests this once it is done). `yes` — the step needs
+  a benchmark before it is merged (CLAUDE.md, "Chart gate").
+- **Needs the owner:** what only the owner of the project can do or decide.
+  Ask in a question dialogue (CLAUDE.md, "Asking the owner").
+
+Within a track, the order is the priority: take the first step that is
+ready. Between tracks, S comes first, then C and T, then R and N.
+
+## Map
+
+```mermaid
+flowchart LR
+  S0 --> S2 --> S3
+  S1 --> S2
+  S1 --> S3
+  S1 --> S4
+  S0 --> T1 --> T5
+  S0 --> T2
+  S0 --> T3
+  S0 --> C1 --> C2 --> C3 --> C4
+  C1 --> C5
+  C3 --> C6
+  C4 --> C6
+  C5 --> C6 --> C7
+  C3 --> R1
+  C4 --> R1
+  S0 --> R2
+  C1 --> N1
+  S3 --> N1
+  C1 --> N2a --> N2b --> N2c
+  C4 --> N2c
+  S3 --> N2c
+  C3 --> N3
+  S3 --> N3
+  C4 --> N4
+```
+
+T4 depends on nothing; it runs alone (see the step).
+
+---
+
+## Track S — Foundation
+
+### S0 · A working environment on NixOS
+
+- **Status:** todo
+- **Depends on:** —
+- **Areas:** `shell.nix`, `CLAUDE.md`, `install/README.md`
+- **Changes charts:** no
+- **Needs the owner:** runs `gh auth login` once in the new shell
+
+Nothing can be tested on this machine yet. `uv sync` stops at `pyhyphen`,
+which is built from source and finds no C compiler on NixOS, and the binary
+wheels of PyTorch, PySide6/QtWebEngine and onnxruntime need the libraries of
+an ordinary Linux at their ordinary paths.
+
+- A `shell.nix` with an FHS environment (`buildFHSEnv`) that has a C
+  compiler, git, uv, gh, ffmpeg and the libraries the wheels load
+  (libstdc++, zlib, libGL, glib, fontconfig, freetype, X11/xcb, xkbcommon,
+  nss, dbus, alsa — the list in `.github/workflows/tests.yml` is the start).
+- In it, `uv sync --extra scoring --extra gui` works, and the full test
+  suite runs (`QT_QPA_PLATFORM=offscreen uv run pytest --import-mode=append -q pytest/`).
+- Tests that fail on main are posted on the board as the baseline, not fixed
+  in this step.
+- The "Environment" part of CLAUDE.md gets the exact commands.
+
+Done when a fresh worktree gets a working environment with the commands of
+CLAUDE.md, and the result of the full suite is on the board.
+
+### S1 · A song library for benchmarks
+
+- **Status:** todo
+- **Depends on:** —
+- **Areas:** `docs/benchmark-library.md`
+- **Changes charts:** no
+- **Needs the owner:** chooses and gets the songs; songs and charts never go into the repository
+
+The chart gate compares UltraSinger's charts with hand-made ones, so it needs
+songs that have a hand-made UltraStar chart fitting their audio exactly. There
+is no such library yet. All three sources are wanted:
+
+1. **Own music and community charts** — audio the owner owns, with charts
+   from the community chart database for the same recording (GAP and BPM
+   fitting this audio).
+2. **Openly licensed songs** — Creative Commons or public-domain recordings,
+   with charts found or made for them. The licence of each song is written down.
+3. **Research datasets** — annotations of the sung notes and lyrics, turned
+   into charts by S4.
+
+An agent helps: it writes `docs/benchmark-library.md` (folder layout outside
+the repository, how a song is added, the licence list, how the sets were
+picked), checks the songs with `tools/library_triage.py` (stage 1) and
+`tools/fix_ultrastar_compatibility.py`, and proposes the sets. The owner
+decides the sources and gets the songs.
+
+Two sets: a **CPU set** of 10–15 varied songs (languages, tempos, voices,
+synced lyrics available or not) on this machine, and a **full set** of about
+100 songs on the GPU PC.
+
+Done when both sets are where they run, pass stage 1 of the library triage,
+and `docs/benchmark-library.md` says how they are made up (no song names,
+no paths of the owner's).
+
+### S2 · Benchmarks on the GPU PC
+
+- **Status:** todo
+- **Depends on:** S0, S1
+- **Areas:** `tools/remote_benchmark.py`, `pytest/tools/test_remote_benchmark.py`, `docs/chart-benchmark.md`
+- **Changes charts:** no
+- **Needs the owner:** agrees to every SSH session and to everything installed on the PC
+
+The owner's main PC (Arch Linux, RTX 5070 Ti with 16 GB, 32 cores) is
+reachable over Tailscale SSH; how is in `.git/agents/gpu.json` (by its IP:
+its Tailscale name does not resolve here). Everything goes into
+`~/UltraSinger-bench` there (`repo/`, `library/`, `runs/`). One command
+that, for a branch:
+
+- fetches the branch into a checkout on the PC and runs `uv sync` with the
+  CUDA index there,
+- runs `tools/chart_benchmark.py convert` and `evaluate` under a label for
+  the branch, and `compare` against the baseline label,
+- copies the comparison report back (only numbers: no song names, no audio),
+- refuses to start while most of the GPU's memory is in use: it is the
+  owner's everyday GPU (15.4 of 16 GB were in use at the first check).
+
+The RTX 50 series needs PyTorch builds for CUDA 12.8 or newer: check that the
+CUDA setup of `install/` picks the cu128 wheels of torch 2.8.0.
+
+Done when the command has run a branch against the baseline on a few songs of
+the full set, and `docs/chart-benchmark.md` describes it.
+
+### S3 · Baseline benchmark of main
+
+- **Status:** todo
+- **Depends on:** S1, S2
+- **Areas:** `docs/benchmark-baseline.md`
+- **Changes charts:** no
+- **Needs the owner:** agrees to the runs (GPU PC, and the CPU run here)
+
+Main with default settings, on the CPU set here and the full set on the GPU
+PC. `docs/benchmark-baseline.md` gets the commit and the overall numbers of
+both — never song names or per-song rows, which name songs of the owner's
+library. Every chart-changing pull request compares against the newest
+baseline and, once merged, writes the new one.
+
+### S4 · Charts from a research dataset
+
+- **Status:** todo
+- **Depends on:** S1
+- **Areas:** `tools/dataset_to_ultrastar.py`, `pytest/tools/test_dataset_to_ultrastar.py`, `docs/benchmark-library.md`
+- **Changes charts:** no
+- **Needs the owner:** picks the dataset, accepts its licence and gets its audio
+
+A tool that turns the note and lyrics annotations of a research dataset into
+UltraStar charts the chart benchmark can use. Before any code: the dataset's
+licence and how its audio is obtained go into the pull request description.
+
+---
+
+## Track C — Code health
+
+Every step here keeps the charts byte-identical; C1 is the test that shows it.
+Module and function names stay where they are when possible, so fixes from
+upstream (rakuri255/UltraSinger) can still be carried over: code that moves
+to a new module keeps its old name importable from its old place.
+
+### C1 · A test that the charts stay the same
+
+- **Status:** todo
+- **Depends on:** S0
+- **Areas:** `pytest/test_chart_regression.py`, `pytest/fixtures/chart_regression`
+- **Changes charts:** no
+- **Needs the owner:** agrees to the clip (synthetic or openly licensed, its licence next to it)
+
+The refactors below must not change one byte of a chart. A test that runs
+`run()` on a short clip with the slow model stages replaced by their stored
+results (the cache files of separation, transcription and pitch detection,
+named as `transcribe_audio` and `pitch_audio` name them, with
+`cache_override_path` pointing at them), the lyrics and song databases
+answered from stored responses, and the written chart compared with a stored
+copy. A second case takes the synced-lyrics path. It runs in CI in well under
+a minute.
+
+Done when it passes on main and fails when one post-processing pass is
+changed by a semitone (shown in the pull request).
+
+### C2 · Duplicates out of run()
+
+- **Status:** todo
+- **Depends on:** C1
+- **Areas:** `src/UltraSinger.py`
+- **Changes charts:** no
+- **Needs the owner:** —
+
+`TranscribedData` is rebuilt by hand three times in `run()` (around lines
+491, 613 and 735) while `_transcribed_data_of` does the same. Onset
+correction, syllable split and vocal gap fill appear twice (around 437–465
+and 690–711). One helper each.
+
+### C3 · Lyrics placement in a module of its own
+
+- **Status:** todo
+- **Depends on:** C2
+- **Areas:** `src/UltraSinger.py`, `src/modules/lyrics_placement.py`, `pytest/test_UltraSinger_pipeline.py`
+- **Changes charts:** no
+- **Needs the owner:** —
+
+The chain synced lyrics → plain lyrics → remote speech-to-text →
+transcription, with its second try after a language correction, is most of
+`run()` (about lines 286–750). It goes into one module that returns one
+result: the notes, the transcribed data, the language and where it came
+from, which source made the notes. That result replaces the ten or so
+`_…_used` variables that are handed to `_write_settings_info_file`. The
+tests that patch these helpers in `UltraSinger` keep working.
+
+### C4 · Post-processing as a list of passes
+
+- **Status:** todo
+- **Depends on:** C3
+- **Areas:** `src/UltraSinger.py`, `src/modules/post_processing.py`
+- **Changes charts:** no
+- **Needs the owner:** —
+
+After the notes are made, `run()` applies some fifteen passes (octave
+corrections, merge, freestyle, refinement, refit, vocal runs, pitch
+context, golden notes), each with its own condition (about lines 865–1127).
+One list of named passes, each a condition and a function, run in exactly
+today's order, with one place that knows what ran (for the info file and R1).
+
+### C5 · Errors instead of sys.exit in the pipeline
+
+- **Status:** todo
+- **Depends on:** C1
+- **Areas:** `src/UltraSinger.py`, `src/modules/lyrics_sources.py`
+- **Changes charts:** no
+- **Needs the owner:** —
+
+About 30 `sys.exit` calls in `UltraSinger.py` and some in
+`modules/lyrics_sources.py` end the process from deep inside the pipeline.
+They raise an error with a message and an exit code instead; `main()` prints
+it and exits with that code. The console text and the exit codes stay as they
+are: the GUI reads them (`gui/ultrasinger_runner.py`).
+
+### C6 · Settings handed over, not global
+
+- **Status:** todo
+- **Depends on:** C3, C4, C5
+- **Areas:** `src/UltraSinger.py`, `src/Settings.py`, `src/modules/ProcessData.py`
+- **Changes charts:** no
+- **Needs the owner:** —
+
+`run()` and its helpers read and change a module-level `settings`; values
+that describe the conversion (`output_folder_path`, `ignore_audio`,
+`input_file_is_ultrastar_txt`, `transcriber_used`) are set in the middle of
+it. Those move into `ProcessData`, and the functions get the settings handed
+over. One group of functions per commit. Afterwards the pipeline can be
+called as a function (running conversions inside the GUI is not part of
+this step).
+
+### C7 · One option table for the CLI and the GUI
+
+- **Status:** todo
+- **Depends on:** C6
+- **Areas:** `src/UltraSinger.py`, `src/modules/common_print.py`, `src/gui/ultrasinger_runner.py`, `src/gui/config.py`
+- **Changes charts:** no
+- **Needs the owner:** —
+
+About 120 options are parsed by hand with `getopt` in `init_settings`
+(some 390 lines), explained in `common_print.py`, and mapped once more in
+the GUI's `build_args`. One table (option, type, default, help, setting)
+that `argparse` and `build_args` both use. Every option keeps working as it
+is written today, the deprecated `--youtube_url` and the retired freestyle
+options included.
+
+---
+
+## Track T — Tooling and hygiene
+
+### T1 · Linting that runs
+
+- **Status:** todo
+- **Depends on:** S0
+- **Areas:** `.github/workflows/pylint.yml`, `pyproject.toml`
+- **Changes charts:** no
+- **Needs the owner:** agrees to the linter when it is a new dependency (CLAUDE.md, "Dependencies")
+
+`pylint.yml` only runs on a push of `none.txt`, and on Python 3.10, which
+the project does not support. A lint job on 3.12 for every push and pull
+request, starting with the rules the code passes today (errors, undefined
+names, unused imports), with what it finds fixed. Formatting is not enforced
+on existing files: it would rewrite all of them and make upstream fixes hard
+to carry over.
+
+### T2 · Dead code out
+
+- **Status:** todo
+- **Depends on:** S0
+- **Areas:** `src/modules/Speech_Recognition/speech_recognition.py`, `src/modules/timer.py`, `src/modules/Midi/midi_creator.py`
+- **Changes charts:** no
+- **Needs the owner:** —
+
+`speech_recognition.py` imports a package that is no dependency and is used
+nowhere; `timer.py` is used nowhere; `MidiCreator` is an empty class. Search
+`src`, `tools`, `pytest`, `colab` and `container` before removing anything.
+
+### T3 · One place for the version
+
+- **Status:** todo
+- **Depends on:** S0
+- **Areas:** `pyproject.toml`, `src/Settings.py`
+- **Changes charts:** no
+- **Needs the owner:** —
+
+The version is in `pyproject.toml` and in `Settings.APP_VERSION`. One of them
+is the source. The version goes into the charts' header, so it must stay the
+same text.
+
+### T4 · The README split into pages
+
+- **Status:** todo
+- **Depends on:** —
+- **Areas:** `README.md`, `docs`
+- **Changes charts:** no
+- **Needs the owner:** —
+
+The README is 136 KB. It keeps the overview, installation and a quick start,
+with links; each long section of an option moves to a page in `docs/`.
+Links into the README from the GUI, the docs, the install scripts and the
+colab notebook keep working. Best done early: until then every step that adds
+an option edits the README, and two such steps collide. The board refuses to
+claim it while another claimed step has `README.md` in its areas.
+
+### T5 · Type checking for new code
+
+- **Status:** todo
+- **Depends on:** T1
+- **Areas:** `pyproject.toml`, `.github/workflows`
+- **Changes charts:** no
+- **Needs the owner:** agrees to the type checker as a dependency
+
+A type checker in CI for the files that new steps add (C3, C4, …), not for
+the old code.
+
+---
+
+## Track R — Robustness and safety
+
+### R1 · Failures that are reported, not only printed
+
+- **Status:** todo
+- **Depends on:** C3, C4
+- **Areas:** `src/UltraSinger.py`, `src/modules/post_processing.py`, `src/modules/lyrics_placement.py`, `src/modules/ProcessData.py`, `src/gui/widgets/queue_list.py`
+- **Changes charts:** no
+- **Needs the owner:** —
+
+The pipeline goes on when a step fails, and that stays so. But each failure is
+one printed line today, and a chart that came out worse for it is hard to
+notice. Each failure (step, error, what was used instead) is kept in
+`ProcessData`, listed in the settings info file and at the end of the console
+output, and counted in the GUI queue's info line.
+
+### R2 · Repository plugins pinned to a commit
+
+- **Status:** todo
+- **Depends on:** S0
+- **Areas:** `src/modules/repository.py`, `src/modules/repository_plugins.py`, `src/Settings.py`, `src/gui/settings_tab.py`, `README.md`
+- **Changes charts:** no
+- **Needs the owner:** decides whether an unpinned repository still works (with a warning) or is refused
+
+`--repository_plugins` runs the code at the head of the repository's default
+branch: the blob SHAs make sure the files arrive whole, not that the code is
+the code the user looked at. A repository can be named with a commit or tag
+(`owner/repo@<ref>`), and the commit used is shown and written to the info
+file. Reviewed with `/security-review` in addition to the two reviews.
+
+---
+
+## Track N — New features
+
+### N1 · Artist and title from the tags of the input file
+
+- **Status:** todo
+- **Depends on:** C1, S3
+- **Areas:** `src/UltraSinger.py`, `src/modules/Audio/metadata_reader.py`, `README.md`
+- **Changes charts:** yes — the song lookup can find other lyrics
+- **Needs the owner:** —
+
+A local file is looked up by its file name (`infos_from_audio_video_input_file`,
+"Todo: Read ID3 tags"). `modules/Audio/metadata_reader.py` already reads the
+tags, but only the GUI uses it. Artist and title from the tags come first
+when they are there, the file name after.
+
+### N2a · Duet charts in the chart format
+
+- **Status:** todo
+- **Depends on:** C1
+- **Areas:** `src/modules/Ultrastar`
+- **Changes charts:** no — no duet is made yet
+- **Needs the owner:** —
+
+The writer can write the parts `P1` and `P2` of a duet, and the parser reads
+them, so re-pitching a duet chart keeps both parts.
+
+### N2b · Duet charts in the benchmark tools
+
+- **Status:** todo
+- **Depends on:** N2a
+- **Areas:** `tools/compare_ultrastar.py`, `tools/chart_benchmark.py`
+- **Changes charts:** no
+- **Needs the owner:** —
+
+The comparison and the benchmark compare a duet part by part.
+
+### N2c · Two singers told apart
+
+- **Status:** todo
+- **Depends on:** N2a, N2b, C4, S3
+- **Areas:** `src/modules/duet.py`, `src/modules/Segmentation/lead_vocal.py`, `src/UltraSinger.py`, `README.md`
+- **Changes charts:** yes — only with the new option, off by default
+- **Needs the owner:** duet songs in the benchmark library (S1); decides on a diarization model that needs an account
+
+Which singer sings each line, by speaker diarization (pyannote comes with
+WhisperX; check whether its models need a sign-in), as an option that is off
+by default. Today duet parts count as backing vocals.
+
+### N3 · Remote speech-to-text out of experimental
+
+- **Status:** todo
+- **Depends on:** C3, S3
+- **Areas:** `src/modules/Speech_Recognition/remote_stt.py`, `docs/remote-stt-design.md`, `README.md`
+- **Changes charts:** yes — only with `--remote_stt`
+- **Needs the owner:** an API key for the benchmark runs; decides whether it stops being experimental
+
+The design document still says "draft". Compare what is built with it, close
+the gaps, and benchmark remote against local transcription on the CPU set.
+
+### N4 · Progress in long steps
+
+- **Status:** todo
+- **Depends on:** C4
+- **Areas:** `src/modules/Midi/midi_creator.py`, `src/modules/Ultrastar/ultrastar_parser.py`, `src/modules/Audio/vocal_chunks.py`, `src/gui/ultrasinger_runner.py`
+- **Changes charts:** no
+- **Needs the owner:** —
+
+The "todo: Progress?" places get progress output. The GUI finds its stages
+in the console lines (`_detect_stage`): the lines it looks for stay.
+
+---
+
+## Not planned yet
+
+- **Shipped models.** The segmentation and pitch context models are trained
+  on the user's own library. A model for everyone would be derived from
+  community charts and their songs; it is no step until the owner decides.
+- **Conversions inside the GUI process** instead of a subprocess: possible
+  after C6.

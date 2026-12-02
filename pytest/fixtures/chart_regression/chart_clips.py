@@ -69,6 +69,21 @@ def _words(line):
     return words
 
 
+def syllable_table(clip):
+    """The hyphenation dictionary of the clip: word -> its syllables (what pyhyphen's
+    dictionaries would say, which are downloaded and not pinned)."""
+    table = {}
+    for line in CLIPS[clip]["lines"]:
+        parts = []
+        for syllable, *_ in line:
+            parts.append(syllable.rstrip("-"))
+            if not syllable.endswith("-"):
+                if len(parts) > 1:
+                    table["".join(parts)] = parts
+                parts = []
+    return table
+
+
 def syllables(clip):
     """The syllables of the clip: (word, start, end, note, line index)."""
     return [(w, s, e, n, i) for i, line in enumerate(CLIPS[clip]["lines"]) for w, s, e, n in line]

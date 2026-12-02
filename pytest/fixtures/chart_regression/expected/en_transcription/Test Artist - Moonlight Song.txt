@@ -9,15 +9,15 @@
 #VOCALS:Test Artist - Moonlight Song [Vocals].wav
 #INSTRUMENTAL:Test Artist - Moonlight Song [Instrumental].wav
 #BPM:420.0
-#GAP:324
+#GAP:384
 #TAGS:key: C major
 #CREATOR:UltraSinger [GitHub] 0.0.0-test
 : 0 16 12 Moon
 : 16 15 16 light
 : 34 17 19 falls
 : 54 8 16 on
-: 65 10 14 quiet
-: 75 7 16 ~
+: 65 8 14 qui
+: 73 9 16 et
 : 84 20 12 streets
 : 121 7 7 I
 : 129 14 9 hum

@@ -22,16 +22,17 @@ import pytest
 
 import src.UltraSinger as us
 from modules.lrclib_client import LyricsInfo
+from modules.Speech_Recognition import hyphenation
 from modules.musicbrainz_client import SongInfo
 from modules.Pitcher.pitched_data import PitchedData
 from modules.Speech_Recognition.TranscriptionResult import TranscriptionResult
 
 FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "chart_regression")
 sys.path.append(FIXTURES)
-import clips  # noqa: E402  (the fixtures folder is no package)
+import chart_clips as clips  # noqa: E402  (the fixtures folder is no package)
 
 EXPECTED = os.path.join(FIXTURES, "expected")
-UPDATE = bool(os.environ.get("UPDATE_CHART_FIXTURES"))
+UPDATE = os.environ.get("UPDATE_CHART_FIXTURES") == "1"
 # Not the audio and the pictures: the converter's version decides their bytes, not UltraSinger's
 COMPARED = (".txt", ".mid", ".info")
 NO_LYRICS, PLAIN_LYRICS, SYNCED_LYRICS = "no lyrics", "plain lyrics", "synced lyrics"
@@ -126,6 +127,15 @@ def _convert_case(case, tmp_path, monkeypatch):
     for name in ("transcribe_with_whisper", "transcribe_with_qwen3", "get_pitch_with_file"):
         monkeypatch.setattr(us, name, no_model(name))
     monkeypatch.delenv("CUBLAS_WORKSPACE_CONFIG", raising=False)  # the info file names it
+
+    # The hyphenation dictionaries of pyhyphen are downloaded into the user's folder and not
+    # pinned: the table of the clip stands in for them, the splitting code runs as it does
+    class Hyphenator:
+        def syllables(self, word):
+            return clips.syllable_table(clip).get(word, [word])
+
+    monkeypatch.setattr(hyphenation, "language_check", lambda language="en": language)
+    monkeypatch.setattr(hyphenation, "__create_hyphenator", lambda lang_region: Hyphenator())
     monkeypatch.setattr(us.conversion_cache, "content_key", lambda path: CONTENT_KEY)
     monkeypatch.setattr(us, "search_musicbrainz",
                         lambda *args, **kwargs: SongInfo(title=info["title"], artist=info["artist"], year="2024",
@@ -174,8 +184,17 @@ def test_chart_is_unchanged(case, tmp_path, monkeypatch):
             with open(os.path.join(expected, name), "wb") as file:
                 file.write(data)
         return
+    assert os.path.isdir(expected), f"no stored copies of {case}: UPDATE_CHART_FIXTURES=1 writes them"
     stored = {name: Path(expected, name).read_bytes() for name in sorted(os.listdir(expected))}
     assert sorted(written) == sorted(stored), "the files written differ from the stored copies"
     for name in stored:
         assert written[name] == stored[name], (
             f"{name} differs from its stored copy in {expected} (UPDATE_CHART_FIXTURES=1 rewrites the copies)")
+
+
+@pytest.mark.parametrize("clip", clips.CLIPS)
+def test_stored_results_are_those_of_the_clip(clip):
+    """The JSON files next to ``chart_clips.py`` are what it makes (run it to rewrite them)."""
+    for name, data in (("transcription", clips.transcription(clip)), ("pitch", clips.pitch_track(clip)),
+                       ("lyrics", clips.lyrics(clip)), ("aligned_words", clips.aligned_words(clip))):
+        assert _stored(f"{clip}_{name}.json") == json.loads(json.dumps(data)), f"{clip}_{name}.json is out of date"

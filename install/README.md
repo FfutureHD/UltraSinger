@@ -27,6 +27,10 @@ installation keeps working. On Linux and macOS some dependencies are built from
 source: a C compiler (on Linux also the Python headers) is needed, and the
 installer checks for it first.
 
+**NixOS:** the scripts need an ordinary Linux. Use `shell.nix` of the
+repository root instead (`nix-shell`, then `uv sync --extra scoring --extra gui`);
+see "Environment" in `CLAUDE.md`.
+
 ## Folder contents
 
 - **`CUDA/`**, **`CPU/`** — the platform sub-scripts the entry points dispatch

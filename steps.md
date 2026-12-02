@@ -60,7 +60,7 @@ T4 depends on nothing; it runs alone (see the step).
 
 ### S0 · A working environment on NixOS
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** —
 - **Areas:** `shell.nix`, `CLAUDE.md`, `install/README.md`
 - **Changes charts:** no

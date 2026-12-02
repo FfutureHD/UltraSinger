@@ -183,7 +183,7 @@ to a new module keeps its old name importable from its old place.
 
 ### C1 · A test that the charts stay the same
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** S0
 - **Areas:** `pytest/test_chart_regression.py`, `pytest/fixtures/chart_regression`
 - **Changes charts:** no

@@ -1,0 +1,24 @@
+# Chart regression fixtures
+
+For `pytest/test_chart_regression.py`: the charts UltraSinger writes must stay
+the same, byte for byte, through the refactors (steps C2 and later).
+
+- `clips.py` makes two synthetic clips of sine tones (English and German,
+  about 10 s) and what the slow model stages would find in them. The clips and
+  their lyrics are made up for this test: no licence applies. No audio is
+  stored; the test writes the clips.
+- `<clip>_transcription.json`, `<clip>_pitch.json`, `<clip>_lyrics.json`,
+  `<clip>_aligned_words.json`: those results, stored. Rewrite them with
+  `python pytest/fixtures/chart_regression/clips.py` after a change to `clips.py`.
+- `expected/<case>/`: the files `run()` wrote for each case (chart, MIDI, info
+  file), compared byte for byte. The info file names the time and the
+  test's work folder: they are written as `<time>` and `<work>`.
+
+A change that is meant to change charts rewrites `expected/`:
+
+```
+UPDATE_CHART_FIXTURES=1 pytest --import-mode=append pytest/test_chart_regression.py
+```
+
+and the diff of `expected/` goes into the pull request (the chart gate of
+CLAUDE.md applies). The version in the chart header is fixed in the test.

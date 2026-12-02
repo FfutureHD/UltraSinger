@@ -12,20 +12,28 @@ each in a worktree of its own, and coordinate on the board
 
 ## Environment
 
-Until step S0 is done, `uv sync` does not work on this machine (NixOS: no C
-compiler for `pyhyphen`, no system libraries for the PyTorch/Qt wheels), so
-nothing can be tested here. Take S0 first. Once S0 is done, its pull request
-puts the exact commands here.
-
-The commands, inside the environment of S0:
+NixOS needs the FHS environment of `shell.nix` (a C compiler for `pyhyphen`,
+the libraries the PyTorch/Qt wheels load at their ordinary paths). `uv` takes
+its own Python 3.12, as CI does. Every command goes through it:
 
 ```
-uv sync --extra scoring --extra gui                                  # in every new worktree (fast, from uv's cache)
-QT_QPA_PLATFORM=offscreen uv run pytest --import-mode=append -q pytest/
-uv run pytest --import-mode=append -q pytest/<the tests of your step>  # while working
+nix-shell --run "ultrasinger-env -c '<command>'"
 ```
 
-`tools/agent_board.py` needs only Python 3: it works before the environment does.
+The commands, in the worktree of your step:
+
+```
+nix-shell --run "ultrasinger-env -c 'uv sync --extra scoring --extra gui'"                                  # in every new worktree (fast, from uv's cache)
+nix-shell --run "ultrasinger-env -c 'QT_QPA_PLATFORM=offscreen uv run pytest --import-mode=append -q pytest/'"
+nix-shell --run "ultrasinger-env -c 'uv run pytest --import-mode=append -q pytest/<the tests of your step>'"  # while working
+```
+
+`nix-shell` alone opens an interactive shell in the environment, where the
+commands need no wrapper. The first start builds the environment (a few
+minutes); later ones are instant. `gh` is in it, and a `gh auth login` outside
+it is kept. The full suite on main: 3157 passed, 64 skipped, about 2.5 minutes.
+
+`tools/agent_board.py` needs only Python 3: it works without the environment.
 
 ## The workflow of a step
 

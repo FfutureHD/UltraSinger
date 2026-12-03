@@ -64,6 +64,7 @@ from modules.console_colors import (
     cyan_highlighted,
     bright_green_highlighted,
 )
+# the octave helpers below are used by modules/post_processing.py now; kept importable from here
 from modules.Midi.midi_creator import (
     create_midi_segments_from_transcribed_data,
     create_repitched_midi_segments_from_ultrastar_txt,
@@ -77,6 +78,7 @@ from modules.Midi.midi_creator import (
 )
 from modules.Midi.MidiSegment import MidiSegment
 from modules.lyrics_placement import PlacementSteps, place_lyrics
+from modules.post_processing import PostProcessing, PostProcessingSteps, post_process
 from modules.Midi.note_length_calculator import get_thirtytwo_note_second, get_sixteenth_note_second
 from modules.Pitcher.Pitcher import (
     get_pitch_with_file,
@@ -397,76 +399,6 @@ def run() -> tuple[str, Score, Score]:
             else:
                 heard_word_starts_result = "not run, the comparison with the transcription failed"
 
-    # Split notes at pitch change boundaries (melismas, runs)
-    # (Skip when reference_first, pitch_notes or the segmentation model is active —
-    # they already handle pitch segmentation)
-    # The transcribed syllables are split along: the merge below pairs them
-    # with the notes by index.
-    if (not settings.ignore_audio and settings.pitch_change_split and not reference_first_used
-            and not settings.pitch_notes and not model_segmentation_used):
-        process_data.midi_segments, process_data.transcribed_data = split_notes_and_words_at_pitch_changes(
-            process_data.midi_segments, process_data.transcribed_data, process_data.pitched_data
-        )
-
-    # Correct global octave shift (e.g. sub-harmonic detection)
-    process_data.midi_segments = correct_global_octave(process_data.midi_segments)
-
-    # Correct local octave outliers (whole phrases, so a run into the low or high
-    # end of a wide-range song is not folded toward its middle; model notes are
-    # compared only with the notes up to the next rest)
-    process_data.midi_segments = correct_octave_outliers(
-        process_data.midi_segments, phrase_aware=model_segmentation_used
-    )
-
-    # Optional: fold isolated single-note octave spikes onto the melody
-    if settings.octave_snap:
-        process_data.midi_segments = snap_isolated_octave_spikes(process_data.midi_segments)
-
-    # Per-note Viterbi octave assignment for a consistent melody line (by
-    # default for model notes, after their phrase-aware outlier pass above)
-    if octave_consistency_wanted(settings.octave_consistency, model_segmentation_used):
-        process_data.midi_segments = enforce_octave_consistency(process_data.midi_segments)
-
-    # Safety-net: shift notes toward vocal centre if still concentrated
-    # outside the expected range (catches 100%-consistent wrong-octave)
-    if settings.vocal_center_correction:
-        process_data.midi_segments = correct_vocal_center(process_data.midi_segments)
-
-    # Apply manual octave shift (after automatic correction, so user gets final say)
-    if settings.octave_shift is not None:
-        process_data.midi_segments = apply_octave_shift(process_data.midi_segments, settings.octave_shift)
-
-    # Merge syllable segments
-    # (Skip when reference_first, pitch_notes or the segmentation model is active —
-    # notes are already correctly segmented; merging would undo that)
-    if (not settings.ignore_audio and not reference_first_used and not settings.pitch_notes
-            and not model_segmentation_used):
-        process_data.midi_segments, process_data.transcribed_data = merge_syllable_segments(
-            process_data.midi_segments,
-            process_data.transcribed_data,
-            process_data.media_info.bpm,
-            preserve_syllables=settings.syllable_split,
-        )
-
-    # Freestyle detection — notes sung without a pitch (harsh vocals, shouting,
-    # whispering) become freestyle notes (rap notes with --unpitched_as_rap,
-    # which the passes below leave as they leave freestyle notes). Before the
-    # passes below that compare the notes with the singing: a note without a
-    # pitch has nothing to be compared with. In the full vocal stem, also when
-    # the note pitches come from the lead vocal: several voices at once are
-    # told from a scream by their partials, and the lead stem drops singing it
-    # takes for backing.
-    # Only on isolated vocals (in the full mix the instruments have the pitch).
-    vocal_stem = process_data.process_data_paths.vocals_audio_file_path
-    if (settings.freestyle_detection and not settings.ignore_audio and settings.use_separated_vocal
-            and vocal_stem):
-        from modules.Pitcher.unpitched_notes import mark_unpitched_notes
-
-        process_data.midi_segments = mark_unpitched_notes(
-            process_data.midi_segments, _stem_pitch_track(process_data, vocal_stem), vocal_stem,
-            as_rap=settings.unpitched_as_rap,
-        )
-
     # Pre-compute ptAKF pitch frames once, up front, for reuse across every
     # scoring/refinement pass below. Without this, the reverse-scoring
     # refinement (~34 score_song calls for the GAP sweep alone), the ptAKF
@@ -525,141 +457,19 @@ def run() -> tuple[str, Score, Score]:
                 AttributeError, KeyError, TypeError):
             fallback_frames = None
 
-    # Reverse-scoring refinement pass.
-    # Only meaningful against isolated vocals: without separation the
-    # processing audio is the full mix, and correcting notes toward what
-    # ptAKF hears in the full mix would damage the chart.
-    if (
-        not settings.ignore_audio
-        and settings.refine_from_vocal
-        and settings.use_separated_vocal
-    ):
-        from modules.Refinement.refine_from_vocal import refine_notes
-
-        # NOTE: skipping this phase's pitch correction when ptakf_refit is
-        # enabled (since refit overwrites all pitches anyway) was measured
-        # and rejected — see refine_gap_enabled docstring in
-        # refine_from_vocal.refine_notes for why the two phases are kept
-        # independently controllable regardless.
-        process_data.midi_segments = refine_notes(
-            midi_segments=process_data.midi_segments,
-            pitched_data=process_data.pitched_data,
-            vocal_audio_path=note_pitch_audio,
-            bpm=process_data.media_info.bpm,
-            refine_pitch_enabled=settings.refine_pitch,
-            refine_timing_enabled=timing_pass_wanted(settings.refine_timing, model_segmentation_used),
-            refine_gap_enabled=timing_pass_wanted(settings.refine_gap, model_segmentation_used),
-            timing_threshold_ms=settings.refine_timing_threshold,
-            hit_ratio_threshold=settings.refine_hit_ratio,
-            pitch_frames=pitch_frames,
-            fallback_audio_path=fallback_audio,
-            fallback_pitch_frames=fallback_frames,
-            # note boundaries come from the full vocal stem, so do their onsets
-            onset_audio_path=vocals_path,
-        )
-
-    # ptAKF chart refit — rebuild note boundaries and pitches from the
-    # scorer's own detector (score-first chart). Same vocal-only rule as
-    # the refinement pass above.
-    notes_refit = False  # whether the refit made the notes that are there now
-    if (
-        not settings.ignore_audio
-        and settings.ptakf_refit
-        and settings.use_separated_vocal
-    ):
-        from modules.Refinement.ptakf_refit import refit_notes_ptakf
-
-        refit_segments = refit_notes_ptakf(
-            process_data.midi_segments,
-            vocal_audio_path=note_pitch_audio,
-            bpm=process_data.media_info.bpm,
-            min_note_ms=settings.ptakf_refit_min_note_ms,
-            fill=settings.ptakf_refit_fill,
-            fill_min_ms=settings.ptakf_refit_fill_min_ms,
-            language=process_data.media_info.language,
-            pitch_frames=pitch_frames,
-        )
-        # The refit fails open: when it cannot run (its package is missing, the
-        # notes do not match the chart it parses, any error) it hands back the
-        # very list it was given; new notes come in a new list
-        notes_refit = refit_segments is not process_data.midi_segments
-        process_data.midi_segments = refit_segments
-
-    # A note made from a word that is charted beside the pitch the singing
-    # clearly stays on takes that pitch. After the refinement, which can move
-    # a note to a tone the games' pitch detection mishears. Not for the notes
-    # of the segmentation model (they have their pitch from the vocal stem
-    # already), nor for the score-first chart of the ptAKF refit, whose
-    # pitches are meant to be the ones the games' pitch detection hears, nor
-    # for notes made from the pitch contour instead of the words.
-    word_notes_on_vocals = (
-        not settings.ignore_audio
-        and settings.use_separated_vocal
-        and not model_segmentation_used
-        and not settings.ptakf_refit
-        and not settings.pitch_notes
-    )
-    if word_notes_on_vocals and settings.refine_from_vocal and settings.refine_pitch:
-        from modules.Pitcher.steady_pitch import follow_steady_sung_pitch
-
-        process_data.midi_segments = follow_steady_sung_pitch(
-            process_data.midi_segments, _stem_pitch_track(process_data, note_pitch_audio)
-        )
-
-    # Vocal runs, riffs and acrobatics as notes — split a note where the
-    # singing settles on another pitch or briefly flips to one and back, on
-    # the final note boundaries and pitches; before the golden notes, which
-    # pick from the notes that are left held. Only on isolated vocals (in the
-    # full mix an instrument line would pass for a run), and in the pitch
-    # track of the stem the note pitches come from (a backing voice is no run)
-    if settings.vocal_runs_as_notes and not settings.ignore_audio and settings.use_separated_vocal:
-        from modules.Pitcher.vocal_runs import split_notes_at_vocal_runs
-
-        process_data.midi_segments = split_notes_at_vocal_runs(
-            process_data.midi_segments,
-            _stem_pitch_track(process_data, note_pitch_audio),
-            bpm=process_data.media_info.bpm,
-            # like the other notes, flips only go to the key when notes are quantized to it
-            music_key=process_data.media_info.music_key if settings.quantize_to_key else None,
-            threshold=settings.vocal_runs_threshold,
-        )
-    elif word_notes_on_vocals and settings.pitch_change_split:
-        # Without the option, only the clearest steps, and only in notes made
-        # from words (as the steady sung pitch above): the pitch-change split
-        # of these notes works in the pitch of the denoised vocal and misses
-        # steps that professional charts have as notes of their own. The
-        # notes of the segmentation model have them already.
-        from modules.Pitcher.vocal_runs import split_notes_at_clear_steps
-
-        process_data.midi_segments = split_notes_at_clear_steps(
-            process_data.midi_segments,
-            _stem_pitch_track(process_data, note_pitch_audio),
-            bpm=process_data.media_info.bpm,
-        )
-
-    # Note pitches from their musical context — a trained model moves single
-    # notes of the segmentation model by up to two semitones, from the pitch
-    # that was sung to the pitch a hand-made chart would write. The last step
-    # that changes pitches: after the octave steps, the refinement and the
-    # split at vocal runs, before the golden notes, the chart and the game
-    # score. Off by default.
-    pitch_context_result = None
-    if settings.pitch_context != PITCH_CONTEXT_OFF:
-        pitch_context_result = _note_pitches_from_context(
-            process_data, note_pitch_audio, model_segmentation_used, notes_refit)
-
-    # Golden notes — mark long held notes the singing stays on, spread over
-    # the song, as golden ("*") bonus notes. Runs last, on the final note
-    # boundaries/pitches (after refinement and ptAKF refit), so it never gets
-    # overwritten by a later pass.
-    if settings.golden_notes:
-        from modules.Ultrastar.golden_notes import mark_golden_notes
-
-        process_data.midi_segments = mark_golden_notes(
-            process_data.midi_segments,
-            bpm=process_data.media_info.bpm,
-            pitched_data=process_data.pitched_data,
-        )
+    # The passes over the notes, in their order (modules/post_processing.py)
+    post_processing = post_process(PostProcessing(
+        process_data=process_data,
+        settings=settings,
+        steps=_post_processing_steps(),
+        reference_first_used=reference_first_used,
+        model_segmentation_used=model_segmentation_used,
+        note_pitch_audio=note_pitch_audio,
+        pitch_frames=pitch_frames,
+        fallback_audio=fallback_audio,
+        fallback_frames=fallback_frames,
+    ))
+    pitch_context_result = post_processing.pitch_context_result
 
     # Create plot
     if settings.create_plot:
@@ -761,6 +571,17 @@ def run() -> tuple[str, Score, Score]:
     # Print Support
     print_support()
     return ultrastar_file_output, simple_score, accurate_score
+
+
+def _post_processing_steps() -> PostProcessingSteps:
+    """The helpers the post-processing calls, looked up now: a patched one applies."""
+    return PostProcessingSteps(
+        stem_pitch_track=_stem_pitch_track,
+        note_pitches_from_context=_note_pitches_from_context,
+        merge_syllable_segments=merge_syllable_segments,
+        octave_consistency_wanted=octave_consistency_wanted,
+        timing_pass_wanted=timing_pass_wanted,
+    )
 
 
 def _placement_steps() -> PlacementSteps:

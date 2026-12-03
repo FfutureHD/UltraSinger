@@ -216,7 +216,7 @@ and 690–711). One helper each.
 
 ### C3 · Lyrics placement in a module of its own
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** C2
 - **Areas:** `src/UltraSinger.py`, `src/modules/lyrics_placement.py`, `pytest/test_UltraSinger_pipeline.py`
 - **Changes charts:** no

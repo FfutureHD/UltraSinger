@@ -22,6 +22,20 @@ Every song comes from one of three sources, and each set draws on all three.
 | `open` | Creative Commons or public-domain recordings, with a chart found or made for them | the licence, its version and the link to the recording |
 | `research` | Sung-note and lyrics annotations of a research dataset, turned into charts by `tools/dataset_to_ultrastar.py` (step S4) | the dataset, its licence and how its audio was obtained |
 
+Where the songs of each source come from:
+
+* `open` — the `Creative Commons/` folder of the UltraStar project's
+  [songs repository](https://github.com/UltraStar-Deluxe/songs): finished
+  UltraStar songs, each with a `license.txt`. Only songs with one solo chart
+  are taken: the `instrumental.txt` of a song is left out, and so are duets.
+  Several of these songs are non-commercial or share-alike: the sets are for
+  private benchmarks and are not redistributed.
+* `research` — [vocadito](https://zenodo.org/records/5578807) (CC BY 4.0, 40
+  short solo excerpts in 7 languages, with notes and lyrics; credit: Bittner
+  et al., "vocadito"). Its audio comes in the same download. It has no
+  accompaniment, so it tests the notes, not the vocal separation.
+* `own` — the community chart database of your choice, for audio you own.
+
 A chart only counts when its `#GAP` and `#BPM` fit the audio you have: a chart
 made for another release of the song (a radio edit, a live version, another
 mastering) is a different song. The check is the reference fit that
@@ -34,6 +48,7 @@ The library lies next to the worktrees, outside the repository:
 
 ```
 <library>/
+  downloads/                     # archives and clones as downloaded, kept for their licences
   songs/
     own/<Artist - Title>/        # UltraStar song folder: .txt, audio, optional video
     open/<Artist - Title>/
@@ -44,8 +59,12 @@ The library lies next to the worktrees, outside the repository:
 ```
 
 * A song folder is a plain UltraStar folder with **one** `.txt` (no duets: the
-  benchmark skips them), the audio or video file the chart names, and nothing
-  else that `chart_benchmark.py sample` would trip over.
+  benchmark skips them), and the audio or video file that the chart's `#MP3:`
+  (or `#AUDIO:`, `#VIDEO:`) line names, under exactly that name. The files may
+  be called anything (`Artist - Title.txt`, or `song.txt` and `audio.mp3` as in
+  the songs repository). Covers, backgrounds and a second chart such as
+  `instrumental.txt` are not needed; a second `.txt` makes the benchmark skip
+  the song.
 * A song lives in `songs/` once. The sets hold hard links to its files
   (`cp -al "<library>/songs/own/<Artist - Title>" "<library>/cpu-set/"`), so a
   song in both sets takes the space of one. Not symbolic links: the library

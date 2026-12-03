@@ -64,6 +64,7 @@ from modules.console_colors import (
     cyan_highlighted,
     bright_green_highlighted,
 )
+# the octave helpers below are used by modules/post_processing.py now; kept importable from here
 from modules.Midi.midi_creator import (
     create_midi_segments_from_transcribed_data,
     create_repitched_midi_segments_from_ultrastar_txt,

@@ -1,0 +1,103 @@
+import dataclasses
+import unittest
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+from modules.lyrics_placement import LyricsSource, PlacementSteps, place_lyrics
+from modules.ProcessData import MediaInfo, ProcessData
+from Settings import Settings
+
+
+def _steps(**overrides) -> PlacementSteps:
+    steps = PlacementSteps(**{f.name: MagicMock(name=f.name) for f in dataclasses.fields(PlacementSteps)})
+    steps.lyrics_wanted.return_value = False
+    steps.transcribed_data_of.side_effect = lambda segments: list(segments)
+    for name, value in overrides.items():
+        setattr(steps, name, value)
+    return steps
+
+
+def _settings(**values) -> Settings:
+    settings = Settings()
+    defaults = dict(ignore_audio=False, language="en", remote_stt=False, disable_reference_lyrics=False,
+                    quantize_to_key=False, onset_correction=False, vocal_gap_fill=False, pitch_notes=False,
+                    check_synced_lyrics=False)
+    for name, value in {**defaults, **values}.items():
+        setattr(settings, name, value)
+    return settings
+
+
+def _process_data() -> ProcessData:
+    return ProcessData(media_info=MediaInfo(title="Song", artist="Artist"))
+
+
+class TestSource(unittest.TestCase):
+    def test_the_notes_of_an_ultrastar_txt(self):
+        data = _process_data()
+        steps = _steps()
+        steps.create_repitched_midi_segments_from_ultrastar_txt.return_value = ["note"]
+        placement = place_lyrics(data, _settings(ignore_audio=True), steps, "C", "major")
+
+        self.assertEqual(placement.source, LyricsSource.UPLOADED_NOTES)
+        self.assertEqual(data.midi_segments, ["note"])
+        steps.transcribe_audio.assert_not_called()
+
+    def test_the_transcription_when_no_lyrics_are_wanted(self):
+        data = _process_data()
+        steps = _steps()
+        steps.transcribe_audio.return_value = (None, None)
+        steps.create_midi_segments_from_transcribed_data.return_value = ["note"]
+        placement = place_lyrics(data, _settings(), steps, "C", "major")
+
+        self.assertEqual(placement.source, LyricsSource.TRANSCRIPTION)
+        self.assertFalse(placement.reference_first_used)
+        self.assertFalse(placement.whisper_skipped)
+        self.assertEqual(placement.lang_source, "manual")
+        self.assertEqual(data.midi_segments, ["note"])
+
+    def test_synced_lyrics_skip_the_transcription(self):
+        data = _process_data()
+        found = SimpleNamespace(synced_lyrics="[00:01.00] la", plain_lyrics=None, duration=None, source="LRCLIB")
+        steps = _steps(lyrics_wanted=MagicMock(return_value=True), lookup_lyrics=MagicMock(return_value=found),
+                       lyrics_language_check=MagicMock(return_value=(True, None)))
+        steps.align_synced_lyrics.return_value = ["note"]
+        placement = place_lyrics(data, _settings(), steps, "C", "major")
+
+        self.assertEqual(placement.source, LyricsSource.SYNCED_LYRICS)
+        self.assertTrue(placement.reference_first_used)
+        self.assertTrue(placement.whisper_skipped)
+        self.assertEqual(placement.lang_source, "manual")
+        steps.transcribe_audio.assert_not_called()
+
+    def test_plain_lyrics_when_the_synced_ones_do_not_align(self):
+        data = _process_data()
+        found = SimpleNamespace(synced_lyrics="[00:01.00] la", plain_lyrics="la", duration=None, source="LRCLIB")
+        steps = _steps(lyrics_wanted=MagicMock(return_value=True), lookup_lyrics=MagicMock(return_value=found),
+                       lyrics_language_check=MagicMock(return_value=(True, None)))
+        steps.align_synced_lyrics.return_value = []
+        placement_info = SimpleNamespace(line_by_line=False)
+        steps.align_plain_lyrics.return_value = (["note"], placement_info, False)
+        placement = place_lyrics(data, _settings(), steps, "C", "major")
+
+        self.assertEqual(placement.source, LyricsSource.PLAIN_LYRICS)
+        self.assertTrue(placement.plain_lyrics_used)
+        self.assertIs(placement.plain_lyrics_placement, placement_info)
+        self.assertFalse(placement.remote_stt_words_used)
+
+    def test_a_failing_alignment_falls_back_to_the_transcription(self):
+        data = _process_data()
+        found = SimpleNamespace(synced_lyrics="[00:01.00] la", plain_lyrics=None, duration=None, source="LRCLIB")
+        steps = _steps(lyrics_wanted=MagicMock(return_value=True), lookup_lyrics=MagicMock(return_value=found),
+                       lyrics_language_check=MagicMock(return_value=(True, None)))
+        steps.align_synced_lyrics.side_effect = RuntimeError("no alignment")
+        steps.transcribe_audio.return_value = (None, None)
+        steps.create_midi_segments_from_transcribed_data.return_value = ["note"]
+        placement = place_lyrics(data, _settings(), steps, "C", "major")
+
+        self.assertEqual(placement.source, LyricsSource.TRANSCRIPTION)
+        self.assertFalse(placement.whisper_skipped)
+        steps.transcribe_audio.assert_called_once()
+
+
+if __name__ == "__main__":
+    unittest.main()

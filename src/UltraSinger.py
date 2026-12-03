@@ -435,34 +435,18 @@ def run() -> tuple[str, Score, Score]:
 
     # Onset correction — snap note starts to audio onsets for better timing
     if not settings.ignore_audio and not whisper_skipped and settings.onset_correction:
-        try:
-            from modules.Audio.onset_correction import detect_vocal_onsets, snap_to_onsets
-            onset_times = detect_vocal_onsets(
-                process_data.process_data_paths.whisper_audio_path
-            )
-            process_data.transcribed_data = snap_to_onsets(
-                process_data.transcribed_data, onset_times
-            )
-        except Exception as e:
-            print(f"{ULTRASINGER_HEAD} Onset correction skipped: {e}")
+        _correct_onsets(process_data)
 
     # Split syllables into segments (skip when Whisper was skipped — no transcribed_data yet)
     if not settings.ignore_audio and not whisper_skipped:
-        process_data.transcribed_data = split_syllables_into_segments(process_data.transcribed_data,
-                                                                  process_data.media_info.bpm)
+        _split_syllables(process_data)
 
     # Pitch audio
     process_data.pitched_data = pitch_audio(process_data.process_data_paths)
 
     # Fill vocal gaps (skip when Whisper was skipped — no transcribed_data yet)
     if not settings.ignore_audio and not whisper_skipped and settings.vocal_gap_fill:
-        try:
-            from modules.Audio.vocal_gap_fill import fill_vocal_gaps
-            process_data.transcribed_data = fill_vocal_gaps(
-                process_data.transcribed_data, process_data.pitched_data
-            )
-        except Exception as e:
-            print(f"{ULTRASINGER_HEAD} Vocal gap fill skipped: {e}")
+        _fill_vocal_gaps(process_data)
 
     # Allowed keys for quantization
     allowed_notes_for_key = None
@@ -488,16 +472,7 @@ def run() -> tuple[str, Score, Score]:
                     process_data.midi_segments = ref_segments
                     reference_first_used = True
                     # Rebuild transcribed_data to match reference-derived segments
-                    process_data.transcribed_data = [
-                        TranscribedData(
-                            word=seg.word,
-                            start=seg.start,
-                            end=seg.end,
-                            confidence=1.0,
-                            is_word_end=not seg.word.strip().startswith("~"),
-                        )
-                        for seg in process_data.midi_segments
-                    ]
+                    process_data.transcribed_data = _transcribed_data_of(process_data.midi_segments)
             except Exception as e:
                 print(f"{ULTRASINGER_HEAD} Reference-first pipeline failed: {e}")
                 print(f"{ULTRASINGER_HEAD} Falling back to standard pipeline")
@@ -610,16 +585,7 @@ def run() -> tuple[str, Score, Score]:
                         if ref_segments:
                             process_data.midi_segments = ref_segments
                             reference_first_used = True
-                            process_data.transcribed_data = [
-                                TranscribedData(
-                                    word=seg.word,
-                                    start=seg.start,
-                                    end=seg.end,
-                                    confidence=1.0,
-                                    is_word_end=not seg.word.strip().startswith("~"),
-                                )
-                                for seg in process_data.midi_segments
-                            ]
+                            process_data.transcribed_data = _transcribed_data_of(process_data.midi_segments)
                             if language_corrected:
                                 _reference_recovered = True
                                 print(
@@ -688,27 +654,10 @@ def run() -> tuple[str, Score, Score]:
                 # recovered reference pipeline: they are final, as in its first try)
                 if not reference_first_used:
                     if settings.onset_correction:
-                        try:
-                            from modules.Audio.onset_correction import detect_vocal_onsets, snap_to_onsets
-                            onset_times = detect_vocal_onsets(
-                                process_data.process_data_paths.whisper_audio_path
-                            )
-                            process_data.transcribed_data = snap_to_onsets(
-                                process_data.transcribed_data, onset_times
-                            )
-                        except Exception as e:
-                            print(f"{ULTRASINGER_HEAD} Onset correction skipped: {e}")
-                    process_data.transcribed_data = split_syllables_into_segments(
-                        process_data.transcribed_data, process_data.media_info.bpm
-                    )
+                        _correct_onsets(process_data)
+                    _split_syllables(process_data)
                     if settings.vocal_gap_fill:
-                        try:
-                            from modules.Audio.vocal_gap_fill import fill_vocal_gaps
-                            process_data.transcribed_data = fill_vocal_gaps(
-                                process_data.transcribed_data, process_data.pitched_data
-                            )
-                        except Exception as e:
-                            print(f"{ULTRASINGER_HEAD} Vocal gap fill skipped: {e}")
+                        _fill_vocal_gaps(process_data)
 
         # Notes from the transcription, unless the retry above recovered the
         # reference pipeline
@@ -732,16 +681,7 @@ def run() -> tuple[str, Score, Score]:
                     )
                 # Rebuild transcribed_data to match pitch-derived midi_segments 1:1
                 # (downstream merge_syllable_segments requires same length)
-                process_data.transcribed_data = [
-                    TranscribedData(
-                        word=seg.word,
-                        start=seg.start,
-                        end=seg.end,
-                        confidence=1.0,
-                        is_word_end=not seg.word.strip().startswith("~"),
-                    )
-                    for seg in process_data.midi_segments
-                ]
+                process_data.transcribed_data = _transcribed_data_of(process_data.midi_segments)
             else:
                 process_data.midi_segments = create_midi_segments_from_transcribed_data(
                     process_data.transcribed_data,
@@ -2618,6 +2558,38 @@ def _align_remote_text(process_data, language: str, allowed_notes, remote_transc
         passages_from_words=False,
     )
     return segments
+
+
+def _correct_onsets(process_data) -> None:
+    """Snaps the starts of the transcribed words to the onsets of the vocals; a failure is printed, the words stay."""
+    try:
+        from modules.Audio.onset_correction import detect_vocal_onsets, snap_to_onsets
+        onset_times = detect_vocal_onsets(
+            process_data.process_data_paths.whisper_audio_path
+        )
+        process_data.transcribed_data = snap_to_onsets(
+            process_data.transcribed_data, onset_times
+        )
+    except Exception as e:
+        print(f"{ULTRASINGER_HEAD} Onset correction skipped: {e}")
+
+
+def _split_syllables(process_data) -> None:
+    """Splits the transcribed words into one segment per syllable."""
+    process_data.transcribed_data = split_syllables_into_segments(
+        process_data.transcribed_data, process_data.media_info.bpm
+    )
+
+
+def _fill_vocal_gaps(process_data) -> None:
+    """Fills sung stretches the transcription missed, from the pitch; a failure is printed, the words stay."""
+    try:
+        from modules.Audio.vocal_gap_fill import fill_vocal_gaps
+        process_data.transcribed_data = fill_vocal_gaps(
+            process_data.transcribed_data, process_data.pitched_data
+        )
+    except Exception as e:
+        print(f"{ULTRASINGER_HEAD} Vocal gap fill skipped: {e}")
 
 
 def _transcribed_data_of(midi_segments) -> list:

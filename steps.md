@@ -203,7 +203,7 @@ changed by a semitone (shown in the pull request).
 
 ### C2 · Duplicates out of run()
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** C1
 - **Areas:** `src/UltraSinger.py`
 - **Changes charts:** no

@@ -232,7 +232,7 @@ tests that patch these helpers in `UltraSinger` keep working.
 
 ### C4 · Post-processing as a list of passes
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** C3
 - **Areas:** `src/UltraSinger.py`, `src/modules/post_processing.py`
 - **Changes charts:** no

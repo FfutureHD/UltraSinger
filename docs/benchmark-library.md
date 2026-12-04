@@ -104,7 +104,7 @@ library inside the repository. A song folder that exists already is skipped
   same language (`--min-notes`), a second of silence between them, into one
   audio file: the song's folder name ends in `joined`, and the audio is a
   stitching of excerpts. Excerpts of a language that do not reach the minimum
-  are left out (14 songs from vocadito's 40 excerpts with the notes of annotator 1; the tool names the ones it leaves out). CSD songs stand alone.
+  are left out (14 songs from vocadito's 40 excerpts with the notes of annotator 1; the tool names the ones it leaves out). CSD songs stand alone when they have enough notes.
 * `--annotator` picks whose notes of vocadito are used (it has two).
   Check the songs like any other ([Adding a song](#adding-a-song)).
 

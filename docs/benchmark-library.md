@@ -50,6 +50,7 @@ The library lies next to the worktrees, outside the repository:
 <library>/
   downloads/                     # archives and clones as downloaded, kept for their licences
   songs/
+    duets/<Artist - Title>/      # two-voice charts, hard-linked audio; for the duet steps, not for the sets
     own/<Artist - Title>/        # UltraStar song folder: .txt, audio, optional video
     open/<Artist - Title>/
     research/<Artist - Title>/
@@ -64,7 +65,8 @@ The library lies next to the worktrees, outside the repository:
   be called anything (`Artist - Title.txt`, or `song.txt` and `audio.mp3` as in
   the songs repository). Covers, backgrounds and a second chart such as
   `instrumental.txt` are not needed; a second `.txt` makes the benchmark skip
-  the song.
+  the song, so a licence file is called `license.md`, not `license.txt`, and a
+  two-voice chart of the same song goes into `songs/duets/` (below).
 * A song lives in `songs/` once. The sets hold hard links to its files
   (`cp -al "<library>/songs/own/<Artist - Title>" "<library>/cpu-set/"`), so a
   song in both sets takes the space of one. Not symbolic links: the library
@@ -104,7 +106,7 @@ nothing to change, and (for `open` and `research`) its licence row is there.
 | Set | Where it runs | Size | Made up of |
 |---|---|---|---|
 | **CPU set** | this machine, without a GPU | 10–15 songs | mostly `own`, a few `open`, and `research` once S4 is done |
-| **Full set** | the GPU PC | about 100 songs | about 60 `own`, 25 `open`, 15 `research` |
+| **Full set** | the GPU PC | about 100 songs | about 80 `own`, 20 `open`; the `research` songs join when S4 is done |
 
 The mix is a start: if a source cannot deliver its share, the others make it up.
 The numbers are not part of any result, so a change of mix is a change of this
@@ -134,6 +136,30 @@ write it in your own notes, so the same pick can be made again:
 takes every qualifying song of the full set, and the CPU set is sampled the
 same way with `--count 15`. `sample` keeps only songs with one `.txt`, at least
 100 pitched notes and the audio or video the chart names.
+
+## Training
+
+Models are trained on hand-made charts (`tools/train_pitch_context.py`,
+`tools/train_segmentation.py`), and a model that has trained on a song scores
+too well on it. So the benchmark songs are **never training data**:
+
+* The full set is picked first. Every other solo `own` song that fits its audio
+  is the **training pool**, minus other editions of a benchmark song (a live
+  version, a remaster, a remix): the pick compares artist and the start of the
+  title.
+* `open` and `research` songs are not trained on either; they are the part of
+  the test data that can be shared.
+* The tools take the benchmark's `songs.json` through `--exclude`. Songs added
+  to the library later go into the training pool, not into the sets; a change
+  of the sets is a new baseline.
+* Duets are in neither (until the duet steps).
+
+The pick: songs that fail the checks above are out; then, per language, a
+seeded greedy choice that spreads genre, decade, singing speed (notes per
+second of the chart) and rap over the chosen songs, with at most three songs
+per artist (one in the CPU set). The seed and the choice are written next to
+the library, with the pool, as `sets.md` and `training-pool.txt` (they name
+songs).
 
 ## Done
 

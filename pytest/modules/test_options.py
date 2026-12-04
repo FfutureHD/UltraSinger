@@ -133,8 +133,28 @@ def test_ambiguous_abbreviation_is_an_error():
         init_settings(["-i", "a.mp3", "--disable_"])
 
 
-def test_arguments_without_dash_are_left_out():
-    assert init_settings(["-i", "a.mp3", "stray", "--plot"]).create_plot is True
+@pytest.mark.parametrize("argv", [
+    ["-i", "a.mp3", "--ofi", "-out"],
+    ["-i", "a.mp3", "--llm_api_k", "-secret"],
+    ["-i", "a.mp3", "--ofile=out", "--plot", "--", "--bpm", "x"],
+])
+def test_abbreviations_with_dash_values_and_the_end_of_options_as_before(argv):
+    _same(argv)
+
+
+def test_a_flag_given_a_value_says_so():
+    with pytest.raises(UsageError, match="option --plot must not have an argument"):
+        init_settings(["-i", "a.mp3", "--plot=1"])
+
+
+@pytest.mark.parametrize("argv", [
+    ["-i", "a.mp3", "stray", "--plot"],
+    ["-i", "a.mp3", "stray", "--bogus"],
+    ["stray", "-i", "a.mp3"],
+    ["-i", "a.mp3", "--ofile", "x", "stray", "-o", "y"],
+])
+def test_options_end_at_the_first_argument_that_is_no_option(argv):
+    _same(argv)
 
 
 def test_getopt_options_list_the_long_options():
@@ -191,7 +211,7 @@ def test_gui_args(config, flag, expected):
     assert options.gui_args(config, flag) == expected
 
 
-def test_every_gui_mapping_is_a_flag_or_value_the_parser_takes():
+def test_every_gui_mapping_has_a_known_mode():
     for option in options.OPTIONS:
         if option.gui:
             assert option.gui.when in ("set", "differs", "off"), option.flag

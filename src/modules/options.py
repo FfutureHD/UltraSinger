@@ -1034,6 +1034,7 @@ class _Parser(argparse.ArgumentParser):
     def error(self, message):
         # In the words of getopt, whose messages the GUI and the users know
         message = re.sub(r"^argument (\S+?)(?:/\S+)*: expected one argument$", r"option \1 requires argument", message)
+        message = re.sub(r"^argument (\S+?)(?:/\S+)*: ignored explicit argument .*$", r"option \1 must not have an argument", message)
         raise UsageError(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} {message} (see -h for the options)")
 
 
@@ -1045,28 +1046,40 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _abbreviated(argument: str) -> Option | None:
+    """The option that a long flag abbreviates, none when it is not the start of
+    exactly one."""
+    if not argument.startswith("--") or "=" in argument:
+        return None
+    found = {OPTION_BY_FLAG[flag] for flag in OPTION_BY_FLAG if flag.startswith(argument)}
+    return found.pop() if len(found) == 1 else None
+
+
 def _joined(argv: list[str]) -> list[str]:
-    """The command line with every value joined to its option (``--opt=value``).
+    """The command line up to its first argument that is no option, with every
+    value joined to its option (``--opt=value``).
     getopt takes the next argument as the value, whatever it looks like; argparse
     would take one that starts with a dash for an option."""
     joined = []
     arguments = iter(argv)
     for argument in arguments:
-        option = OPTION_BY_FLAG.get(argument)
+        if argument == "--" or not argument.startswith("-") or argument == "-":
+            break  # the end of the options, as with getopt: what follows is no option
+        option = OPTION_BY_FLAG.get(argument) or _abbreviated(argument)
         if option and option.takes_value:
             value = next(arguments, None)
             if value is None:
                 joined.append(argument)  # the parser says that it needs one
             else:
-                joined.append(f"{argument}={value}")
+                joined.append(f"{option.flag if argument.startswith('--') else argument}={value}")
         else:
             joined.append(argument)
     return joined
 
 
 def parse_options(argv: list[str], settings, print_help) -> _Run:
-    """Set the settings by the options of the command line. The ones that do
-    not start with a dash are left out (they are no input: that is -i)."""
+    """Set the settings by the options of the command line; it ends at the first
+    argument that is no option (the input is -i)."""
     run = _Run(settings, print_help)
     _, rest = _parser().parse_known_args(_joined(argv), run)
     for argument in rest:

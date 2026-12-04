@@ -2678,7 +2678,6 @@ def init_settings(argv: list[str]) -> Settings:
     if not run.given:
         print_help()
         raise EarlyExit()
-
     if "--yt_po_token" not in run.given:
         # Also taken from the environment, which keeps it out of the process list
         settings.yt_po_token = os.environ.get("ULTRASINGER_YT_PO_TOKEN") or None
@@ -2714,7 +2713,6 @@ def init_settings(argv: list[str]) -> Settings:
 # The options in the form getopt takes them; kept for what imports it
 def arg_options():
     return getopt_options()
-
 
 
 def mark_log_levels() -> None:

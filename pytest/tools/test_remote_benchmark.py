@@ -95,7 +95,8 @@ def test_labels():
 
 def test_run_script_converts_evaluates_and_compares():
     script = rb.run_script(pc(FakeSsh()), "cpu-set", "new", ["song_001", "song_002"], "--chart_style score", "base")
-    lines = script.splitlines()
+    assert script.startswith('export HF_HOME="$HOME/UltraSinger-bench/cache/huggingface"')
+    lines = script.splitlines()[1:]
     assert "chart_benchmark.py convert" in lines[0]
     assert '--only song_001 song_002' in lines[0]
     assert "'--chart_style score'" in lines[0].replace('"', "'") or "--args='--chart_style score'" in lines[0]

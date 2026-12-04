@@ -194,7 +194,9 @@ def run_script(pc: Pc, set_name: str, label: str, ids: list[str], convert_args: 
     convert = ["convert", workdir, "--label", label, "--only", *ids]
     if convert_args:
         convert += [f"--args={shlex.quote(convert_args)}"]
-    lines = [tool(pc, *convert), tool(pc, "evaluate", workdir, "--label", label)]
+    # model downloads go into the work folder: the owner's own cache is not ours to fill (or to fix)
+    lines = [f'export HF_HOME="{pc.path("cache", "huggingface")}"',
+             tool(pc, *convert), tool(pc, "evaluate", workdir, "--label", label)]
     if baseline:
         report = pc.path("runs", set_name, "reports", f"{baseline}.json")
         lines.append(f'[ -f "{report}" ] || {{ echo "no report {baseline} on the PC: run the baseline first" >&2; exit 1; }}')

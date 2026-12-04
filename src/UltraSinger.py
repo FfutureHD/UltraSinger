@@ -118,6 +118,9 @@ from modules.Ultrastar.coverter.ultrastar_txt_converter import from_ultrastar_tx
     create_ultrastar_txt_from_midi_segments, create_ultrastar_txt_from_automation
 from modules.Ultrastar.ultrastar_parser import parse_ultrastar_txt
 from modules.common_print import print_support, print_help, print_version
+from modules.errors import (
+    EarlyExit, InputError, MissingToolError, NoNotesError, UltraSingerError, UsageError,
+)
 from modules import conversion_cache
 from modules.os_helper import check_file_exists, get_unused_song_output_dir
 from modules.plot import create_plots
@@ -293,9 +296,8 @@ def run() -> tuple[str, Score, Score]:
     if not process_data.midi_segments:
         reason = ("the UltraStar txt has no notes" if settings.ignore_audio
                   else "no sung words were found in the audio")
-        print(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} no notes to write - {reason}")
         finish_cache_folder(process_data.process_data_paths.cache_folder_path)
-        sys.exit(1)
+        raise NoNotesError(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} no notes to write - {reason}")
 
     # Word starts from the sounds of the words: a word sung on a vowel held
     # from the word before starts where its sounds begin, not at the end of
@@ -1603,9 +1605,8 @@ def _check_lyrics_options():
         try:
             lyrics = read_lyrics_file(settings.lyrics_file)
         except (OSError, ValueError) as error:
-            print(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} the lyrics file "
+            raise InputError(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} the lyrics file "
                   f"{blue_highlighted(settings.lyrics_file)} cannot be used ({error})")
-            sys.exit(1)
     if settings.lyrics_sources_dir and not os.path.isdir(settings.lyrics_sources_dir):
         print(f"{ULTRASINGER_HEAD} {gold_highlighted('Warning:')} the folder of lyrics sources "
               f"{blue_highlighted(settings.lyrics_sources_dir)} does not exist: no lyrics source is asked")
@@ -1676,9 +1677,8 @@ def _lookup_lyrics(process_data: ProcessData):
 
 def InitProcessData():
     if not is_url(settings.input_file_path) and not os.path.isfile(settings.input_file_path):
-        print(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} the input file "
+        raise InputError(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} the input file "
               f"{blue_highlighted(settings.input_file_path)} does not exist")
-        sys.exit(1)
     settings.input_file_is_ultrastar_txt = settings.input_file_path.lower().endswith(".txt")
     if settings.input_file_is_ultrastar_txt:
         # Parse Ultrastar txt
@@ -1698,11 +1698,10 @@ def InitProcessData():
 
     elif settings.ignore_audio:
         # Re-pitching keeps the notes of an UltraStar txt: other inputs have none
-        print(
+        raise InputError(
             f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} --ignore_audio needs an UltraStar .txt as "
             f"input (-i): it keeps the lyrics and timing of that file and only recomputes the pitch"
         )
-        sys.exit(1)
 
     elif is_url(settings.input_file_path):
         # Video URL input
@@ -2584,13 +2583,18 @@ def main(argv: list[str]) -> None:
     from modules.proxy_setup import setup_proxy_environment
     setup_proxy_environment()
     print_version(settings.APP_VERSION)
-    init_settings(argv)
-    if settings.interactive_mode:
-        init_settings_interactive(settings)
-    # After the interactive mode: its answers (Force CPU, FFmpeg path, batch
-    # size) decide what is checked and set up here
-    check_requirements()
-    run()
+    try:
+        init_settings(argv)
+        if settings.interactive_mode:
+            init_settings_interactive(settings)
+        # After the interactive mode: its answers (Force CPU, FFmpeg path, batch
+        # size) decide what is checked and set up here
+        check_requirements()
+        run()
+    except UltraSingerError as error:
+        if error.message:
+            print(error.message)
+        sys.exit(error.exit_code)
     sys.exit()
 
 
@@ -2613,9 +2617,8 @@ def check_requirements() -> None:
     print(f"{ULTRASINGER_HEAD} ----------------------")
 
     if not is_ffmpeg_available(settings.user_ffmpeg_path):
-        print(
+        raise MissingToolError(
             f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} {blue_highlighted('FFmpeg')} {red_highlighted('is not available. Provide --ffmpeg ‘path’ or install FFmpeg with PATH')}")
-        sys.exit(1)
     else:
         ffmpeg_path, ffprobe_path = get_ffmpeg_and_ffprobe_paths()
         print(f"{ULTRASINGER_HEAD} {blue_highlighted('FFmpeg')} - using {red_highlighted(ffmpeg_path)}")
@@ -2668,7 +2671,7 @@ RETIRED_FREESTYLE_OPTIONS = (
 
 
 def _option_number(opt: str, arg: str, kind: type = float):
-    """The number given to an option; a clear error and exit when it is none
+    """The number given to an option; a UsageError when it is none
     (also for "inf" and "nan")."""
     try:
         value = kind(arg)
@@ -2678,18 +2681,16 @@ def _option_number(opt: str, arg: str, kind: type = float):
     except ValueError:
         pass
     what = "a whole number" if kind is int else "a number"
-    print(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} {opt} needs {what}, got {blue_highlighted(arg)}")
-    sys.exit(1)
+    raise UsageError(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} {opt} needs {what}, got {blue_highlighted(arg)}")
 
 
 def _option_limit(opt: str, arg: str) -> int:
     """The limit given to an option, a whole number with 0 for no limit; a
-    clear error and exit for a negative one."""
+    UsageError for a negative one."""
     value = _option_number(opt, arg, int)
     if value < 0:
-        print(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} {opt} needs 0 (no limit) or more, "
+        raise UsageError(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} {opt} needs 0 (no limit) or more, "
               f"got {blue_highlighted(arg)}")
-        sys.exit(1)
     return value
 
 
@@ -2703,15 +2704,14 @@ def init_settings(argv: list[str]) -> Settings:
     try:
         opts, args = getopt.getopt(argv, short, long)
     except getopt.GetoptError as e:
-        print(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} {e} (see -h for the options)")
-        sys.exit(1)
+        raise UsageError(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} {e} (see -h for the options)")
     if len(opts) == 0:
         print_help()
-        sys.exit()
+        raise EarlyExit()
     for opt, arg in opts:
         if opt == "-h":
             print_help()
-            sys.exit()
+            raise EarlyExit()
         elif opt in ("-i", "--ifile"):
             settings.input_file_path = arg
         elif opt in ("-o", "--ofile"):
@@ -2720,26 +2720,22 @@ def init_settings(argv: list[str]) -> Settings:
             try:
                 val = float(arg)
             except ValueError:
-                print(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} --bpm must be a positive number, got {arg}")
-                sys.exit(1)
+                raise UsageError(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} --bpm must be a positive number, got {arg}")
             if not math.isfinite(val) or val <= 0:
-                print(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} --bpm must be a positive number, got {val}")
-                sys.exit(1)
+                raise UsageError(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} --bpm must be a positive number, got {val}")
             settings.bpm_override = val
         elif opt == "--octave":
             try:
                 val = int(arg)
             except ValueError:
-                print(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} --octave must be an integer, got {arg}")
-                sys.exit(1)
+                raise UsageError(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} --octave must be an integer, got {arg}")
             settings.octave_shift = val
         elif opt == "--transcriber":
             if arg not in TRANSCRIBERS:
-                print(
+                raise UsageError(
                     f"{ULTRASINGER_HEAD} {red_highlighted('Error: Transcriber')} {blue_highlighted(arg)} "
                     f"{red_highlighted('is not supported, use one of: ' + ', '.join(TRANSCRIBERS))}"
                 )
-                sys.exit(1)
             transcriber_option = arg
         elif opt in ("--whisper"):
             # Choosing a Whisper model chooses Whisper, unless --transcriber says otherwise
@@ -2749,8 +2745,7 @@ def init_settings(argv: list[str]) -> Settings:
             try:
                 settings.whisper_model = WhisperModel(arg)
             except ValueError as ve:
-                print(f"{ULTRASINGER_HEAD} The model {arg} is not a valid whisper model selection. Please use one of the following models: {blue_highlighted(', '.join([m.value for m in WhisperModel]))}")
-                sys.exit(1)
+                raise UsageError(f"{ULTRASINGER_HEAD} The model {arg} is not a valid whisper model selection. Please use one of the following models: {blue_highlighted(', '.join([m.value for m in WhisperModel]))}")
         elif opt in ("--whisper_align_model"):
             settings.whisper_align_model = arg
         elif opt in ("--whisper_batch_size"):
@@ -2759,10 +2754,9 @@ def init_settings(argv: list[str]) -> Settings:
             else:
                 val = _option_number(opt, arg, int)
                 if val < 1:
-                    print(
+                    raise UsageError(
                         f"{ULTRASINGER_HEAD} Error: --whisper_batch_size must "
                         f"be a positive integer or 'auto', got {val}")
-                    sys.exit(1)
                 settings.whisper_batch_size = val
         elif opt in ("--whisper_compute_type"):
             settings.whisper_compute_type = arg
@@ -2771,20 +2765,17 @@ def init_settings(argv: list[str]) -> Settings:
         elif opt in ("--vad_onset"):
             val = _option_number(opt, arg)
             if not 0.0 <= val <= 1.0:
-                print(f"{ULTRASINGER_HEAD} Error: --vad_onset must be between 0.0 and 1.0, got {val}")
-                sys.exit(1)
+                raise UsageError(f"{ULTRASINGER_HEAD} Error: --vad_onset must be between 0.0 and 1.0, got {val}")
             settings.vad_onset = val
         elif opt in ("--vad_offset"):
             val = _option_number(opt, arg)
             if not 0.0 <= val <= 1.0:
-                print(f"{ULTRASINGER_HEAD} Error: --vad_offset must be between 0.0 and 1.0, got {val}")
-                sys.exit(1)
+                raise UsageError(f"{ULTRASINGER_HEAD} Error: --vad_offset must be between 0.0 and 1.0, got {val}")
             settings.vad_offset = val
         elif opt in ("--no_speech_threshold"):
             val = _option_number(opt, arg)
             if not 0.0 <= val <= 1.0:
-                print(f"{ULTRASINGER_HEAD} Error: --no_speech_threshold must be between 0.0 and 1.0, got {val}")
-                sys.exit(1)
+                raise UsageError(f"{ULTRASINGER_HEAD} Error: --no_speech_threshold must be between 0.0 and 1.0, got {val}")
             settings.no_speech_threshold = val
         elif opt in ("--language"):
             settings.language = arg
@@ -2811,11 +2802,10 @@ def init_settings(argv: list[str]) -> Settings:
             settings.force_whisper_cpu = True
         elif opt == "--linebreak_timing":
             if arg not in ultrastar_writer.LINEBREAK_TIMINGS:
-                print(
+                raise UsageError(
                     f"{ULTRASINGER_HEAD} {red_highlighted('Error: Line break timing')} {blue_highlighted(arg)} "
                     f"{red_highlighted('is not supported, use one of: ' + ', '.join(ultrastar_writer.LINEBREAK_TIMINGS))}"
                 )
-                sys.exit(1)
             settings.linebreak_timing = arg
         elif opt in ("--format_version"):
             if arg == FormatVersion.V0_3_0.value:
@@ -2827,10 +2817,9 @@ def init_settings(argv: list[str]) -> Settings:
             elif arg == FormatVersion.V1_2_0.value:
                 settings.format_version = FormatVersion.V1_2_0
             else:
-                print(
+                raise UsageError(
                     f"{ULTRASINGER_HEAD} {red_highlighted('Error: Format version')} {blue_highlighted(arg)} {red_highlighted('is not supported.')}"
                 )
-                sys.exit(1)
         elif opt in ("--keep_cache"):
             settings.keep_cache = True
         elif opt == "--cache_folder":
@@ -2841,8 +2830,7 @@ def init_settings(argv: list[str]) -> Settings:
             try:
                 settings.separator_backend = SeparatorBackend(arg)
             except ValueError:
-                print(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} Unknown separator backend '{arg}'. Use: {blue_highlighted(', '.join([b.value for b in SeparatorBackend]))}")
-                sys.exit(1)
+                raise UsageError(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} Unknown separator backend '{arg}'. Use: {blue_highlighted(', '.join([b.value for b in SeparatorBackend]))}")
         elif opt in ("--audio_separator_model"):
             try:
                 settings.audio_separator_model = AudioSeparatorModel(arg)
@@ -2854,8 +2842,7 @@ def init_settings(argv: list[str]) -> Settings:
             try:
                 settings.demucs_model = DemucsModel(arg)
             except ValueError:
-                print(f"{ULTRASINGER_HEAD} The model {arg} is not a valid demucs model selection. Please use one of the following models: {blue_highlighted(', '.join([m.value for m in DemucsModel]))}")
-                sys.exit(1)
+                raise UsageError(f"{ULTRASINGER_HEAD} The model {arg} is not a valid demucs model selection. Please use one of the following models: {blue_highlighted(', '.join([m.value for m in DemucsModel]))}")
         elif opt in ("--cookiefile"):
             settings.cookiefile = arg
         elif opt == "--download_rate_limit":
@@ -2895,8 +2882,7 @@ def init_settings(argv: list[str]) -> Settings:
         elif opt in ("--pitcher"):
             valid_pitchers = ("swiftf0", "fcpe")
             if arg.lower() not in valid_pitchers:
-                print(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} Unknown pitcher '{arg}'. Use: {blue_highlighted(', '.join(valid_pitchers))}")
-                sys.exit(1)
+                raise UsageError(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} Unknown pitcher '{arg}'. Use: {blue_highlighted(', '.join(valid_pitchers))}")
             settings.pitcher = arg.lower()
         elif opt in ("--pitch_notes"):
             settings.pitch_notes = True
@@ -2914,9 +2900,8 @@ def init_settings(argv: list[str]) -> Settings:
             settings.repository_plugins = True
         elif opt == "--pitch_context":
             if arg.strip().lower() not in PITCH_CONTEXT_STRENGTHS:
-                print(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} Unknown pitch context strength '{arg}'. "
+                raise UsageError(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} Unknown pitch context strength '{arg}'. "
                       f"Use: {blue_highlighted(', '.join(PITCH_CONTEXT_STRENGTHS))}")
-                sys.exit(1)
             settings.pitch_context = arg.strip().lower()
         elif opt == "--pitch_context_model":
             # A missing file is not fatal: the step warns and leaves the note pitches
@@ -2949,14 +2934,12 @@ def init_settings(argv: list[str]) -> Settings:
         elif opt in ("--denoise_nr"):
             val = _option_number(opt, arg)
             if not (0.01 <= val <= 97):
-                print(f"Error: --denoise_nr must be between 0.01 and 97, got {val}")
-                sys.exit(1)
+                raise UsageError(f"Error: --denoise_nr must be between 0.01 and 97, got {val}")
             settings.denoise_noise_reduction = val
         elif opt in ("--denoise_nf"):
             val = _option_number(opt, arg)
             if not (-80 <= val <= -20):
-                print(f"Error: --denoise_nf must be between -80 and -20, got {val}")
-                sys.exit(1)
+                raise UsageError(f"Error: --denoise_nf must be between -80 and -20, got {val}")
             settings.denoise_noise_floor = val
         elif opt in ("--disable_denoise_track_noise"):
             settings.denoise_track_noise = False
@@ -3042,9 +3025,8 @@ def init_settings(argv: list[str]) -> Settings:
         elif opt in ("--vocal_runs_threshold"):
             settings.vocal_runs_threshold = _option_number(opt, arg)
             if not 0.3 <= settings.vocal_runs_threshold <= 4.0:
-                print(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} {opt} needs 0.3 to 4.0 semitones, "
+                raise UsageError(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} {opt} needs 0.3 to 4.0 semitones, "
                       f"got {blue_highlighted(arg)}")
-                sys.exit(1)
         elif opt in ("--disable_score"):
             settings.calculate_score = False
     if not any(opt == "--yt_po_token" for opt, _ in opts):
@@ -3068,9 +3050,8 @@ def init_settings(argv: list[str]) -> Settings:
 
     # The interactive mode asks for the input itself
     if not settings.input_file_path and not settings.interactive_mode:
-        print(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} no input given: use -i with an audio or "
+        raise UsageError(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} no input given: use -i with an audio or "
               f"video file, an UltraStar .txt or a video link (see -h for the options)")
-        sys.exit(1)
 
     if settings.output_folder_path == "":
         if is_url(settings.input_file_path):

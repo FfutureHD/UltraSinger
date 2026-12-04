@@ -19,6 +19,7 @@ from src.gui.config import _DEFAULTS
 from src.gui.settings_tab import ConversionSettingsForm
 from src.gui.ultrasinger_runner import UltraSingerRunner
 from src.UltraSinger import init_settings
+from modules.errors import UsageError
 
 _app = QApplication.instance() or QApplication([])
 
@@ -74,6 +75,6 @@ class TestVocalRunsSetting(unittest.TestCase):
 
     def test_threshold_out_of_range_is_an_error(self):
         for value in ("0.1", "5"):
-            with self.subTest(value=value), self.assertRaises(SystemExit):
+            with self.subTest(value=value), self.assertRaises(UsageError):
                 init_settings(["-i", "test.mp3", "--vocal_runs_threshold", value])
         init_settings(["-i", "test.mp3"])  # reset the shared settings

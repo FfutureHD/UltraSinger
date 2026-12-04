@@ -13,6 +13,7 @@ from unittest.mock import patch
 import librosa
 
 import src.UltraSinger as us
+from modules.errors import InputError, NoNotesError
 from modules.Pitcher.pitch_context import PitchContextResult
 from modules.Speech_Recognition.reference_lyrics_aligner import (
     LyricsOfOtherRecording,
@@ -149,9 +150,10 @@ class TestPitchChangeSplitKeepsWords(unittest.TestCase):
 
 class TestEmptyTranscription(unittest.TestCase):
     def test_stops_with_a_clear_message(self):
-        with self.assertRaises(SystemExit) as stop:
+        with self.assertRaises(NoNotesError) as stop:
             _run(_process_data(), _pitch_track([]), _transcription([], "en"))
-        self.assertEqual(stop.exception.code, 1)
+        self.assertEqual(stop.exception.exit_code, 1)
+        self.assertIn("no notes to write", stop.exception.message)
 
 
 class TestReferenceRecoveredAfterLanguageCorrection(unittest.TestCase):
@@ -948,17 +950,17 @@ class TestInputKinds(unittest.TestCase):
 
     def test_ignore_audio_needs_a_txt(self):
         for name in ("song.mp3", "https://example.invalid/watch?v=1"):
-            with self.subTest(name=name), self.assertRaises(SystemExit) as stop:
+            with self.subTest(name=name), self.assertRaises(InputError) as stop:
                 self._init(name, ignore_audio=True)
-            self.assertEqual(stop.exception.code, 1)
-            self.assertIn("--ignore_audio needs an UltraStar .txt", self.output)
+            self.assertEqual(stop.exception.exit_code, 1)
+            self.assertIn("--ignore_audio needs an UltraStar .txt", stop.exception.message)
 
     def test_missing_input_file(self):
         for name in ("song.mp3", "song.txt"):
-            with self.subTest(name=name), self.assertRaises(SystemExit) as stop:
+            with self.subTest(name=name), self.assertRaises(InputError) as stop:
                 self._init(name, create=False)
-            self.assertEqual(stop.exception.code, 1)
-            self.assertIn("does not exist", self.output)
+            self.assertEqual(stop.exception.exit_code, 1)
+            self.assertIn("does not exist", stop.exception.message)
 
 
 class TestVideoUrlNaming(unittest.TestCase):

@@ -246,7 +246,7 @@ today's order, with one place that knows what ran (for the info file and R1).
 
 ### C5 · Errors instead of sys.exit in the pipeline
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** C1
 - **Areas:** `src/UltraSinger.py`, `src/modules/lyrics_sources.py`
 - **Changes charts:** no

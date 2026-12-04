@@ -22,6 +22,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QApplication, QPushButton
 
 import src.UltraSinger as us
+from modules.errors import UsageError
 from modules.Pitcher.pitch_context import STRENGTH_CHOICES, PitchContextResult
 from src.gui import queue_file
 from src.gui.config import _DEFAULTS
@@ -158,12 +159,11 @@ class TestPitchContextCommandLine(unittest.TestCase):
         self.assertEqual((settings.pitch_context, settings.pitch_context_model), ("off", None))
 
     def test_an_unknown_strength_is_an_error(self):
-        out = io.StringIO()
-        with self.assertRaises(SystemExit) as stop, contextlib.redirect_stdout(out):
+        with self.assertRaises(UsageError) as stop:
             init_settings(["-i", "test.mp3", "--pitch_context", "loud"])
-        self.assertEqual(stop.exception.code, 1)
-        self.assertIn("Unknown pitch context strength 'loud'", out.getvalue())
-        self.assertIn("off, balanced, strong", out.getvalue())
+        self.assertEqual(stop.exception.exit_code, 1)
+        self.assertIn("Unknown pitch context strength 'loud'", stop.exception.message)
+        self.assertIn("off, balanced, strong", stop.exception.message)
 
     def test_help_text(self):
         out = io.StringIO()

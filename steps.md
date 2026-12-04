@@ -120,7 +120,7 @@ no paths of the owner's).
 
 ### S2 · Benchmarks on the GPU PC
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** S0, S1
 - **Areas:** `tools/remote_benchmark.py`, `pytest/tools/test_remote_benchmark.py`, `docs/chart-benchmark.md`
 - **Changes charts:** no

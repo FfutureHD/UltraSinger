@@ -59,10 +59,6 @@ def __create_midi(instruments: list[object], bpm: float, midi_output: str, midi_
     midi_data.write(midi_output)
 
 
-class MidiCreator:
-    """Docstring"""
-
-
 def confidence_weighted_median_note(
     frequencies: list[float], weights: list[float]
 ) -> str:

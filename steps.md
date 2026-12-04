@@ -310,7 +310,7 @@ to carry over.
 
 ### T2 · Dead code out
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** S0
 - **Areas:** `src/modules/Speech_Recognition/speech_recognition.py`, `src/modules/timer.py`, `src/modules/Midi/midi_creator.py`
 - **Changes charts:** no

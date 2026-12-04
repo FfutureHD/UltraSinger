@@ -103,12 +103,19 @@ The library lies in a folder of your choice, outside the repository:
    command (without it the tool converts files): a song that fails is looked at
    and replaced by hand, not moved by a tool. `sample` prints only counts: the
    song it does not count is the one missing from its `songs.json`. Stage 2 of the triage is not required.
-   The tools do not look at the second `.txt` of a folder, at duets or at a
-   media name that differs from the chart's by a letter's case: the last
-   command does, and a song it does not count is not accepted.
+   The first two tools do not flag a second `.txt` in a folder, a duet or a
+   media name that differs from the chart's by a letter's case (on a
+   case-sensitive file system): the last command does, and a song it does not
+   count is not accepted. It counts only `:` and `*` lines as pitched notes, so
+   a song that is mostly rap can fall below the 100. The triage log makes a
+   re-run skip songs it kept: after a song is replaced, name a new second folder.
 4. Hard-link it into the sets it belongs to (below). Note its traits (language,
    tempo, voice, synced lyrics) in your own notes next to the library, so the
    variety below can be counted.
+
+A song can be accepted and still drop out of `chart_benchmark.py evaluate` when
+its chart fits the vocal worse than `--min-ref-fit`; that needs a conversion
+run, so it is checked there.
 
 A song is **accepted** when stage 1 keeps it, the compatibility check has no
 audio to convert and no chart in another encoding than UTF-8 (a byte-order mark
@@ -158,12 +165,12 @@ and its result is the list of folders in the set. Rules for the pick:
 * Within a language, spread genre, decade, singing speed (notes per second of
   the chart) and rap, and take at most three songs per artist (one in the CPU
   set). Of several editions of a song (live, remix, TV cut) take one.
-* The CPU set is chosen from the songs of the full set.
+* The CPU set is chosen from the songs of the full set, except its `research` songs.
 
 Write the list down next to the library (it names songs, so it stays out of the
-repository). `chart_benchmark.py sample <library>/full-set <work> --count 100`
+repository). `chart_benchmark.py sample <library>/full-set <work> --count 1000 --force`
 takes every qualifying song of the set as long as `--count` is at least its
-size, and writes the `songs.json` the later commands use; the seed only orders
+size (`--force` replaces an earlier `songs.json`), and writes the `songs.json` the later commands use; the seed only orders
 the songs.
 
 ## Training
@@ -176,7 +183,8 @@ too well on it. So the benchmark songs are **never training data**:
   the **training pool**, minus other editions of a benchmark song (a live
   version, a remaster, a remix).
 * The pool is a folder of its own, `training-pool/`, of hard links like the
-  sets. Training tools are run on that folder, so a benchmark song is not in
+  sets. `train_segmentation.py extract` is run on that folder (the pitch-context
+  tool trains from the examples of that run), so a benchmark song is not in
   their reach. `--exclude` is no safeguard here: `train_segmentation.py` skips
   songs by the path of their folder, and a set folder is another path than the
   song it links to; `train_pitch_context.py` takes names of examples, not the

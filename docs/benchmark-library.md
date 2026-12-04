@@ -14,13 +14,13 @@ and how the two sets are made up.
 
 ## Sources
 
-Every song comes from one of three sources, and each set draws on all three.
+Every song comes from one of three sources; the sets draw on all three once a converter for a research dataset exists.
 
 | Source | What it is | What is written down |
 |---|---|---|
 | `own` | Audio you own, with the chart for the **same recording** from a community chart database | that you own the audio; where the chart came from |
 | `open` | Creative Commons or public-domain recordings, with a chart found or made for them | the licence, its version and the link to the recording |
-| `research` | Sung-note and lyrics annotations of a research dataset, turned into charts by `tools/dataset_to_ultrastar.py` (step S4) | the dataset, its licence and how its audio was obtained |
+| `research` | Sung-note and lyrics annotations of a research dataset, turned into charts by a converter | the dataset, its licence and how its audio was obtained |
 
 Where the songs of each source come from:
 
@@ -45,13 +45,13 @@ mastering) is a different song. The check is the reference fit that
 
 ## Layout on disk
 
-The library lies next to the worktrees, outside the repository:
+The library lies in a folder of your choice, outside the repository:
 
 ```
 <library>/
   downloads/                     # archives and clones as downloaded, kept for their licences
   songs/
-    duets/<Artist - Title>/      # two-voice charts, hard-linked audio; for the duet steps, not for the sets
+    duets/<Artist - Title>/      # two-voice charts, hard-linked audio; for two-voice work, not for the sets
     own/<Artist - Title>/        # UltraStar song folder: .txt, audio, optional video
     open/<Artist - Title>/
     research/<Artist - Title>/
@@ -92,15 +92,17 @@ The library lies next to the worktrees, outside the repository:
    # stage 1: parsable chart, notes present, audio decodes (a dry run: nothing is moved)
    uv run python tools/library_triage.py "<library>/songs" "<work>/triage"
 
-   # the chart needs no compatibility fix (a dry run: nothing is changed)
-   uv run python tools/fix_ultrastar_compatibility.py "<library>/songs" --dry-run
+   # no audio to convert, every chart is UTF-8 (a dry run: nothing is changed)
+   uv run python tools/fix_ultrastar_compatibility.py "<library>/songs" --normalize-encoding --dry-run
 
-   # the benchmark would take it: one chart, enough notes, the audio named in the chart
-   uv run python tools/chart_benchmark.py sample "<library>/songs" "<work>/check" --count 100000
+   # the benchmark would take it: one chart, at least 100 pitched notes, the audio named in the chart
+   uv run python tools/chart_benchmark.py sample "<library>/songs" "<work>/check" --count 100000 --force
    ```
 
-   Leave `--apply` out of the first two: a song that fails is looked at and
-   replaced by hand, not moved by a tool. Stage 2 of the triage is not required.
+   Do not pass `--apply` to the triage, and keep `--dry-run` on the second
+   command (without it the tool converts files): a song that fails is looked at
+   and replaced by hand, not moved by a tool. `sample` prints only counts: the
+   song it does not count is the one missing from its `songs.json`. Stage 2 of the triage is not required.
    The tools do not look at the second `.txt` of a folder, at duets or at a
    media name that differs from the chart's by a letter's case: the last
    command does, and a song it does not count is not accepted.
@@ -108,8 +110,9 @@ The library lies next to the worktrees, outside the repository:
    tempo, voice, synced lyrics) in your own notes next to the library, so the
    variety below can be counted.
 
-A song is **accepted** when stage 1 keeps it, the compatibility check has
-nothing to change, `sample` counts it, and (for `open` and `research`) its
+A song is **accepted** when stage 1 keeps it, the compatibility check has no
+audio to convert and no chart in another encoding than UTF-8 (a byte-order mark
+or an `#ENCODING:` line it would drop is harmless), `sample` counts it, and (for `open` and `research`) its
 licence row is there.
 
 A set folder holds hard links: when a tool or an editor replaces a file of a
@@ -120,13 +123,13 @@ into its sets and the training pool again, or the copies keep the old file.
 
 | Set | Where it runs | Size | Made up of |
 |---|---|---|---|
-| **CPU set** | a machine without a GPU | 10–15 songs | mostly `own`, a few `open`, and `research` once S4 is done |
-| **Full set** | a machine with a GPU | about 100 songs | about 80 `own`, 20 `open`; the `research` songs (vocadito: 40 short excerpts) come on top once S4 is done |
+| **CPU set** | a machine without a GPU | 10–15 songs | mostly `own`, a few `open`, and `research` songs once a converter for a dataset exists |
+| **Full set** | a machine with a GPU | about 100 songs | about 80 `own`, 20 `open`; the `research` songs (vocadito: 40 short excerpts) come on top once a converter for it exists; the CPU set takes its `research` songs from there directly |
 
 The mix is a start: if a source cannot deliver its share, the others make it up.
 Any change of the sets, in mix or in songs, is a new baseline
-(`docs/benchmark-baseline.md`, step S3): earlier numbers cannot be compared
-with it.
+(the baseline that chart-changing pull requests compare against): earlier
+numbers cannot be compared with it.
 
 ### Variety to cover
 
@@ -181,7 +184,8 @@ too well on it. So the benchmark songs are **never training data**:
 * `open` and `research` songs are not trained on either; they are the part of
   the test data that can be shared.
 * Songs added to the library later go into the pool, not into the sets.
-* Duets are in neither (until the duet steps).
+* Duets are in neither.
 
 Before training, check that no folder of `training-pool/` has the name of a
-folder of `full-set/` or `cpu-set/`.
+folder of `full-set/` or `cpu-set/`: that catches an edition of a benchmark song
+copied into the pool under the same name.

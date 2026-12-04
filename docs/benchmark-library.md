@@ -26,7 +26,8 @@ Where the songs of each source come from:
 
 * `open` — the `Creative Commons/` folder of the UltraStar project's
   [songs repository](https://github.com/UltraStar-Deluxe/songs): finished
-  UltraStar songs, each with a `license.txt`. Only songs with one solo chart
+  UltraStar songs, each with a `license.txt` (renamed to `license.md` when
+  added, see Layout). Only songs with one solo chart
   are taken: the `instrumental.txt` of a song is left out, and so are duets.
   Several of these songs are non-commercial or share-alike: the sets are for
   private benchmarks and are not redistributed.
@@ -57,6 +58,7 @@ The library lies next to the worktrees, outside the repository:
   licences.csv                   # one row per open and research song
   cpu-set/<Artist - Title>/      # hard-linked copies of song folders of songs/
   full-set/<Artist - Title>/
+  training-pool/<Artist - Title>/  # the same, for the songs that are trained on (see Training)
 ```
 
 * A song folder is a plain UltraStar folder with **one** `.txt` (no duets: the
@@ -81,37 +83,50 @@ The library lies next to the worktrees, outside the repository:
 1. Put the song folder into `songs/<source>/`, named `Artist - Title` after
    the chart's `#ARTIST` and `#TITLE`.
 2. For `open` and `research` songs, add the row to `licences.csv` first. A song
-   without a licence row is not added.
-3. Check the chart and the audio:
+   without a licence row is not added. Rename a `license.txt` to `license.md`.
+3. Check the chart and the audio ([library triage](library-triage.md); the
+   triage writes its log into the second folder, so name one outside the
+   library):
 
    ```commandline
    # stage 1: parsable chart, notes present, audio decodes (a dry run: nothing is moved)
-   uv run python tools/library_triage.py "<library>/songs" "<library>/_corrupt"
+   uv run python tools/library_triage.py "<library>/songs" "<work>/triage"
 
    # the chart needs no compatibility fix (a dry run: nothing is changed)
    uv run python tools/fix_ultrastar_compatibility.py "<library>/songs" --dry-run
+
+   # the benchmark would take it: one chart, enough notes, the audio named in the chart
+   uv run python tools/chart_benchmark.py sample "<library>/songs" "<work>/check" --count 100000
    ```
 
-   Leave `--apply` out of both: a song that fails is looked at and replaced by
-   hand, not moved by a tool. Stage 2 of the triage is not required.
+   Leave `--apply` out of the first two: a song that fails is looked at and
+   replaced by hand, not moved by a tool. Stage 2 of the triage is not required.
+   The tools do not look at the second `.txt` of a folder, at duets or at a
+   media name that differs from the chart's by a letter's case: the last
+   command does, and a song it does not count is not accepted.
 4. Hard-link it into the sets it belongs to (below). Note its traits (language,
    tempo, voice, synced lyrics) in your own notes next to the library, so the
    variety below can be counted.
 
 A song is **accepted** when stage 1 keeps it, the compatibility check has
-nothing to change, and (for `open` and `research`) its licence row is there.
+nothing to change, `sample` counts it, and (for `open` and `research`) its
+licence row is there.
+
+A set folder holds hard links: when a tool or an editor replaces a file of a
+song in `songs/` by a new file (a converted chart, a re-download), link the song
+into its sets and the training pool again, or the copies keep the old file.
 
 ## The two sets
 
 | Set | Where it runs | Size | Made up of |
 |---|---|---|---|
-| **CPU set** | this machine, without a GPU | 10–15 songs | mostly `own`, a few `open`, and `research` once S4 is done |
-| **Full set** | the GPU PC | about 100 songs | about 80 `own`, 20 `open`; the `research` songs join when S4 is done |
+| **CPU set** | a machine without a GPU | 10–15 songs | mostly `own`, a few `open`, and `research` once S4 is done |
+| **Full set** | a machine with a GPU | about 100 songs | about 80 `own`, 20 `open`; the `research` songs (vocadito: 40 short excerpts) come on top once S4 is done |
 
 The mix is a start: if a source cannot deliver its share, the others make it up.
-The numbers are not part of any result, so a change of mix is a change of this
-page, not a new baseline by itself — but the baseline of the new mix must be
-run again (`docs/benchmark-baseline.md`, step S3).
+Any change of the sets, in mix or in songs, is a new baseline
+(`docs/benchmark-baseline.md`, step S3): earlier numbers cannot be compared
+with it.
 
 ### Variety to cover
 
@@ -130,12 +145,23 @@ five songs.
 
 ### Picking the songs
 
-Picking is done by hand from the traits above. Fix the choice with a seed and
-write it in your own notes, so the same pick can be made again:
-`chart_benchmark.py sample <library>/full-set <work> --count 100 --seed 1`
-takes every qualifying song of the full set, and the CPU set is sampled the
-same way with `--count 15`. `sample` keeps only songs with one `.txt`, at least
-100 pitched notes and the audio or video the chart names.
+No tool picks the songs: the pick is made by hand or with a script of your own,
+and its result is the list of folders in the set. Rules for the pick:
+
+* A song is a candidate when it is accepted (see above) and is not a duet.
+* Per language, a share of the set: about half English, the rest spread over the
+  other languages in proportion to what the library holds, each language with
+  at least one song.
+* Within a language, spread genre, decade, singing speed (notes per second of
+  the chart) and rap, and take at most three songs per artist (one in the CPU
+  set). Of several editions of a song (live, remix, TV cut) take one.
+* The CPU set is chosen from the songs of the full set.
+
+Write the list down next to the library (it names songs, so it stays out of the
+repository). `chart_benchmark.py sample <library>/full-set <work> --count 100`
+takes every qualifying song of the set as long as `--count` is at least its
+size, and writes the `songs.json` the later commands use; the seed only orders
+the songs.
 
 ## Training
 
@@ -143,26 +169,19 @@ Models are trained on hand-made charts (`tools/train_pitch_context.py`,
 `tools/train_segmentation.py`), and a model that has trained on a song scores
 too well on it. So the benchmark songs are **never training data**:
 
-* The full set is picked first. Every other solo `own` song that fits its audio
-  is the **training pool**, minus other editions of a benchmark song (a live
-  version, a remaster, a remix): the pick compares artist and the start of the
-  title.
+* The full set is picked first. Every other solo `own` song that is accepted is
+  the **training pool**, minus other editions of a benchmark song (a live
+  version, a remaster, a remix).
+* The pool is a folder of its own, `training-pool/`, of hard links like the
+  sets. Training tools are run on that folder, so a benchmark song is not in
+  their reach. `--exclude` is no safeguard here: `train_segmentation.py` skips
+  songs by the path of their folder, and a set folder is another path than the
+  song it links to; `train_pitch_context.py` takes names of examples, not the
+  `songs.json` of a benchmark.
 * `open` and `research` songs are not trained on either; they are the part of
   the test data that can be shared.
-* The tools take the benchmark's `songs.json` through `--exclude`. Songs added
-  to the library later go into the training pool, not into the sets; a change
-  of the sets is a new baseline.
+* Songs added to the library later go into the pool, not into the sets.
 * Duets are in neither (until the duet steps).
 
-The pick: songs that fail the checks above are out; then, per language, a
-seeded greedy choice that spreads genre, decade, singing speed (notes per
-second of the chart) and rap over the chosen songs, with at most three songs
-per artist (one in the CPU set). The seed and the choice are written next to
-the library, with the pool, as `sets.md` and `training-pool.txt` (they name
-songs).
-
-## Done
-
-Both sets are where they run (the CPU set here, the full set on the GPU PC),
-every song is accepted, and the traits above are covered. What a run needs on
-the PC is in [chart-benchmark.md](chart-benchmark.md) once step S2 is done.
+Before training, check that no folder of `training-pool/` has the name of a
+folder of `full-set/` or `cpu-set/`.

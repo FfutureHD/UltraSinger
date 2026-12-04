@@ -443,9 +443,9 @@ class TestStemPitchTrack(unittest.TestCase):
         stem_track = _flip(-2.0)
         process_data = self._process_data()
         with mock.patch.object(UltraSinger, "get_pitch_with_file", return_value=stem_track) as pitch:
-            first = UltraSinger._stem_pitch_track(process_data, self.stem)
+            first = UltraSinger._stem_pitch_track(process_data, UltraSinger.settings, self.stem)
             with mock.patch.object(UltraSinger.settings, "skip_cache_pitch_detection", True):
-                again = UltraSinger._stem_pitch_track(process_data, self.stem)
+                again = UltraSinger._stem_pitch_track(process_data, UltraSinger.settings, self.stem)
         pitch.assert_called_once_with(self.stem)
         self.assertIs(first, stem_track)
         self.assertIs(again, stem_track)
@@ -455,8 +455,8 @@ class TestStemPitchTrack(unittest.TestCase):
         from src import UltraSinger
         stem_track = _flip(-2.0)
         with mock.patch.object(UltraSinger, "get_pitch_with_file", return_value=stem_track) as pitch:
-            UltraSinger._stem_pitch_track(self._process_data(), self.stem)
-            again = UltraSinger._stem_pitch_track(self._process_data(), self.stem)
+            UltraSinger._stem_pitch_track(self._process_data(), UltraSinger.settings, self.stem)
+            again = UltraSinger._stem_pitch_track(self._process_data(), UltraSinger.settings, self.stem)
         pitch.assert_called_once_with(self.stem)
         self.assertEqual((again.times, again.frequencies), (stem_track.times, stem_track.frequencies))
 
@@ -464,9 +464,9 @@ class TestStemPitchTrack(unittest.TestCase):
         from unittest import mock
         from src import UltraSinger
         with mock.patch.object(UltraSinger, "get_pitch_with_file", return_value=_flip(-2.0)) as pitch:
-            UltraSinger._stem_pitch_track(self._process_data(), self.stem)
+            UltraSinger._stem_pitch_track(self._process_data(), UltraSinger.settings, self.stem)
             with mock.patch.object(UltraSinger.settings, "skip_cache_pitch_detection", True):
-                UltraSinger._stem_pitch_track(self._process_data(), self.stem)
+                UltraSinger._stem_pitch_track(self._process_data(), UltraSinger.settings, self.stem)
         self.assertEqual(pitch.call_count, 2)
 
     def test_each_stem_has_its_own_track(self):
@@ -478,8 +478,8 @@ class TestStemPitchTrack(unittest.TestCase):
         tracks = {self.stem: _flip(-2.0), lead: _flip(1.0)}
         process_data = self._process_data()
         with mock.patch.object(UltraSinger, "get_pitch_with_file", side_effect=tracks.get) as pitch:
-            self.assertIs(UltraSinger._stem_pitch_track(process_data, self.stem), tracks[self.stem])
-            self.assertIs(UltraSinger._stem_pitch_track(process_data, lead), tracks[lead])
+            self.assertIs(UltraSinger._stem_pitch_track(process_data, UltraSinger.settings, self.stem), tracks[self.stem])
+            self.assertIs(UltraSinger._stem_pitch_track(process_data, UltraSinger.settings, lead), tracks[lead])
         self.assertEqual(pitch.call_count, 2)
 
     def test_unreadable_stem_gives_no_track_and_is_tried_once(self):
@@ -487,8 +487,8 @@ class TestStemPitchTrack(unittest.TestCase):
         from src import UltraSinger
         process_data = self._process_data()
         with mock.patch.object(UltraSinger, "get_pitch_with_file", side_effect=OSError("gone")) as pitch:
-            self.assertIsNone(UltraSinger._stem_pitch_track(process_data, self.stem))
-            self.assertIsNone(UltraSinger._stem_pitch_track(process_data, self.stem))
+            self.assertIsNone(UltraSinger._stem_pitch_track(process_data, UltraSinger.settings, self.stem))
+            self.assertIsNone(UltraSinger._stem_pitch_track(process_data, UltraSinger.settings, self.stem))
         pitch.assert_called_once_with(self.stem)
 
 

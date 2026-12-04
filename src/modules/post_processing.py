@@ -54,7 +54,7 @@ class PostProcessing:
     @property
     def on_vocals(self) -> bool:
         """Whether the notes can be compared with isolated vocals."""
-        return not self.settings.ignore_audio and self.settings.use_separated_vocal
+        return not self.process_data.ignore_audio and self.settings.use_separated_vocal
 
     @property
     def word_notes_on_vocals(self) -> bool:
@@ -69,7 +69,7 @@ class PostProcessing:
     def segmented_by_words(self) -> bool:
         """Whether notes still are one per word or syllable: not made from reference
         lyrics, the pitch contour or the segmentation model, which segment by pitch."""
-        return (not self.settings.ignore_audio and not self.reference_first_used
+        return (not self.process_data.ignore_audio and not self.reference_first_used
                 and not self.settings.pitch_notes and not self.model_segmentation_used)
 
 
@@ -142,7 +142,7 @@ def _mark_freestyle(job: PostProcessing) -> None:
 
     data = job.process_data
     data.midi_segments = mark_unpitched_notes(
-        data.midi_segments, job.steps.stem_pitch_track(data, job.vocal_stem), job.vocal_stem,
+        data.midi_segments, job.steps.stem_pitch_track(data, job.settings, job.vocal_stem), job.vocal_stem,
         as_rap=job.settings.unpitched_as_rap,
     )
 
@@ -200,7 +200,7 @@ def _follow_steady_pitch(job: PostProcessing) -> None:
 
     data = job.process_data
     data.midi_segments = follow_steady_sung_pitch(
-        data.midi_segments, job.steps.stem_pitch_track(data, job.note_pitch_audio)
+        data.midi_segments, job.steps.stem_pitch_track(data, job.settings, job.note_pitch_audio)
     )
 
 
@@ -210,7 +210,7 @@ def _split_at_vocal_runs(job: PostProcessing) -> None:
     settings, data = job.settings, job.process_data
     data.midi_segments = split_notes_at_vocal_runs(
         data.midi_segments,
-        job.steps.stem_pitch_track(data, job.note_pitch_audio),
+        job.steps.stem_pitch_track(data, job.settings, job.note_pitch_audio),
         bpm=data.media_info.bpm,
         # like the other notes, flips only go to the key when notes are quantized to it
         music_key=data.media_info.music_key if settings.quantize_to_key else None,
@@ -224,14 +224,14 @@ def _split_at_clear_steps(job: PostProcessing) -> None:
     data = job.process_data
     data.midi_segments = split_notes_at_clear_steps(
         data.midi_segments,
-        job.steps.stem_pitch_track(data, job.note_pitch_audio),
+        job.steps.stem_pitch_track(data, job.settings, job.note_pitch_audio),
         bpm=data.media_info.bpm,
     )
 
 
 def _pitches_from_context(job: PostProcessing) -> None:
     job.pitch_context_result = job.steps.note_pitches_from_context(
-        job.process_data, job.note_pitch_audio, job.model_segmentation_used, job.notes_refit)
+        job.process_data, job.settings, job.note_pitch_audio, job.model_segmentation_used, job.notes_refit)
 
 
 def _mark_golden_notes(job: PostProcessing) -> None:

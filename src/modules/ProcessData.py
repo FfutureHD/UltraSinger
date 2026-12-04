@@ -38,6 +38,13 @@ class ProcessData:
     """Data for processing"""
     process_data_paths: ProcessDataPaths = field(default_factory=ProcessDataPaths)
     basename: Optional[str] = None
+    # What describes this conversion (the user's options stay in Settings): the song folder, whether
+    # the audio is left alone (an UltraStar txt as input: its notes are re-pitched), that input's kind
+    # and the transcriber that ran, for the settings info file
+    output_folder_path: str = ""
+    ignore_audio: bool = False
+    input_file_is_ultrastar_txt: bool = False
+    transcriber_used: Optional[str] = None
     media_info: Optional[MediaInfo] = None
     transcribed_data: Optional[List[TranscribedData]] = field(default_factory=list)
     # The transcription's words as (text, start s, end s), as the transcriber placed them: the

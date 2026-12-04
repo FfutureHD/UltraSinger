@@ -13,6 +13,7 @@ from modules.errors import (
     EarlyExit, MissingToolError, NoNotesError, UltraSingerError, UsageError,
 )
 from src.UltraSinger import init_settings
+from src.Settings import Settings
 
 
 def _stop(argv):
@@ -182,11 +183,11 @@ class TestSettingsResetPerRun(unittest.TestCase):
 
     def test_values_set_during_a_run_do_not_carry_over(self):
         settings = init_settings(["-i", "test.mp3"])
-        settings.input_file_is_ultrastar_txt = True
-        settings.transcriber_used = "whisper (large-v2)"
+        settings.pytorch_device = "some device"  # check_requirements settles it during a run
+        settings.ignore_audio = True
         settings = init_settings(["-i", "test.mp3"])
-        self.assertFalse(settings.input_file_is_ultrastar_txt)
-        self.assertIsNone(settings.transcriber_used)
+        self.assertEqual(settings.pytorch_device, Settings.pytorch_device)
+        self.assertFalse(settings.ignore_audio)
 
 
 class _Console:
@@ -255,8 +256,8 @@ class TestInteractiveMode(unittest.TestCase):
         with patch.object(us, "print_version"), \
                 patch("modules.proxy_setup.setup_proxy_environment"), \
                 patch.object(us, "init_settings_interactive", side_effect=lambda s: calls.append("interactive")), \
-                patch.object(us, "check_requirements", side_effect=lambda: calls.append("requirements")), \
-                patch.object(us, "run", side_effect=lambda: calls.append("run")), \
+                patch.object(us, "check_requirements", side_effect=lambda settings: calls.append("requirements")), \
+                patch.object(us, "run", side_effect=lambda settings: calls.append("run")), \
                 self.assertRaises(SystemExit):
             us.main(["--interactive"])
         init_settings(["-i", "test.mp3"])
@@ -270,7 +271,7 @@ class TestInteractiveMode(unittest.TestCase):
                 patch.object(us, "is_ffmpeg_available", return_value=True), \
                 patch.object(us, "get_ffmpeg_and_ffprobe_paths", return_value=("ffmpeg", "ffprobe")), \
                 contextlib.redirect_stdout(io.StringIO()):
-            us.check_requirements()
+            us.check_requirements(us.settings)
             self.assertEqual(us.settings.pytorch_device, "cpu")
 
 
@@ -353,7 +354,7 @@ class TestMissingFfmpeg(unittest.TestCase):
                 patch.object(us.settings, "force_cpu", True), \
                 patch.object(us.settings, "whisper_batch_size", 4), \
                 self.assertRaises(MissingToolError) as stop:
-            us.check_requirements()
+            us.check_requirements(us.settings)
         self.assertEqual(stop.exception.exit_code, 1)
         self.assertIn("FFmpeg", stop.exception.message)
 
@@ -386,7 +387,7 @@ class TestMain(unittest.TestCase):
         self.assertEqual(self._main(EarlyExit()), (0, ""))
 
     def test_a_finished_run_exits_with_0(self):
-        self.assertEqual(self._main(None, run=lambda: None), (None, ""))
+        self.assertEqual(self._main(None, run=lambda settings: None), (None, ""))
 
 
 if __name__ == "__main__":

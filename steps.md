@@ -260,7 +260,7 @@ are: the GUI reads them (`gui/ultrasinger_runner.py`).
 
 ### C6 · Settings handed over, not global
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** C3, C4, C5
 - **Areas:** `src/UltraSinger.py`, `src/Settings.py`, `src/modules/ProcessData.py`
 - **Changes charts:** no

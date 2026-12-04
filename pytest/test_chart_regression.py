@@ -26,6 +26,7 @@ from modules.Speech_Recognition import hyphenation
 from modules.musicbrainz_client import SongInfo
 from modules.Pitcher.pitched_data import PitchedData
 from modules.Speech_Recognition.TranscriptionResult import TranscriptionResult
+from src.Settings import Settings
 
 FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "chart_regression")
 sys.path.append(FIXTURES)
@@ -63,10 +64,9 @@ def _stored(name):
         return json.load(file)
 
 
-def _cache_files(cache_folder, clip):
+def _cache_files(cache_folder, clip, us_settings):
     """The stored results as the cache files ``transcribe_audio``, ``pitch_audio`` and
     ``_stem_pitch_track`` read."""
-    us_settings = us.settings
     align_model = us_settings.whisper_align_model.replace("/", "_") if us_settings.whisper_align_model else None
     device = "cpu" if us_settings.force_whisper_cpu else us_settings.pytorch_device
     transcription = (
@@ -87,8 +87,9 @@ def _copy(source, target, *args, **kwargs):
     shutil.copyfile(source, target)
 
 
-def _convert_case(case, tmp_path, monkeypatch):
-    """Run ``run()`` for the case; the song folder it wrote."""
+def _convert_case(case, tmp_path, monkeypatch, handed_over=False):
+    """Run ``run()`` for the case; the song folder it wrote. ``handed_over``: with a Settings of its own,
+    while the module's ``settings`` holds other values (and cannot be what the run reads)."""
     clip, lyrics_kind, values = CASES[case]
     info = clips.CLIPS[clip]
     songs, cache = tmp_path / "songs", tmp_path / "cache"
@@ -109,15 +110,22 @@ def _convert_case(case, tmp_path, monkeypatch):
         language=None,
     )
     settings.update(values)
+    run_settings = us.settings
+    if handed_over:
+        run_settings = Settings()
+        monkeypatch.setattr(us, "settings", Settings())
+        for name, value in dict(settings, output_folder_path=str(tmp_path / "other"), cache_override_path=None,
+                                use_separated_vocal=False, language="xx", calculate_score=True).items():
+            monkeypatch.setattr(us.settings, name, value)
     for name, value in settings.items():
-        monkeypatch.setattr(us.settings, name, value)
+        monkeypatch.setattr(run_settings, name, value)
 
     lyrics = _stored(f"{clip}_lyrics.json")
     if lyrics_kind != SYNCED_LYRICS:
         lyrics["synced_lyrics"] = None
     found = LyricsInfo(**lyrics) if lyrics_kind != NO_LYRICS else None
 
-    _cache_files(str(cache), clip)
+    _cache_files(str(cache), clip, run_settings)
 
     def no_model(name):
         def refuse(*args, **kwargs):
@@ -156,7 +164,7 @@ def _convert_case(case, tmp_path, monkeypatch):
 
     log = io.StringIO()
     with contextlib.redirect_stdout(log):
-        us.run()
+        us.run(run_settings)
     assert WAY[lyrics_kind] in log.getvalue(), f"the notes were not made the way of the case: {lyrics_kind}"
     folders = [p for p in songs.iterdir() if p.is_dir()]
     assert len(folders) == 1, folders
@@ -198,3 +206,11 @@ def test_stored_results_are_those_of_the_clip(clip):
     for name, data in (("transcription", clips.transcription(clip)), ("pitch", clips.pitch_track(clip)),
                        ("lyrics", clips.lyrics(clip)), ("aligned_words", clips.aligned_words(clip))):
         assert _stored(f"{clip}_{name}.json") == json.loads(json.dumps(data)), f"{clip}_{name}.json is out of date"
+
+
+def test_the_chart_comes_from_the_settings_handed_to_run(tmp_path, monkeypatch):
+    """``run(settings)`` reads the settings it is given, not the module's ``settings``."""
+    written = _written(_convert_case("en_transcription", tmp_path, monkeypatch, handed_over=True), tmp_path)
+    stored = {name: Path(EXPECTED, "en_transcription", name).read_bytes()
+              for name in os.listdir(os.path.join(EXPECTED, "en_transcription"))}
+    assert written == stored

@@ -16,6 +16,13 @@ cc = us.conversion_cache  # the module object UltraSinger.py uses
 _DAY_AGO = time.time() - cc.STALE_AFTER_S - 60
 
 
+def PD(cache=""):
+    """Process data of the conversion into the song folder the settings name, with its cache folder."""
+    from src.modules.ProcessData import ProcessData, ProcessDataPaths
+    return ProcessData(output_folder_path=us.settings.output_folder_path,
+                       process_data_paths=ProcessDataPaths(cache_folder_path=cache))
+
+
 def _age(path: Path) -> None:
     """Make ``path`` and everything in it look a day old."""
     for p in [*path.rglob("*"), path] if path.is_dir() else [path]:
@@ -219,18 +226,18 @@ class TestConversion:
 
     def test_cache_folder_is_outside_the_song_folder(self, song, tmp_path, capsys):
         settings, folder = song
-        cache = Path(us.setup_cache_folder())
+        cache = Path(us.setup_cache_folder(PD(), us.settings))
         assert cache.parent == tmp_path / "root" and cache.name.startswith("Artist - Title ")
         assert str(cache) in capsys.readouterr().out
-        us.finish_cache_folder(str(cache))
+        us.finish_cache_folder(PD(str(cache)), us.settings)
         assert not cache.exists() and not (folder / "cache").exists()
 
     def test_kept_cache_ends_in_the_song_folder(self, song, monkeypatch):
         settings, folder = song
         monkeypatch.setattr(settings, "keep_cache", True)
-        cache = Path(us.setup_cache_folder())
+        cache = Path(us.setup_cache_folder(PD(), us.settings))
         (cache / "pitch.json").write_text("{}")
-        us.finish_cache_folder(str(cache))
+        us.finish_cache_folder(PD(str(cache)), us.settings)
         assert (folder / "cache" / "pitch.json").exists() and not cache.exists()
 
     def test_song_folder_when_no_cache_folder_can_be_made(self, song, monkeypatch, capsys):
@@ -239,10 +246,10 @@ class TestConversion:
         def fail(song_name, root=None):
             raise PermissionError(13, "Permission denied")
         monkeypatch.setattr(cc, "create", fail)
-        cache = us.setup_cache_folder()
+        cache = us.setup_cache_folder(PD(), us.settings)
         assert cache == str(folder / "cache") and os.path.isdir(cache)
         assert "Permission denied" in capsys.readouterr().out
-        us.finish_cache_folder(cache)
+        us.finish_cache_folder(PD(cache), us.settings)
         assert not os.path.exists(cache)
 
     def test_fallback_never_takes_an_existing_folder(self, song, monkeypatch):
@@ -253,9 +260,9 @@ class TestConversion:
         def fail(song_name, root=None):
             raise PermissionError(13, "Permission denied")
         monkeypatch.setattr(cc, "create", fail)
-        cache = us.setup_cache_folder()
+        cache = us.setup_cache_folder(PD(), us.settings)
         assert cache == str(folder / "cache (1)")
-        us.finish_cache_folder(cache)
+        us.finish_cache_folder(PD(cache), us.settings)
         assert not os.path.exists(cache) and (folder / "cache" / "kept.json").exists()
 
     def test_kept_fallback_cache_stays_in_place(self, song, monkeypatch):
@@ -265,9 +272,9 @@ class TestConversion:
         def fail(song_name, root=None):
             raise PermissionError(13, "Permission denied")
         monkeypatch.setattr(cc, "create", fail)
-        cache = us.setup_cache_folder()
+        cache = us.setup_cache_folder(PD(), us.settings)
         (Path(cache) / "pitch.json").write_text("{}")
-        us.finish_cache_folder(cache)
+        us.finish_cache_folder(PD(cache), us.settings)
         assert (folder / "cache" / "pitch.json").exists() and not (folder / "cache (1)").exists()
 
     def test_fixed_cache_folder_is_used_as_is(self, song, monkeypatch, tmp_path):
@@ -275,12 +282,12 @@ class TestConversion:
         fixed = tmp_path / "fixed"
         fixed.mkdir()
         monkeypatch.setattr(settings, "cache_override_path", str(fixed))
-        assert us.setup_cache_folder() == str(fixed)
+        assert us.setup_cache_folder(PD(), us.settings) == str(fixed)
         monkeypatch.setattr(settings, "keep_cache", True)
-        us.finish_cache_folder(str(fixed))
+        us.finish_cache_folder(PD(str(fixed)), us.settings)
         assert fixed.exists()
         monkeypatch.setattr(settings, "keep_cache", False)
-        us.finish_cache_folder(str(fixed))
+        us.finish_cache_folder(PD(str(fixed)), us.settings)
         assert not fixed.exists()
 
 
@@ -309,11 +316,11 @@ class TestCachedSteps:
         audio = tmp_path / "Artist - Title_mute.wav"
         paths = us.ProcessDataPaths(processing_audio_path=str(audio), cache_folder_path=str(tmp_path))
         audio.write_bytes(b"vocal A")
-        us.pitch_audio(paths)
-        us.pitch_audio(paths)
+        us.pitch_audio(us.ProcessData(process_data_paths=paths), us.settings)
+        us.pitch_audio(us.ProcessData(process_data_paths=paths), us.settings)
         assert len(calls) == 1
         audio.write_bytes(b"vocal B")  # e.g. separated with another model
-        us.pitch_audio(paths)
+        us.pitch_audio(us.ProcessData(process_data_paths=paths), us.settings)
         assert len(calls) == 2
 
     def test_denoised_vocal(self, tmp_path, monkeypatch):
@@ -335,7 +342,7 @@ class TestCachedSteps:
                                              (b"vocals of another model", True), (b"vocals", True)):
             vocals.write_bytes(content)
             monkeypatch.setattr(us.settings, "use_separated_vocal", use_separated_vocal)
-            us.CreateProcessAudio(process_data)
+            us.CreateProcessAudio(process_data, us.settings)
         names = [os.path.basename(path) for path in denoised]
         assert names[0].endswith(f"_{cc.content_key(str(vocals))}.wav")
         assert names[1].endswith(f"_{cc.content_key(str(song))}.wav")  # the unseparated audio

@@ -25,6 +25,12 @@ from modules.Speech_Recognition.remote_stt import RemoteTranscription
 from src.modules.Ultrastar.ultrastar_txt import FormatVersion
 
 
+def PD(output_folder, **fields):
+    """Process data of a conversion that writes into ``output_folder``."""
+    from src.modules.ProcessData import ProcessData
+    return ProcessData(output_folder_path=output_folder, **fields)
+
+
 def _pitch_track(regions, length=2.0):
     """A pitch track with a frame every 16 ms: the (start, end, note) regions
     are sung, silence elsewhere."""
@@ -55,9 +61,9 @@ def _process_data(language=None):
 
 def _transcription(words, language):
     """A fake TranscribeAudio: the transcription found ``words`` in ``language``."""
-    def transcribe(process_data):
+    def transcribe(process_data, settings):
         process_data.transcribed_data = [_syllable(*word) for word in words]
-        if us.settings.language is None:
+        if settings.language is None:
             process_data.media_info.language = language
         return None, None
     return transcribe
@@ -75,9 +81,9 @@ def _run(process_data, pitched_data, transcribe, *, early_lyrics=None, fast_lang
     written = {}
     mocks = {} if mocks is None else mocks
 
-    def create_txt(data):
+    def create_txt(data, settings):
         written["notes"] = [(n.word, n.start, n.end, n.note) for n in data.midi_segments]
-        return None, None, os.path.join(us.settings.output_folder_path, "song.txt")
+        return None, None, os.path.join(data.output_folder_path, "song.txt")
 
     values = dict(
         ignore_audio=False, language=None, bpm_override=120.0, lyrics_lookup=True,
@@ -90,23 +96,27 @@ def _run(process_data, pitched_data, transcribe, *, early_lyrics=None, fast_lang
         cache_folder=None, keep_cache=False, use_separated_vocal=True, create_karaoke=True,
         check_synced_lyrics=False,
     )
+    input_is_ultrastar_txt = settings_values.pop("input_file_is_ultrastar_txt", False)
     values.update(settings_values)
     out = io.StringIO()
     with tempfile.TemporaryDirectory() as folder, contextlib.ExitStack() as stack:
         values.setdefault("output_folder_path", folder)
+        process_data.output_folder_path = values["output_folder_path"]
+        process_data.ignore_audio = values["ignore_audio"]
+        process_data.input_file_is_ultrastar_txt = input_is_ultrastar_txt
         for name, value in values.items():
             stack.enter_context(patch.object(us.settings, name, value))
         for name, fake in (
-                ("InitProcessData", lambda: process_data),
-                ("setup_cache_folder", lambda: folder),
-                ("CreateProcessAudio", lambda data: audio_paths),
+                ("InitProcessData", lambda settings: process_data),
+                ("setup_cache_folder", lambda data, settings: folder),
+                ("CreateProcessAudio", lambda data, settings: audio_paths),
                 ("detect_key_from_audio", lambda path: ("C", "major")),
-                ("pitch_audio", lambda paths: pitched_data),
+                ("pitch_audio", lambda data, settings: pitched_data),
                 ("TranscribeAudio", transcribe),
                 ("check_lyrics_language", lyrics_check or (lambda lyrics, language, confident: (True, None))),
                 ("CreateUltraStarTxt", create_txt),
                 ("create_sheet", lambda *args: None),
-                ("finish_cache_folder", lambda path: None),
+                ("finish_cache_folder", lambda data, settings: None),
                 ("print_support", lambda: None),
         ):
             mocks[name] = stack.enter_context(patch.object(us, name, side_effect=fake))
@@ -126,7 +136,7 @@ def _run(process_data, pitched_data, transcribe, *, early_lyrics=None, fast_lang
             side_effect=remote or (lambda **kwargs: None)))
         stack.enter_context(contextlib.redirect_stdout(out))
         try:
-            us.run()
+            us.run(us.settings)
         finally:
             files = {name: open(os.path.join(folder, name), encoding="utf-8").read()
                      for name in os.listdir(folder) if name.endswith(".info")}
@@ -190,12 +200,11 @@ class TestPipelineInInfoFile(unittest.TestCase):
 
     def _info(self, ignore_audio=False, disable_reference_lyrics=False, llm_correct_lyrics=False, **kwargs):
         with tempfile.TemporaryDirectory() as folder, \
-                patch.object(us.settings, "ignore_audio", ignore_audio), \
                 patch.object(us.settings, "disable_reference_lyrics", disable_reference_lyrics), \
                 patch.object(us.settings, "llm_correct_lyrics", llm_correct_lyrics), \
                 patch.object(us.settings, "language", None), \
                 contextlib.redirect_stdout(io.StringIO()):
-            us._write_settings_info_file(folder, None, None, **kwargs)
+            us._write_settings_info_file(PD(folder, ignore_audio=ignore_audio), us.settings, None, None, **kwargs)
             with open(os.path.join(folder, "ultrasinger_parameter.info"), encoding="utf-8") as f:
                 return f.read()
 
@@ -535,7 +544,7 @@ class TestSyncedLyricsOfAnotherRecording(unittest.TestCase):
 
     _HEARD = [("hello ", 1.0, 1.4), ("world ", 1.5, 2.0)]
 
-    def _transcribe(self, process_data):
+    def _transcribe(self, process_data, settings):
         process_data.transcription_words = list(self._HEARD)
         process_data.transcribed_data = [_syllable(*word) for word in self._HEARD]
         process_data.media_info.language = "en"
@@ -614,7 +623,7 @@ class TestLyricsAlignedAgainAfterLanguageCorrection(unittest.TestCase):
 
     _HEARD_LOCALLY = [("hello ", 1.0, 1.4), ("world ", 1.5, 2.0)]
 
-    def _transcribe(self, process_data):
+    def _transcribe(self, process_data, settings):
         process_data.transcription_words = list(self._HEARD_LOCALLY)
         process_data.transcribed_data = [_syllable(*word) for word in self._HEARD_LOCALLY]
         process_data.media_info.language = "en"
@@ -684,7 +693,7 @@ class TestPlainLyricsLineTimes(unittest.TestCase):
     def test_transcription_words_reach_the_plain_lyrics(self):
         heard = [("helo ", 1.0, 1.3), ("world ", 1.5, 1.8)]
 
-        def transcribe(process_data):
+        def transcribe(process_data, settings):
             # the lyrics lookup of the transcription found plain lyrics and corrected its words
             process_data.transcription_words = list(heard)
             process_data.transcribed_data = [_syllable("hello ", 1.0, 1.3), _syllable("world ", 1.5, 1.8)]
@@ -738,7 +747,7 @@ class TestTranscriptionWordsAreKept(unittest.TestCase):
                 patch.object(us.settings, "hyphenation", False), \
                 patch.object(us.settings, "language", None), \
                 contextlib.redirect_stdout(io.StringIO()):
-            us.TranscribeAudio(process_data)
+            us.TranscribeAudio(process_data, us.settings)
 
         # corrected, without punctuation, and the first word removed as silence
         self.assertEqual([w.word for w in process_data.transcribed_data], ["world "])
@@ -764,7 +773,7 @@ class TestTranscriptionWordsAreKept(unittest.TestCase):
                 patch.object(us.settings, "hyphenation", False), \
                 patch.object(us.settings, "language", None), \
                 contextlib.redirect_stdout(io.StringIO()):
-            us.TranscribeAudio(process_data)
+            us.TranscribeAudio(process_data, us.settings)
 
         self.assertEqual([w.word for w in process_data.transcribed_data], ["Pourquoi? ", "toi "])
         self.assertEqual(process_data.transcription_words, [("Pourquoi? ", 1.0, 1.5), ("toi ", 2.0, 2.4)])
@@ -786,7 +795,7 @@ class TestTranscriptionWordsAreKept(unittest.TestCase):
                 patch.object(us.settings, "hyphenation", False), \
                 patch.object(us.settings, "language", None), \
                 contextlib.redirect_stdout(io.StringIO()):
-            us.TranscribeAudio(process_data)
+            us.TranscribeAudio(process_data, us.settings)
 
         transcribe.assert_not_called()
         self.assertEqual(process_data.transcription_words, [("hello ", 1.0, 1.3)])
@@ -818,7 +827,7 @@ class TestLyricsAreSearchedOnce(unittest.TestCase):
                 patch.object(us.settings, "hyphenation", False), \
                 patch.object(us.settings, "language", None), \
                 contextlib.redirect_stdout(io.StringIO()):
-            us.TranscribeAudio(process_data)
+            us.TranscribeAudio(process_data, us.settings)
         return process_data, search, correct.call_args.args[1] if correct.called else None
 
     def test_found_lyrics_are_not_searched_again(self):
@@ -894,7 +903,7 @@ class TestRejectedSyncedLyricsAreDropped(unittest.TestCase):
                 patch.object(us.settings, "hyphenation", False), \
                 patch.object(us.settings, "language", None), \
                 contextlib.redirect_stdout(io.StringIO()):
-            us.TranscribeAudio(process_data)
+            us.TranscribeAudio(process_data, us.settings)
         return process_data
 
 
@@ -918,7 +927,6 @@ class TestInputKinds(unittest.TestCase):
                     open(input_path, "wb").close()
             with patch.object(us.settings, "input_file_path", input_path), \
                     patch.object(us.settings, "ignore_audio", ignore_audio), \
-                    patch.object(us.settings, "input_file_is_ultrastar_txt", False), \
                     patch.object(us.settings, "output_folder_path", "out"), \
                     patch.object(us.settings, "video_url", None), \
                     patch.object(us, "parse_ultrastar_txt", return_value=parsed), \
@@ -927,8 +935,8 @@ class TestInputKinds(unittest.TestCase):
                     patch.object(us, "search_musicbrainz", side_effect=must_not_run), \
                     contextlib.redirect_stdout(out):
                 try:
-                    process_data = us.InitProcessData()
-                    return process_data, us.settings.ignore_audio, download, out.getvalue()
+                    process_data = us.InitProcessData(us.settings)
+                    return process_data, process_data.ignore_audio, download, out.getvalue()
                 finally:
                     self.output = out.getvalue()
 
@@ -982,7 +990,6 @@ class TestVideoUrlNaming(unittest.TestCase):
         with patch.object(us.settings, "input_file_path", source), \
                 patch.object(us.settings, "output_folder_path", out_root), \
                 patch.object(us.settings, "ignore_audio", False), \
-                patch.object(us.settings, "input_file_is_ultrastar_txt", False), \
                 patch.object(us.settings, "video_url", self._URL), \
                 patch("yt_dlp.YoutubeDL") as ydl, \
                 patch.object(us, "get_duration", return_value=file_length) as length_of_file, \
@@ -993,8 +1000,8 @@ class TestVideoUrlNaming(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()):
             extract_info = ydl.return_value.__enter__.return_value.extract_info
             extract_info.return_value = info
-            process_data = us.InitProcessData()
-            return process_data, us.settings.output_folder_path, lookup, extract_info, length_of_file
+            process_data = us.InitProcessData(us.settings)
+            return process_data, process_data.output_folder_path, lookup, extract_info, length_of_file
 
     def test_folder_files_and_lookup_follow_the_video(self):
         info = {"title": "Artist - Song: Title? (Official Video)", "artist": "Artist", "track": "Song: Title?",
@@ -1047,7 +1054,6 @@ class TestCoverOfLiveVideoUrl(unittest.TestCase):
             with patch.object(us.settings, "input_file_path", source), \
                     patch.object(us.settings, "output_folder_path", folder), \
                     patch.object(us.settings, "ignore_audio", False), \
-                    patch.object(us.settings, "input_file_is_ultrastar_txt", False), \
                     patch.object(us.settings, "video_url", self._URL), \
                     patch("modules.Audio.video_platform.get_video_info", return_value=info), \
                     patch.object(us, "search_musicbrainz", return_value=SongInfo(
@@ -1057,8 +1063,8 @@ class TestCoverOfLiveVideoUrl(unittest.TestCase):
                     patch("modules.Audio.video_platform.download_thumbnail", return_value=thumbnail) as download, \
                     patch.object(us, "is_video_file", return_value=False), \
                     contextlib.redirect_stdout(io.StringIO()):
-                process_data = us.InitProcessData()
-                song_folder = us.settings.output_folder_path
+                process_data = us.InitProcessData(us.settings)
+                song_folder = process_data.output_folder_path
         return process_data, saved, download, song_folder
 
     def test_live_by_the_description(self):
@@ -1114,12 +1120,11 @@ class TestCoverOfSpecialVersion(unittest.TestCase):
         for name, value in data.items():
             setattr(process_data, name, value)
         out = io.StringIO()
-        with patch.object(us.settings, "output_folder_path", "song folder"), \
-                patch.object(us.settings, "input_file_is_ultrastar_txt", False), \
-                patch.object(us, "audio_length", return_value=audio_s), \
+        process_data.output_folder_path = "song folder"
+        with patch.object(us, "audio_length", return_value=audio_s), \
                 patch("modules.Audio.video_platform.download_thumbnail", return_value=thumbnail) as download, \
                 contextlib.redirect_stdout(out):
-            us._cover_of_special_version(process_data)
+            us._cover_of_special_version(process_data, us.settings)
         return process_data.media_info, download, out.getvalue()
 
     def test_the_thumbnail_replaces_the_cover(self):
@@ -1162,10 +1167,9 @@ class TestCoverOfSpecialVersion(unittest.TestCase):
         process_data.media_info.video_url = self._URL
         process_data.media_info.video_thumbnail_tried = True
         process_data.synced_lyrics, process_data.synced_lyrics_length = "[00:01.00] hello world", 236.0
-        with patch.object(us.settings, "input_file_is_ultrastar_txt", False), \
-                patch.object(us, "audio_length", return_value=391.0), \
+        with patch.object(us, "audio_length", return_value=391.0), \
                 patch("modules.Audio.video_platform.download_thumbnail") as download:
-            us._cover_of_special_version(process_data)
+            us._cover_of_special_version(process_data, us.settings)
         download.assert_not_called()
         # and the swap itself tries once
         media, download, _ = self._swap(thumbnail="")
@@ -1180,15 +1184,14 @@ class TestCoverOfSpecialVersion(unittest.TestCase):
         process_data.media_info.video_url = self._URL
         process_data.media_info.video_thumbnail_url = "https://thumb.example/info.jpg"
         process_data.synced_lyrics, process_data.synced_lyrics_length = "[00:01.00] hello world", 236.0
-        with patch.object(us.settings, "output_folder_path", "song folder"), \
-                patch.object(us.settings, "input_file_is_ultrastar_txt", False), \
-                patch.object(us, "audio_length", return_value=391.0), \
+        process_data.output_folder_path = "song folder"
+        with patch.object(us, "audio_length", return_value=391.0), \
                 patch.object(video_platform.yt_dlp, "YoutubeDL") as downloader_cls, \
                 patch.object(video_platform, "save_image") as save, \
                 contextlib.redirect_stdout(io.StringIO()):
             ydl = downloader_cls.return_value.__enter__.return_value
             ydl.urlopen.return_value.read.return_value = b"thumbnail"
-            us._cover_of_special_version(process_data)
+            us._cover_of_special_version(process_data, us.settings)
         ydl.extract_info.assert_not_called()
         ydl.urlopen.assert_called_once_with("https://thumb.example/info.jpg")
         save.assert_called_once_with(b"thumbnail", "Artist - Song Title", "song folder")
@@ -1238,14 +1241,13 @@ class TestLocalFileLookup(unittest.TestCase):
                 with patch.object(us.settings, "input_file_path", source), \
                         patch.object(us.settings, "output_folder_path", folder), \
                         patch.object(us.settings, "ignore_audio", False), \
-                        patch.object(us.settings, "input_file_is_ultrastar_txt", False), \
                         patch.object(us.settings, "video_url", None), \
                         patch.object(us, "get_duration", return_value=file_length) as length_of_file, \
                         patch.object(us, "search_musicbrainz",
                                      return_value=SongInfo(title="Title", artist="Artist")) as lookup, \
                         patch.object(us, "is_video_file", return_value=False), \
                         contextlib.redirect_stdout(io.StringIO()):
-                    process_data = us.InitProcessData()
+                    process_data = us.InitProcessData(us.settings)
                 length_of_file.assert_called_once_with(source)
                 lookup.assert_called_once_with("Title - Chapter 2", "Artist", duration=file_length)
                 self.assertEqual(process_data.basename, "Artist - Title")
@@ -1267,10 +1269,9 @@ class TestRepitchRun(unittest.TestCase):
             with patch.object(us.settings, "input_file_path", chart), \
                     patch.object(us.settings, "output_folder_path", os.path.join(folder, "out")), \
                     patch.object(us.settings, "ignore_audio", False), \
-                    patch.object(us.settings, "input_file_is_ultrastar_txt", False), \
                     patch("modules.Ultrastar.ultrastar_parser._fetch_musicbrainz_cover") as cover_lookup, \
                     contextlib.redirect_stdout(io.StringIO()):
-                process_data = us.InitProcessData()
+                process_data = us.InitProcessData(us.settings)
             cover_lookup.assert_called_once()
             mocks = {}
             notes, _, files = _run(process_data, _pitch_track([(1.0, 1.4, "C4")], length=2.5),
@@ -1325,16 +1326,15 @@ class TestOutputWithoutSeparation(unittest.TestCase):
             process_data.midi_segments = [us.MidiSegment("C4", 1.0, 1.5, "hel"), us.MidiSegment("D4", 1.5, 2.0, "lo ")]
             process_data.process_data_paths.vocals_audio_file_path = os.path.join(folder, "missing", "vocals.wav")
             process_data.process_data_paths.instrumental_audio_file_path = os.path.join(folder, "missing", "no_vocals.wav")
-            with patch.object(us.settings, "output_folder_path", folder), \
-                    patch.object(us.settings, "use_separated_vocal", separated), \
+            process_data.output_folder_path = folder
+            with patch.object(us.settings, "use_separated_vocal", separated), \
                     patch.object(us.settings, "create_karaoke", separated), \
                     patch.object(us.settings, "format_version", FormatVersion.V1_2_0), \
-                    patch.object(us.settings, "ignore_audio", False), \
                     patch.object(us.settings, "write_metadata_tags", False), \
                     patch.object(us.settings, "calculate_score", False), \
                     patch.object(us, "convert_audio_format", side_effect=convert), \
                     contextlib.redirect_stdout(io.StringIO()):
-                _, _, txt_path = us.CreateUltraStarTxt(process_data)
+                _, _, txt_path = us.CreateUltraStarTxt(process_data, us.settings)
             with open(txt_path, encoding="utf-8") as file:
                 return converted, file.read()
 
@@ -1469,7 +1469,7 @@ class TestLyricsTheSingingHas(unittest.TestCase):
     def test_plain_lyrics_found_by_the_transcription(self):
         heard = self._HEARD
 
-        def transcribe(process_data):
+        def transcribe(process_data, settings):
             # LRCLIB has plain lyrics only, of another song
             process_data.transcription_words = list(heard)
             process_data.transcribed_data = [_syllable(*word) for word in heard]
@@ -1512,14 +1512,14 @@ class TestLyricsTheSingingHas(unittest.TestCase):
         result = TranscriptionResult([us.TranscribedData(word=w, start=a, end=b) for w, a, b in self._HEARD], "en")
         real_transcribe = us.TranscribeAudio
 
-        def transcribe(process_data):
+        def transcribe(process_data, settings):
             with patch.object(us, "transcribe_audio", return_value=result), \
                     patch.object(us, "remove_silence_from_transcription_data", side_effect=lambda path, data: data), \
                     patch("modules.Speech_Recognition.lyrics_corrector.correct_transcription_from_lyrics",
                           side_effect=lambda data, lyrics: (data, None)), \
                     patch("modules.lrclib_client.search_lyrics", return_value=found), \
                     patch.object(us.settings, "hyphenation", False):
-                return real_transcribe(process_data)
+                return real_transcribe(process_data, settings)
 
         def align(**kwargs):
             raise LyricsOfOtherRecording(7, 62)
@@ -1551,14 +1551,14 @@ class TestLyricsTheSingingHas(unittest.TestCase):
         result = TranscriptionResult([us.TranscribedData(word=w, start=a, end=b) for w, a, b in self._HEARD], "en")
         real_transcribe = us.TranscribeAudio
 
-        def transcribe(process_data):
+        def transcribe(process_data, settings):
             with patch.object(us, "transcribe_audio", return_value=result), \
                     patch.object(us, "remove_silence_from_transcription_data", side_effect=lambda path, data: data), \
                     patch("modules.Speech_Recognition.lyrics_corrector.correct_transcription_from_lyrics",
                           side_effect=lambda data, lyrics: (data, None)), \
                     patch("modules.lrclib_client.search_lyrics", return_value=found), \
                     patch.object(us.settings, "hyphenation", False):
-                return real_transcribe(process_data)
+                return real_transcribe(process_data, settings)
 
         aligned = []
 
@@ -1612,7 +1612,7 @@ class TestLyricsTheSingingHas(unittest.TestCase):
                 patch.object(us.settings, "hyphenation", False), \
                 patch.object(us.settings, "language", None), \
                 contextlib.redirect_stdout(io.StringIO()):
-            us.TranscribeAudio(process_data)
+            us.TranscribeAudio(process_data, us.settings)
         self.assertEqual(correct.call_args.args[1], other.plain_lyrics)
         self.assertEqual(process_data.plain_lyrics, other.plain_lyrics)
         self.assertEqual(process_data.lyrics_source, "music.163.com")
@@ -1634,7 +1634,7 @@ class TestNotesComparedWithTheVocalStem(unittest.TestCase):
         process_data.process_data_paths.vocals_audio_file_path = "stem.wav"
         calls = []
 
-        def stem_track(data, stem_path):
+        def stem_track(data, settings, stem_path):
             return stem_path
 
         def freestyle(segments, track, stem_path, as_rap=False):
@@ -1779,7 +1779,7 @@ class TestNotesComparedWithTheVocalStem(unittest.TestCase):
             return SimpleNamespace(segments=segments, pitch_audio_path="stem.wav",
                                    heard_starts=count if kwargs.get("heard_words") else None)
 
-        def transcribe(process_data):
+        def transcribe(process_data, settings):
             process_data.transcription_words = list(heard)
             process_data.transcribed_data = [_syllable(*word) for word in self._HEARD_WORDS]
             process_data.media_info.language = "en"
@@ -1829,7 +1829,7 @@ class TestNotesComparedWithTheVocalStem(unittest.TestCase):
         process_data = _process_data()
         process_data.process_data_paths.vocals_audio_file_path = "stem.wav"
 
-        def transcribe(data):
+        def transcribe(data, settings):
             data.transcription_words = list(self._HEARD_WORDS)
             data.transcribed_data = [_syllable(*word) for word in self._HEARD_WORDS]
             data.media_info.language = "en"
@@ -1949,7 +1949,7 @@ class TestNotesComparedWithTheVocalStem(unittest.TestCase):
         out = io.StringIO()
         with patch.object(us.settings, "ptakf_refit", True), patch.object(us.settings, "chart_style", "singable"), \
                 contextlib.redirect_stdout(out):
-            result = us._note_pitches_from_context(_process_data(), "lead.wav", True, notes_refit=True)
+            result = us._note_pitches_from_context(_process_data(), us.settings, "lead.wav", True, notes_refit=True)
         self.assertFalse(result.applied)
         self.assertEqual(result.reason, "the notes are refit to the games' pitch detection (ptAKF refit)")
         self.assertIn(f"pitch context not applied: {result.reason}", out.getvalue())
@@ -1959,7 +1959,7 @@ class TestNotesComparedWithTheVocalStem(unittest.TestCase):
         out = io.StringIO()
         with patch.object(us.settings, "ptakf_refit", True), patch.object(us.settings, "pitch_context", "strong"), \
                 patch.object(us.settings, "pitch_context_model", None), contextlib.redirect_stdout(out):
-            result = us._note_pitches_from_context(_process_data(), "lead.wav", True, notes_refit=False)
+            result = us._note_pitches_from_context(_process_data(), us.settings, "lead.wav", True, notes_refit=False)
         self.assertEqual(result.reason, "no model file is set (--pitch_context_model)")
         self.assertNotIn("refit", out.getvalue())
 
@@ -2014,7 +2014,7 @@ class TestNotePitchesFromContext(unittest.TestCase):
             segments[2].note_type = "F"
             return SimpleNamespace(segments=segments, pitch_audio_path="stem.wav")
 
-        def pitch_track_of_stem(data, path):
+        def pitch_track_of_stem(data, settings, path):
             if isinstance(stem_track, Exception):
                 raise stem_track
             return sung if stem_track == "sung" else None

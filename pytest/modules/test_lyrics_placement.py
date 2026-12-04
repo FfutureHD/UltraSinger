@@ -19,7 +19,7 @@ def _steps(**overrides) -> PlacementSteps:
 
 def _settings(**values) -> Settings:
     settings = Settings()
-    defaults = dict(ignore_audio=False, language="en", remote_stt=False, disable_reference_lyrics=False,
+    defaults = dict(language="en", remote_stt=False, disable_reference_lyrics=False,
                     quantize_to_key=False, onset_correction=False, vocal_gap_fill=False, pitch_notes=False,
                     check_synced_lyrics=False)
     for name, value in {**defaults, **values}.items():
@@ -27,16 +27,16 @@ def _settings(**values) -> Settings:
     return settings
 
 
-def _process_data() -> ProcessData:
-    return ProcessData(media_info=MediaInfo(title="Song", artist="Artist"))
+def _process_data(**values) -> ProcessData:
+    return ProcessData(media_info=MediaInfo(title="Song", artist="Artist"), **values)
 
 
 class TestSource(unittest.TestCase):
     def test_the_notes_of_an_ultrastar_txt(self):
-        data = _process_data()
+        data = _process_data(ignore_audio=True)
         steps = _steps()
         steps.create_repitched_midi_segments_from_ultrastar_txt.return_value = ["note"]
-        placement = place_lyrics(data, _settings(ignore_audio=True), steps, "C", "major")
+        placement = place_lyrics(data, _settings(), steps, "C", "major")
 
         self.assertEqual(placement.source, LyricsSource.UPLOADED_NOTES)
         self.assertEqual(data.midi_segments, ["note"])

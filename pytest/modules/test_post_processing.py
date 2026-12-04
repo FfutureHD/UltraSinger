@@ -31,7 +31,7 @@ def _steps(**overrides) -> PostProcessingSteps:
 
 def _settings(**values) -> Settings:
     settings = Settings()
-    defaults = dict(ignore_audio=False, use_separated_vocal=True, pitch_change_split=False, pitch_notes=False,
+    defaults = dict(use_separated_vocal=True, pitch_change_split=False, pitch_notes=False,
                     octave_snap=False, vocal_center_correction=False, octave_shift=None, freestyle_detection=False,
                     refine_from_vocal=False, ptakf_refit=False, vocal_runs_as_notes=False, pitch_context="off",
                     golden_notes=False)
@@ -40,9 +40,9 @@ def _settings(**values) -> Settings:
     return settings
 
 
-def _job(settings=None, steps=None, **values) -> PostProcessing:
+def _job(settings=None, steps=None, ignore_audio=False, **values) -> PostProcessing:
     data = SimpleNamespace(
-        midi_segments=["note"], transcribed_data=["word"], pitched_data="pitched",
+        ignore_audio=ignore_audio, midi_segments=["note"], transcribed_data=["word"], pitched_data="pitched",
         media_info=SimpleNamespace(bpm=120.0, language="en"),
         process_data_paths=SimpleNamespace(vocals_audio_file_path="vocals.wav", whisper_audio_path="whisper.wav"),
     )
@@ -106,7 +106,7 @@ class TestConditions(unittest.TestCase):
         for name, values in (("reference lyrics", dict(reference_first_used=True)),
                              ("the segmentation model", dict(model_segmentation_used=True)),
                              ("pitch notes", dict(settings=dict(pitch_notes=True))),
-                             ("no audio", dict(settings=dict(ignore_audio=True)))):
+                             ("no audio", dict(ignore_audio=True))):
             with self.subTest(name):
                 ran = self._ran(**dict(values, settings={**values.get("settings", {}), "pitch_change_split": True}))
                 self.assertNotIn("merge_syllables", ran)
@@ -131,8 +131,8 @@ class TestConditions(unittest.TestCase):
         on_vocals = self._ran(settings=wanted)
         for name in ("freestyle", "refine_from_vocal", "ptakf_refit", "vocal_runs"):
             self.assertIn(name, on_vocals)
-        for settings in (dict(use_separated_vocal=False), dict(ignore_audio=True)):
-            ran = self._ran(settings={**wanted, **settings})
+        for settings, values in ((dict(use_separated_vocal=False), {}), ({}, dict(ignore_audio=True))):
+            ran = self._ran(settings={**wanted, **settings}, **values)
             for name in ("freestyle", "refine_from_vocal", "ptakf_refit", "vocal_runs"):
                 self.assertNotIn(name, ran)
 
@@ -170,7 +170,7 @@ class TestWork(unittest.TestCase):
         steps.note_pitches_from_context.return_value = "result"
         job = _job(_settings(pitch_context="strong"), steps, model_segmentation_used=True, notes_refit=True)
         post_process(job, [next(one for one in POST_PROCESSING_PASSES if one.name == "pitch_context")])
-        steps.note_pitches_from_context.assert_called_once_with(job.process_data, "vocals.wav", True, True)
+        steps.note_pitches_from_context.assert_called_once_with(job.process_data, job.settings, "vocals.wav", True, True)
         self.assertEqual("result", job.pitch_context_result)
 
     def test_the_refit_tells_whether_it_made_the_notes(self):

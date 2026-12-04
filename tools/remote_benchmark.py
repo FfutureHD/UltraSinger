@@ -151,6 +151,7 @@ def sync_script(pc: Pc, url: str, ref: str) -> str:
 mkdir -p "{pc.path()}"
 [ -d "{repo}/.git" ] || git clone --quiet {shlex.quote(url)} "{repo}"
 cd "{repo}"
+export UV_HTTP_TIMEOUT=300 UV_HTTP_RETRIES=10  # the CUDA wheels are over 1 GB: a reset connection is retried
 git fetch --quiet origin {shlex.quote(ref)}
 git reset --hard --quiet FETCH_HEAD
 sed -i 's|whl/cpu|whl/{CUDA_INDEX}|' pyproject.toml

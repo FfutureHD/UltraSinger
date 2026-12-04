@@ -14,7 +14,7 @@ and how the two sets are made up.
 
 ## Sources
 
-Every song comes from one of three sources; the sets draw on all three once a converter for a research dataset exists.
+Every song comes from one of three sources; the sets draw on all three.
 
 | Source | What it is | What is written down |
 |---|---|---|
@@ -35,6 +35,11 @@ Where the songs of each source come from:
   short solo excerpts in 7 languages, with notes and lyrics; credit: Bittner
   et al., "vocadito"). Its audio comes in the same download. It has no
   accompaniment, so it tests the notes, not the vocal separation.
+  [CSD](https://zenodo.org/records/4785016) (the Children's Song Dataset,
+  CC BY-NC-SA 4.0, 100 sung songs in English and Korean with MIDI notes; credit:
+  Choi et al.) is the second dataset, with audio in the download too.
+  `tools/dataset_to_ultrastar.py` turns an extracted download into song folders
+  of `songs/research/` (see Research songs below).
 * `own` — the community chart database of your choice, for audio you own.
 
 A chart only counts when its `#GAP` and `#BPM` fit the audio you have: a chart
@@ -77,6 +82,31 @@ The library lies in a folder of your choice, outside the repository:
 * `licences.csv` has the columns `folder`, `source`, `licence`, `licence_url`,
   `audio_url`, `chart_origin`. Songs of `own` need no row. This file names
   songs: it stays in `<library>`.
+
+## Research songs
+
+```commandline
+uv run python tools/dataset_to_ultrastar.py vocadito "<extracted vocadito>" "<library>" [--annotator 2] [--limit N]
+uv run python tools/dataset_to_ultrastar.py csd "<extracted CSD>" "<library>" [--language english]
+```
+
+The tool reads an extracted download (it downloads nothing; the audio comes
+with both datasets), writes `songs/research/<dataset> - <id>/` with the chart
+and the WAV (hard-linked, copied across file systems), and prints the
+`licences.csv` rows to add: it does not write that file, and it refuses a
+library inside the repository. The folder exists already: it is skipped
+(`--force` replaces it).
+
+* Every note has the syllable `~`: neither dataset has words that belong to
+  single notes, and the chart benchmark measures notes and timing.
+* The benchmark skips charts under 100 pitched notes, and a vocadito excerpt
+  has 25–95. Short excerpts are therefore joined with the following ones of the
+  same language (`--min-notes`), a second of silence between them, into one
+  audio file: the song's folder name ends in `joined`, and the audio is a
+  stitching of excerpts. Excerpts of a language that do not reach the minimum
+  are left out (9 songs from vocadito's 40 excerpts). CSD songs stand alone.
+* `--annotator` picks whose notes of vocadito are used (it has two).
+  Check the songs like any other ([Adding a song](#adding-a-song)).
 
 ## Adding a song
 
@@ -130,8 +160,8 @@ into its sets and the training pool again, or the copies keep the old file.
 
 | Set | Where it runs | Size | Made up of |
 |---|---|---|---|
-| **CPU set** | a machine without a GPU | 10–15 songs | mostly `own`, a few `open`, and `research` songs once a converter for a dataset exists |
-| **Full set** | a machine with a GPU | about 100 songs | about 80 `own`, 20 `open`; the `research` songs (vocadito: 40 short excerpts) come on top once a converter for it exists; the CPU set takes its `research` songs from there directly |
+| **CPU set** | a machine without a GPU | 10–15 songs | mostly `own`, a few `open`, and a few `research` songs |
+| **Full set** | a machine with a GPU | about 100 songs | about 80 `own`, 20 `open`; the `research` songs (vocadito: 9 joined songs; CSD) come on top; the CPU set takes its `research` songs from there directly |
 
 The mix is a start: if a source cannot deliver its share, the others make it up.
 Any change of the sets, in mix or in songs, is a new baseline

@@ -162,7 +162,7 @@ baseline and, once merged, writes the new one.
 
 ### S4 · Charts from a research dataset
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** S1
 - **Areas:** `tools/dataset_to_ultrastar.py`, `pytest/tools/test_dataset_to_ultrastar.py`, `docs/benchmark-library.md`
 - **Changes charts:** no

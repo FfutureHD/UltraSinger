@@ -104,6 +104,11 @@ def test_run_script_converts_evaluates_and_compares():
     assert "reports/base.json" in lines[2] and "compare" in lines[3] and "base new" in lines[3]
 
 
+def test_benchmark_commands_do_not_read_the_script_from_stdin():
+    script = rb.run_script(pc(FakeSsh()), "cpu-set", "new", ["song_001"], "", "base")
+    assert all(line.endswith("< /dev/null") for line in script.splitlines() if "chart_benchmark.py" in line)
+
+
 def test_run_script_without_baseline_does_not_compare():
     assert "compare" not in rb.run_script(pc(FakeSsh()), "full-set", "x", ["song_001"], "", None)
 

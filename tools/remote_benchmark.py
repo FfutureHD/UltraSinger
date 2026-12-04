@@ -170,8 +170,9 @@ def origin_url(repo: Path = REPO) -> str:
 
 
 def tool(pc: Pc, *args: str) -> str:
-    """A ``uv run python tools/chart_benchmark.py`` command line on the PC, in repo/."""
-    return f'cd "{pc.path("repo")}" && uv run python tools/chart_benchmark.py ' + " ".join(args)
+    """A ``uv run python tools/chart_benchmark.py`` command line on the PC, in repo/. The script comes in on
+    stdin, so the command gets none: it would read the lines after it."""
+    return f'cd "{pc.path("repo")}" && uv run python tools/chart_benchmark.py ' + " ".join(args) + " < /dev/null"
 
 
 def sample_script(pc: Pc, set_name: str) -> str:

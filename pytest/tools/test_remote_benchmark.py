@@ -31,6 +31,16 @@ class FakeSsh:
         return subprocess.CompletedProcess(cmd, self.returncode, out, "boom")
 
 
+def ssh_only(fake: FakeSsh):
+    """A ``subprocess.run`` that fakes the scripts sent over ssh and lets git run for real."""
+    real_run = subprocess.run
+
+    def run(cmd, *a, **kw):
+        return fake(cmd, kw["input"], kw["text"], kw["capture_output"]) if "input" in kw else real_run(cmd, *a, **kw)
+
+    return run
+
+
 def pc(fake: FakeSsh) -> rb.Pc:
     return rb.Pc(CONFIG, run=fake)
 
@@ -93,24 +103,50 @@ def test_labels():
     assert rb.label_for("agent/s2-benchmarks") == "agent-s2-benchmarks"
 
 
-def test_run_script_converts_evaluates_and_compares():
-    script = rb.run_script(pc(FakeSsh()), "cpu-set", "new", ["song_001", "song_002"], "--chart_style score", "base")
-    assert script.startswith('export HF_HOME="$HOME/UltraSinger-bench/cache/huggingface" HF_HUB_DOWNLOAD_TIMEOUT=60 HF_HUB_DISABLE_XET=1')
+def test_run_script_converts_and_evaluates_the_songs():
+    script = rb.run_script(pc(FakeSsh()), "cpu-set", "new", ["song_001", "song_002"], "--chart_style score")
+    assert script.startswith('export HF_HOME="$HOME/UltraSinger-bench/cache/huggingface" '
+                             "HF_HUB_DOWNLOAD_TIMEOUT=60 HF_HUB_DISABLE_XET=1")
     lines = script.splitlines()[1:]
-    assert "chart_benchmark.py convert" in lines[0]
-    assert '--only song_001 song_002' in lines[0]
-    assert "'--chart_style score'" in lines[0].replace('"', "'") or "--args='--chart_style score'" in lines[0]
+    assert "chart_benchmark.py convert" in lines[0] and "--only song_001 song_002" in lines[0]
+    assert "--args='--chart_style score'" in lines[0]
     assert "evaluate" in lines[1] and "--label new" in lines[1]
-    assert "reports/base.json" in lines[2] and "compare" in lines[3] and "base new" in lines[3]
+    assert len(lines) == 2
 
 
-def test_benchmark_commands_do_not_read_the_script_from_stdin():
-    script = rb.run_script(pc(FakeSsh()), "cpu-set", "new", ["song_001"], "", "base")
-    assert all(line.endswith("< /dev/null") for line in script.splitlines() if "chart_benchmark.py" in line)
+def test_compare_script_compares_the_labels_and_the_baseline_is_checked_apart():
+    assert "compare" in rb.compare_script(pc(FakeSsh()), "cpu-set", "base", "new")
+    check = rb.baseline_check_script(pc(FakeSsh()), "cpu-set", "base")
+    assert "reports/base.json" in check and "exit 1" in check
 
 
-def test_run_script_without_baseline_does_not_compare():
-    assert "compare" not in rb.run_script(pc(FakeSsh()), "full-set", "x", ["song_001"], "", None)
+def test_sample_replaces_an_earlier_pick_only_when_asked():
+    assert "--force" not in rb.sample_script(pc(FakeSsh()), "full-set")
+    assert "--force" in rb.sample_script(pc(FakeSsh()), "full-set", resample=True)
+
+
+@pytest.mark.parametrize("value", ["0", "-3"])
+def test_count_must_be_positive(value):
+    with pytest.raises(SystemExit):
+        rb.build_parser().parse_args(["run", "main", "--count", value])
+
+
+@pytest.mark.parametrize("label", [".", "..", "a/b"])
+def test_dot_and_path_labels_are_refused(label):
+    with pytest.raises(rb.RemoteError):
+        rb.check_label(label)
+
+
+def test_gpu_memory_that_is_not_a_number_is_a_remote_error():
+    with pytest.raises(rb.RemoteError, match="did not report"):
+        rb.gpu_used_pct("[N/A], 16303\n")
+
+
+def test_comparison_is_saved_outside_the_repository(tmp_path):
+    out = rb.save_comparison("table\n", "full-set", "base", "new", tmp_path)
+    assert out.name == "full-set-base-vs-new.txt" and out.read_text(encoding="utf-8") == "table\n"
+    with pytest.raises(rb.RemoteError, match="outside the repository"):
+        rb.save_comparison("table\n", "full-set", "base", "new", ROOT / "reports")
 
 
 def test_song_ids_script_limits_to_count():
@@ -145,7 +181,7 @@ def test_run_stops_before_syncing_when_the_gpu_is_busy(tmp_path, monkeypatch, ca
     cfg = tmp_path / "gpu.json"
     cfg.write_text(json.dumps(CONFIG), encoding="utf-8")
     fake = FakeSsh({"nvidia-smi": "15400, 16303\n"})
-    monkeypatch.setattr(rb.subprocess, "run", fake)
+    monkeypatch.setattr(rb.subprocess, "run", ssh_only(fake))
     assert rb.main(["--config", str(cfg), "run", "main", "--dest", str(tmp_path / "out")]) == 1
     assert "everyday GPU" in capsys.readouterr().err
     assert len(fake.calls) == 1 and "git fetch" not in fake.calls[0][1]
@@ -155,18 +191,15 @@ def test_run_end_to_end_with_a_fake_pc(tmp_path, monkeypatch, capsys):
     cfg = tmp_path / "gpu.json"
     cfg.write_text(json.dumps(CONFIG), encoding="utf-8")
     fake = FakeSsh({"nvidia-smi": "1000, 16303\n", "json.load": "song_001 song_002\n", "cat ": "text"})
-    real_run = subprocess.run
-
-    def run(cmd, *a, **kw):  # git for the origin url runs for real, ssh is the fake
-        return fake(cmd, kw["input"], kw["text"], kw["capture_output"]) if "input" in kw else real_run(cmd, *a, **kw)
-
-    monkeypatch.setattr(rb.subprocess, "run", run)
+    monkeypatch.setattr(rb.subprocess, "run", ssh_only(fake))
     monkeypatch.setattr(rb, "origin_url", lambda: "https://example.org/u.git")
+    fake.answers["reports/base.json"] = ""
     assert rb.main(["--config", str(cfg), "run", "agent/x", "--count", "2", "--baseline", "base",
                     "--dest", str(tmp_path / "out")]) == 0
     scripts = [body for _, body in fake.calls]
     assert any("git fetch" in s for s in scripts) and any("compare" in s for s in scripts)
     assert (tmp_path / "out" / "full-set-agent-x.md").exists()
+    assert (tmp_path / "out" / "full-set-base-vs-agent-x.txt").exists()
 
 
 def test_cuda_install_script_picks_the_cu128_wheels_of_torch_2_8():

@@ -56,7 +56,7 @@ run), `library/` (the sets of [benchmark-library.md](benchmark-library.md)) and
 `runs/<set>/` (one benchmark work directory per set).
 
 ```commandline
-# once per set: pick the songs (the sets themselves stay fixed)
+# once per set: pick the songs (the sets themselves stay fixed; --resample picks again)
 python tools/remote_benchmark.py sample --set full-set
 
 # the baseline, then a branch against it, on the first 3 songs of the set
@@ -72,7 +72,10 @@ python tools/remote_benchmark.py run agent/my-step --label my-step --baseline ba
   of the GPU's memory is in use, then runs `convert` and `evaluate` under the
   label and `compare` against `--baseline`. `--count N` takes the first N songs
   of the set, `--args` is passed on to `convert`. `convert` is resumable: run
-  the same command again after an interrupted session.
+  the same command again after an interrupted session. Use a new label for a
+  different number of songs: `evaluate` reports every song that has a result
+  under the label. The comparison with `--baseline` (checked before any GPU
+  time is spent) is printed and saved as `<set>-<baseline>-vs-<label>.txt`.
 * `fetch LABEL` copies `<set>-<label>.md` and `.json` of the report to
   `../UltraSinger-benchmark-reports` (`--dest`, never inside the repository).
   The reports hold medians and anonymous song IDs, no song names and no audio.

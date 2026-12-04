@@ -82,6 +82,8 @@ def _check_name(value: str, what: str, pattern: str) -> str:
 
 
 def check_label(label: str) -> str:
+    if not label.strip("."):
+        raise RemoteError(f"invalid label {label!r}")
     return _check_name(label, "label", r"[A-Za-z0-9._-]+")
 
 
@@ -123,7 +125,10 @@ def gpu_used_pct(nvidia_smi_output: str) -> float:
     (MiB; several GPUs: the fullest one counts)."""
     shares = []
     for line in nvidia_smi_output.strip().splitlines():
-        used, total = (float(v) for v in line.split(","))
+        try:
+            used, total = (float(v) for v in line.split(","))
+        except ValueError:
+            raise RemoteError(f"nvidia-smi did not report the GPU memory: {line!r}") from None
         shares.append(100 * used / total)
     if not shares:
         raise RemoteError("nvidia-smi listed no GPU")
@@ -158,7 +163,8 @@ sed -i 's|whl/cpu|whl/{CUDA_INDEX}|' pyproject.toml
 uv lock --quiet
 uv sync --quiet --extra scoring
 echo "commit $(git rev-parse --short HEAD)"
-uv run python -c "import torch; print('torch', torch.__version__, 'cuda', torch.version.cuda, torch.cuda.get_device_name(0)); assert torch.cuda.is_available() and torch.version.cuda"
+uv run python -c "import torch; print('torch', torch.__version__, 'cuda', torch.version.cuda, \\
+torch.cuda.get_device_name(0)); assert torch.cuda.is_available() and torch.version.cuda"
 """
 
 
@@ -175,48 +181,65 @@ def tool(pc: Pc, *args: str) -> str:
     return f'cd "{pc.path("repo")}" && uv run python tools/chart_benchmark.py ' + " ".join(args) + " < /dev/null"
 
 
-def sample_script(pc: Pc, set_name: str) -> str:
+def sample_script(pc: Pc, set_name: str, resample: bool = False) -> str:
+    """Pick the songs of the set once; a second pick (``--force``) may differ, so it is asked for."""
     library = pc.path("library", set_name)
-    return tool(pc, "sample", f'"{library}"', f'"{pc.path("runs", set_name)}"', "--count 1000", "--force") + "\n"
+    options = ["--count 1000"] + (["--force"] if resample else [])
+    return tool(pc, "sample", f'"{library}"', f'"{pc.path("runs", set_name)}"', *options) + "\n"
 
 
 def song_ids_script(pc: Pc, set_name: str, count: int | None) -> str:
     songs = pc.path("runs", set_name, "songs.json")
     limit = f"[:{int(count)}]" if count else ""
-    return (f'[ -f "{songs}" ] || {{ echo "no {set_name} sample on the PC: run the sample command first" >&2; exit 1; }}\n'
+    missing = f"no {set_name} sample on the PC: run the sample command first"
+    return (f'[ -f "{songs}" ] || {{ echo "{missing}" >&2; exit 1; }}\n'
             f"python3 -c \"import json,sys; print(' '.join(s['id'] for s in json.load(open(sys.argv[1])){limit}))\" "
             f'"{songs}"\n')
 
 
-def run_script(pc: Pc, set_name: str, label: str, ids: list[str], convert_args: str,
-               baseline: str | None) -> str:
-    """Convert + evaluate under ``label``, then compare with ``baseline`` (its report must be there)."""
+def run_script(pc: Pc, set_name: str, label: str, ids: list[str], convert_args: str) -> str:
+    """Convert + evaluate the songs under ``label``."""
     workdir = f'"{pc.path("runs", set_name)}"'
     convert = ["convert", workdir, "--label", label, "--only", *ids]
     if convert_args:
         convert += [f"--args={shlex.quote(convert_args)}"]
-    # model downloads go into the work folder: the owner's own cache is not ours to fill (or to fix)
-    # a download that stalls ends with an error after a minute (and a rerun resumes it) instead of hanging;
-    # not over xet, whose transfers stalled for good
-    lines = [f'export HF_HOME="{pc.path("cache", "huggingface")}" HF_HUB_DOWNLOAD_TIMEOUT=60 HF_HUB_DISABLE_XET=1',
-             tool(pc, *convert), tool(pc, "evaluate", workdir, "--label", label)]
-    if baseline:
-        report = pc.path("runs", set_name, "reports", f"{baseline}.json")
-        lines.append(f'[ -f "{report}" ] || {{ echo "no report {baseline} on the PC: run the baseline first" >&2; exit 1; }}')
-        lines.append(tool(pc, "compare", workdir, baseline, label))
-    return "\n".join(lines) + "\n"
+    # model downloads go into the work folder: the owner's own cache is not ours to fill (or to fix);
+    # a download that stalls ends with an error after a minute (and a rerun resumes it) instead of hanging,
+    # and not over xet, whose transfers stalled for good
+    env = f'export HF_HOME="{pc.path("cache", "huggingface")}" HF_HUB_DOWNLOAD_TIMEOUT=60 HF_HUB_DISABLE_XET=1'
+    return "\n".join([env, tool(pc, *convert), tool(pc, "evaluate", workdir, "--label", label)]) + "\n"
+
+
+def baseline_check_script(pc: Pc, set_name: str, baseline: str) -> str:
+    report = pc.path("runs", set_name, "reports", f"{baseline}.json")
+    missing = f"no report {baseline} on the PC: run the baseline first"
+    return f'[ -f "{report}" ] || {{ echo "{missing}" >&2; exit 1; }}\n'
+
+
+def compare_script(pc: Pc, set_name: str, baseline: str, label: str) -> str:
+    """``compare`` of two labels of the set (the baseline's report is on the PC: checked before the run)."""
+    return tool(pc, "compare", f'"{pc.path("runs", set_name)}"', baseline, label) + "\n"
+
+
+def _report_folder(dest: Path) -> Path:
+    """``dest``, made; never inside a checkout of the repository (the main one or a worktree)."""
+    dest = dest.resolve()
+    for checkout in (REPO, config_path().parents[2]):
+        if dest.is_relative_to(checkout.resolve()):
+            raise RemoteError("the reports go outside the repository (--dest)")
+    dest.mkdir(parents=True, exist_ok=True)
+    return dest
+
+
+def save_comparison(text: str, set_name: str, baseline: str, label: str, dest: Path) -> Path:
+    out = _report_folder(dest) / f"{set_name}-{baseline}-vs-{label}.txt"
+    out.write_text(text, encoding="utf-8")
+    return out
 
 
 def fetch_report(pc: Pc, set_name: str, label: str, dest: Path) -> list[Path]:
     """Copy ``reports/<label>.md`` and ``.json`` of the set to ``dest`` (outside the repository)."""
-    dest = dest.resolve()
-    try:
-        dest.relative_to(REPO.resolve())
-    except ValueError:
-        pass
-    else:
-        raise RemoteError("the reports go outside the repository (--dest)")
-    dest.mkdir(parents=True, exist_ok=True)
+    dest = _report_folder(dest)
     written = []
     for ext in ("md", "json"):
         text = pc.script(f'cat "{pc.path("runs", set_name, "reports", f"{label}.{ext}")}"', capture=True)
@@ -228,7 +251,11 @@ def fetch_report(pc: Pc, set_name: str, label: str, dest: Path) -> list[Path]:
 
 # ---------------------------------------------------------------------------
 def default_dest() -> Path:
-    return REPO.parent / "UltraSinger-benchmark-reports"
+    """Next to the folder that holds the repository and its worktrees: one place for every checkout."""
+    try:
+        return config_path().parents[2].parent / "UltraSinger-benchmark-reports"
+    except RemoteError:
+        return REPO.parent / "UltraSinger-benchmark-reports"
 
 
 def _pc(args) -> Pc:
@@ -243,7 +270,7 @@ def cmd_sync(args) -> int:
 
 def cmd_sample(args) -> int:
     pc = _pc(args)
-    pc.script(sample_script(pc, args.set))
+    pc.script(sample_script(pc, args.set, args.resample))
     return 0
 
 
@@ -252,15 +279,22 @@ def cmd_run(args) -> int:
     ref = check_ref(args.branch)
     label = check_label(args.label or label_for(ref))
     baseline = check_label(args.baseline) if args.baseline else None
+    if baseline:  # before any GPU time is spent
+        pc.script(baseline_check_script(pc, args.set, baseline))
     used = require_free_gpu(pc, args.max_gpu_used)
     print(f"GPU memory in use: {used:.0f}%", flush=True)
     pc.script(sync_script(pc, origin_url(), ref))
     ids = pc.script(song_ids_script(pc, args.set, args.count), capture=True).split()
-    if not ids:
-        raise RemoteError(f"no songs in the {args.set} sample")
+    if not ids or not all(re.fullmatch(r"song_[0-9]+", i) for i in ids):
+        raise RemoteError(f"the {args.set} sample on the PC lists no usable song IDs: {ids[:3]}")
     print(f"{len(ids)} songs, label {label}", flush=True)
-    pc.script(run_script(pc, args.set, label, ids, args.args, baseline))
-    for path in fetch_report(pc, args.set, label, Path(args.dest)):
+    pc.script(run_script(pc, args.set, label, ids, args.args))
+    paths = fetch_report(pc, args.set, label, Path(args.dest))
+    if baseline:
+        text = pc.script(compare_script(pc, args.set, baseline, label), capture=True)
+        print(text)
+        paths.append(save_comparison(text, args.set, baseline, label, Path(args.dest)))
+    for path in paths:
         print(f"report: {path}")
     return 0
 
@@ -270,6 +304,13 @@ def cmd_fetch(args) -> int:
     for path in fetch_report(pc, args.set, check_label(args.label), Path(args.dest)):
         print(f"report: {path}")
     return 0
+
+
+def _positive(value: str) -> int:
+    number = int(value)
+    if number < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return number
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -289,16 +330,19 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("sample", help="pick the songs of a set on the PC (once per set)")
     set_arg(s)
+    s.add_argument("--resample", action="store_true",
+                   help="pick again, replacing the earlier pick (a new baseline is due)")
     s.set_defaults(func=cmd_sample)
 
     s = sub.add_parser("run", help="benchmark a branch on the PC and fetch the report")
     s.add_argument("branch")
     s.add_argument("--label", help="name of the run (default: the branch name)")
     s.add_argument("--baseline", help="label of an earlier run on the PC to compare with")
-    s.add_argument("--count", type=int, help="only the first N songs of the set")
+    s.add_argument("--count", type=_positive, help="only the first N songs of the set")
     s.add_argument("--args", default="", help="extra UltraSinger arguments, as for chart_benchmark convert")
     s.add_argument("--max-gpu-used", type=float, default=DEFAULT_MAX_GPU_USED_PCT,
-                   help=f"do not start when more of the GPU memory is in use (percent, default {DEFAULT_MAX_GPU_USED_PCT:g})")
+                   help="do not start when more of the GPU memory is in use "
+                        f"(percent, default {DEFAULT_MAX_GPU_USED_PCT:g})")
     set_arg(s)
     dest_arg(s)
     s.set_defaults(func=cmd_run)

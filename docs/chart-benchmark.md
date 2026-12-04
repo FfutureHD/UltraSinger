@@ -45,6 +45,43 @@ KB); pass `--keep-audio` to keep stems, audio and video as well.
 
 ---
 
+## Running it on the GPU PC
+
+`tools/remote_benchmark.py` runs the benchmark of a branch on a second PC with
+a GPU over SSH and brings only the overall numbers back. How to reach the PC
+(address, user, work folder) is read from `.git/agents/gpu.json`, which is
+never committed; pass `--config` for another file. On the PC everything lives
+in the work folder: `repo/` (a checkout, reset to the fetched commit on every
+run), `library/` (the sets of [benchmark-library.md](benchmark-library.md)) and
+`runs/<set>/` (one benchmark work directory per set).
+
+```commandline
+# once per set: pick the songs (the sets themselves stay fixed)
+python tools/remote_benchmark.py sample --set full-set
+
+# the baseline, then a branch against it, on the first 3 songs of the set
+python tools/remote_benchmark.py run main --label baseline --count 3
+python tools/remote_benchmark.py run agent/my-step --label my-step --baseline baseline --count 3
+```
+
+* `sync BRANCH` fetches the branch (it must be pushed), switches the PyTorch
+  index to the CUDA 12.8 wheels the way `install/CUDA/linux_cuda_gpu.sh` does
+  (torch 2.8.0 with CUDA 12.8 is what the RTX 50 series needs), runs `uv sync`
+  and checks that torch sees the GPU. `run` does this first.
+* `run` refuses to start while more than `--max-gpu-used` percent (default 50)
+  of the GPU's memory is in use, then runs `convert` and `evaluate` under the
+  label and `compare` against `--baseline`. `--count N` takes the first N songs
+  of the set, `--args` is passed on to `convert`. `convert` is resumable: run
+  the same command again after an interrupted session.
+* `fetch LABEL` copies `<set>-<label>.md` and `.json` of the report to
+  `../UltraSinger-benchmark-reports` (`--dest`, never inside the repository).
+  The reports hold medians and anonymous song IDs, no song names and no audio.
+
+The PC is somebody's everyday machine: every session is agreed with its owner
+first, and nothing is installed there beyond the work folder.
+
+---
+
 ## Which songs are used
 
 `sample` walks the library and keeps every song folder that has

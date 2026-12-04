@@ -1,0 +1,171 @@
+"""Tests for tools/remote_benchmark.py — nothing connects to a PC: SSH is a fake."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+
+import remote_benchmark as rb  # noqa: E402
+
+CONFIG = {"ssh": "ssh -o BatchMode=yes me@10.0.0.1", "work_folder": "~/UltraSinger-bench"}
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class FakeSsh:
+    """Records every script; answers by the first matching marker in the script."""
+
+    def __init__(self, answers: dict[str, str] | None = None, returncode: int = 0):
+        self.calls: list[tuple[list[str], str]] = []
+        self.answers = answers or {}
+        self.returncode = returncode
+
+    def __call__(self, cmd, input, text, capture_output):
+        self.calls.append((cmd, input))
+        out = next((v for k, v in self.answers.items() if k in input), "")
+        return subprocess.CompletedProcess(cmd, self.returncode, out, "boom")
+
+
+def pc(fake: FakeSsh) -> rb.Pc:
+    return rb.Pc(CONFIG, run=fake)
+
+
+def test_script_goes_over_ssh_on_stdin_with_set_e():
+    fake = FakeSsh()
+    pc(fake).script("echo hi")
+    cmd, body = fake.calls[0]
+    assert cmd == ["ssh", "-o", "BatchMode=yes", "me@10.0.0.1", "bash", "-s"]
+    assert body.startswith("set -euo pipefail\n") and body.endswith("echo hi")
+
+
+def test_failing_script_raises_with_stderr_when_captured():
+    with pytest.raises(rb.RemoteError, match="boom"):
+        pc(FakeSsh(returncode=3)).script("x", capture=True)
+
+
+def test_remote_paths_use_home_not_tilde():
+    assert pc(FakeSsh()).path("runs", "full-set") == "$HOME/UltraSinger-bench/runs/full-set"
+    assert rb.remote_path("/data/bench/", "repo") == "/data/bench/repo"
+
+
+@pytest.mark.parametrize("out, pct", [("15400, 16303\n", 94.46), ("100, 1000\n2000, 4000\n", 50.0)])
+def test_gpu_used_pct(out, pct):
+    assert rb.gpu_used_pct(out) == pytest.approx(pct, abs=0.01)
+
+
+def test_gpu_used_pct_without_gpu():
+    with pytest.raises(rb.RemoteError):
+        rb.gpu_used_pct("")
+
+
+def test_busy_gpu_is_refused_and_free_gpu_passes():
+    busy = FakeSsh({"nvidia-smi": "15400, 16303\n"})
+    with pytest.raises(rb.RemoteError, match="everyday GPU"):
+        rb.require_free_gpu(pc(busy), 50)
+    free = FakeSsh({"nvidia-smi": "1200, 16303\n"})
+    assert rb.require_free_gpu(pc(free), 50) == pytest.approx(7.36, abs=0.01)
+
+
+def test_sync_script_fetches_resets_and_switches_to_cuda_wheels():
+    script = rb.sync_script(pc(FakeSsh()), "https://example.org/u.git", "agent/s2-x")
+    assert 'git clone --quiet https://example.org/u.git "$HOME/UltraSinger-bench/repo"' in script
+    assert "git fetch --quiet origin agent/s2-x" in script
+    assert script.index("git reset --hard") < script.index("sed -i 's|whl/cpu|whl/cu128|'")
+    assert script.index("uv lock") < script.index("uv sync --quiet --extra scoring")
+    assert "torch.cuda.is_available()" in script
+
+
+@pytest.mark.parametrize("ref", ["-x", "a b", "a;rm", "$(x)", ""])
+def test_bad_branch_names_are_refused(ref):
+    with pytest.raises(rb.RemoteError):
+        rb.check_ref(ref)
+
+
+def test_labels():
+    assert rb.check_label("my-step_1.0") == "my-step_1.0"
+    with pytest.raises(rb.RemoteError):
+        rb.check_label("a/b")
+    assert rb.label_for("agent/s2-benchmarks") == "agent-s2-benchmarks"
+
+
+def test_run_script_converts_evaluates_and_compares():
+    script = rb.run_script(pc(FakeSsh()), "cpu-set", "new", ["song_001", "song_002"], "--chart_style score", "base")
+    lines = script.splitlines()
+    assert "chart_benchmark.py convert" in lines[0]
+    assert '--only song_001 song_002' in lines[0]
+    assert "'--chart_style score'" in lines[0].replace('"', "'") or "--args='--chart_style score'" in lines[0]
+    assert "evaluate" in lines[1] and "--label new" in lines[1]
+    assert "reports/base.json" in lines[2] and "compare" in lines[3] and "base new" in lines[3]
+
+
+def test_run_script_without_baseline_does_not_compare():
+    assert "compare" not in rb.run_script(pc(FakeSsh()), "full-set", "x", ["song_001"], "", None)
+
+
+def test_song_ids_script_limits_to_count():
+    assert "[:3]" in rb.song_ids_script(pc(FakeSsh()), "full-set", 3)
+    assert "[:" not in rb.song_ids_script(pc(FakeSsh()), "full-set", None)
+
+
+def test_fetch_report_writes_both_files_outside_the_repo(tmp_path):
+    fake = FakeSsh({"x.md": "# numbers\n"})
+    written = rb.fetch_report(pc(fake), "full-set", "x", tmp_path)
+    assert [p.name for p in written] == ["full-set-x.md", "full-set-x.json"]
+    assert written[0].read_text(encoding="utf-8") == "# numbers\n"
+
+
+def test_fetch_report_refuses_a_folder_inside_the_repository():
+    with pytest.raises(rb.RemoteError, match="outside the repository"):
+        rb.fetch_report(pc(FakeSsh()), "full-set", "x", ROOT / "reports")
+
+
+def test_load_config_needs_ssh_and_work_folder(tmp_path):
+    path = tmp_path / "gpu.json"
+    with pytest.raises(rb.RemoteError, match="not found"):
+        rb.load_config(path)
+    path.write_text(json.dumps({"ssh": "ssh x"}), encoding="utf-8")
+    with pytest.raises(rb.RemoteError, match="work_folder"):
+        rb.load_config(path)
+    path.write_text(json.dumps(CONFIG), encoding="utf-8")
+    assert rb.load_config(path)["ssh"] == CONFIG["ssh"]
+
+
+def test_run_stops_before_syncing_when_the_gpu_is_busy(tmp_path, monkeypatch, capsys):
+    cfg = tmp_path / "gpu.json"
+    cfg.write_text(json.dumps(CONFIG), encoding="utf-8")
+    fake = FakeSsh({"nvidia-smi": "15400, 16303\n"})
+    monkeypatch.setattr(rb.subprocess, "run", fake)
+    assert rb.main(["--config", str(cfg), "run", "main", "--dest", str(tmp_path / "out")]) == 1
+    assert "everyday GPU" in capsys.readouterr().err
+    assert len(fake.calls) == 1 and "git fetch" not in fake.calls[0][1]
+
+
+def test_run_end_to_end_with_a_fake_pc(tmp_path, monkeypatch, capsys):
+    cfg = tmp_path / "gpu.json"
+    cfg.write_text(json.dumps(CONFIG), encoding="utf-8")
+    fake = FakeSsh({"nvidia-smi": "1000, 16303\n", "json.load": "song_001 song_002\n", "cat ": "text"})
+    real_run = subprocess.run
+
+    def run(cmd, *a, **kw):  # git for the origin url runs for real, ssh is the fake
+        return fake(cmd, kw["input"], kw["text"], kw["capture_output"]) if "input" in kw else real_run(cmd, *a, **kw)
+
+    monkeypatch.setattr(rb.subprocess, "run", run)
+    monkeypatch.setattr(rb, "origin_url", lambda: "https://example.org/u.git")
+    assert rb.main(["--config", str(cfg), "run", "agent/x", "--count", "2", "--baseline", "base",
+                    "--dest", str(tmp_path / "out")]) == 0
+    scripts = [body for _, body in fake.calls]
+    assert any("git fetch" in s for s in scripts) and any("compare" in s for s in scripts)
+    assert (tmp_path / "out" / "full-set-agent-x.md").exists()
+
+
+def test_cuda_install_script_picks_the_cu128_wheels_of_torch_2_8():
+    """The RTX 50 series needs CUDA 12.8 builds; the benchmark's sync switches the index the same way."""
+    install = (ROOT / "install" / "CUDA" / "linux_cuda_gpu.sh").read_text(encoding="utf-8")
+    pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert f"s|whl/cpu|whl/{rb.CUDA_INDEX}|" in install and rb.CUDA_INDEX == "cu128"
+    assert '"torch==2.8.0"' in pyproject and "https://download.pytorch.org/whl/cpu" in pyproject

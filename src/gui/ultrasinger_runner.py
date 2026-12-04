@@ -9,6 +9,8 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QThread, Signal
 
+from modules.options import gui_args
+
 from .config import LIMIT_SETTINGS, limit_setting, octave_consistency_choice
 from .cookie_file import copy_cookie_file, remove_cookie_file
 from .own_lyrics import own_lyrics_path, write_own_lyrics
@@ -452,33 +454,20 @@ class UltraSingerRunner(QObject):
         # Whisper settings
         if config.get("whisper_model"):
             args.extend(["--whisper", config["whisper_model"]])
-        if config.get("whisper_batch_size"):
-            args.extend(["--whisper_batch_size", str(config["whisper_batch_size"])])
-        if config.get("whisper_compute_type"):
-            args.extend(["--whisper_compute_type", config["whisper_compute_type"]])
-        if config.get("whisper_align_model"):
-            args.extend(["--whisper_align_model", config["whisper_align_model"]])
+        for flag in ("--whisper_batch_size", "--whisper_compute_type", "--whisper_align_model"):
+            args.extend(gui_args(config, flag))
 
         # VAD / ASR thresholds
-        vad_onset = config.get("vad_onset", 0.35)
-        if vad_onset != 0.35:
-            args.extend(["--vad_onset", str(vad_onset)])
-        vad_offset = config.get("vad_offset", 0.20)
-        if vad_offset != 0.20:
-            args.extend(["--vad_offset", str(vad_offset)])
-        no_speech = config.get("no_speech_threshold", 0.4)
-        if no_speech != 0.4:
-            args.extend(["--no_speech_threshold", str(no_speech)])
+        for flag in ("--vad_onset", "--vad_offset", "--no_speech_threshold"):
+            args.extend(gui_args(config, flag))
 
         # Language
         if config.get("language_mode") == "manual" and config.get("language"):
             args.extend(["--language", config["language"]])
 
         # Format version
-        if config.get("format_version"):
-            args.extend(["--format_version", config["format_version"]])
-        if config.get("linebreak_timing"):
-            args.extend(["--linebreak_timing", config["linebreak_timing"]])
+        for flag in ("--format_version", "--linebreak_timing"):
+            args.extend(gui_args(config, flag))
 
         # Vocal separation backend — only forward backend-relevant model arg
         separator = config.get("separator_backend", "audio_separator")
@@ -506,21 +495,14 @@ class UltraSingerRunner(QObject):
             args.extend(["--denoise_nf", str(config["denoise_nf"])])
 
         # Boolean flags (disabled by default in CLI)
-        if config.get("disable_separation"):
-            args.append("--disable_separation")
-        if config.get("disable_quantization"):
-            args.append("--disable_quantization")
-        if config.get("disable_vocal_center"):
-            args.append("--disable_vocal_center")
-        if config.get("octave_snap"):
-            args.append("--octave_snap")
+        for flag in ("--disable_separation", "--disable_quantization", "--disable_vocal_center", "--octave_snap"):
+            args.extend(gui_args(config, flag))
         octave_consistency = octave_consistency_choice(config.get("octave_consistency"))
         if octave_consistency == "all":
             args.append("--octave_consistency")
         elif octave_consistency == "off":
             args.append("--disable_octave_consistency")
-        if config.get("disable_lyrics_lookup"):
-            args.append("--disable_lyrics_lookup")
+        args.extend(gui_args(config, "--disable_lyrics_lookup"))
         # The user's own lyrics of the song (per-song setting), as a file
         lyrics_text = config.get("lyrics_text")
         if isinstance(lyrics_text, str) and lyrics_text.strip():
@@ -532,51 +514,25 @@ class UltraSingerRunner(QObject):
                 logger.warning("Own lyrics not written: %s", exc)
                 lyrics_path = own_lyrics_path(lyrics_text)
             args.extend(["--lyrics_file", str(lyrics_path)])
-        if config.get("disable_reference_lyrics"):
-            args.append("--disable_reference_lyrics")
-        if config.get("disable_synced_lyrics_check"):
-            args.append("--disable_synced_lyrics_check")
+        for flag in ("--disable_reference_lyrics", "--disable_synced_lyrics_check"):
+            args.extend(gui_args(config, flag))
         # Freestyle detection (enabled by default; the toggle sends the disable)
         if not config.get("freestyle_detection", True):
             args.append("--disable_freestyle_detection")
         elif config.get("unpitched_as_rap"):
             args.append("--unpitched_as_rap")
-        if config.get("disable_onset_correction"):
-            args.append("--disable_onset_correction")
-        if config.get("disable_phoneme_word_starts"):
-            args.append("--disable_phoneme_word_starts")
-        if config.get("disable_heard_word_starts"):
-            args.append("--disable_heard_word_starts")
-        if config.get("disable_denoise_track_noise"):
-            args.append("--disable_denoise_track_noise")
-        if not config.get("hyphenation", True):
-            args.append("--disable_hyphenation")
-        if not config.get("create_karaoke", True):
-            args.append("--disable_karaoke")
-        if not config.get("create_midi", True):
-            args.append("--disable_midi")
-        if not config.get("write_metadata_tags", True):
-            args.append("--no_metadata_tags")
+        for flag in ("--disable_onset_correction", "--disable_phoneme_word_starts", "--disable_heard_word_starts",
+                     "--disable_denoise_track_noise", "--disable_hyphenation", "--disable_karaoke",
+                     "--disable_midi", "--no_metadata_tags"):
+            args.extend(gui_args(config, flag))
 
         # Boolean flags (enabled by CLI flag)
-        if config.get("keep_cache"):
-            args.append("--keep_cache")
+        args.extend(gui_args(config, "--keep_cache"))
         if config.get("cache_folder", "").strip():
             args.extend(["--cache_folder", config["cache_folder"].strip()])
-        if config.get("create_plot"):
-            args.append("--plot")
-        if config.get("create_audio_chunks"):
-            args.append("--create_audio_chunks")
-        if config.get("keep_numbers"):
-            args.append("--keep_numbers")
-        if config.get("keep_audio_in_video"):
-            args.append("--keep_audio_in_video")
-        if config.get("write_settings_info"):
-            args.append("--write_settings_info")
-        if config.get("force_cpu"):
-            args.append("--force_cpu")
-        if config.get("force_whisper_cpu"):
-            args.append("--force_whisper_cpu")
+        for flag in ("--plot", "--create_audio_chunks", "--keep_numbers", "--keep_audio_in_video",
+                     "--write_settings_info", "--force_cpu", "--force_whisper_cpu"):
+            args.extend(gui_args(config, flag))
 
         # Pitcher backend
         # Always pass the pitcher explicitly so the GUI selection wins
@@ -586,18 +542,14 @@ class UltraSingerRunner(QObject):
             args.extend(["--pitcher", pitcher])
 
         # Experimental features
-        if config.get("syllable_split"):
-            args.append("--syllable_split")
-        if config.get("vocal_gap_fill"):
-            args.append("--vocal_gap_fill")
+        args.extend(gui_args(config, "--syllable_split"))
+        args.extend(gui_args(config, "--vocal_gap_fill"))
         if config.get("pitch_change_split", True):
             args.append("--pitch_change_split")
         else:
             args.append("--no_pitch_change_split")
-        if config.get("pitch_notes"):
-            args.append("--pitch_notes")
-        if config.get("segmentation_model"):
-            args.extend(["--segmentation_model", config["segmentation_model"]])
+        args.extend(gui_args(config, "--pitch_notes"))
+        args.extend(gui_args(config, "--segmentation_model"))
         if self._repository_used(config):
             # The repository token goes through the environment (build_env). With a local
             # segmentation model the repository still serves the pitch context model and
@@ -605,8 +557,7 @@ class UltraSingerRunner(QObject):
             args.extend(["--segmentation_model_repo", config["segmentation_model_repo"]])
             if config.get("repository_plugins"):
                 args.append("--repository_plugins")
-        if not config.get("lead_vocal_pitch", True):
-            args.append("--disable_lead_vocal_pitch")
+        args.extend(gui_args(config, "--disable_lead_vocal_pitch"))
         # Note pitches from their musical context (off by default). A strength
         # without a model file is passed on: the conversion then takes the model
         # of the repository, or says that the model is missing and goes on
@@ -620,8 +571,7 @@ class UltraSingerRunner(QObject):
         elif pitch_context != "off":
             # e.g. from a hand-edited queue file: the CLI would stop instead of converting
             logger.warning("Pitch context %r is not off, balanced or strong; using off", pitch_context)
-        if config.get("golden_notes"):
-            args.append("--golden_notes")
+        args.extend(gui_args(config, "--golden_notes"))
         if config.get("vocal_runs_as_notes"):
             args.append("--vocal_runs_as_notes")
             threshold = config.get("vocal_runs_threshold", 1.0)
@@ -643,86 +593,57 @@ class UltraSingerRunner(QObject):
                 args.extend(["--llm_model", model])
 
             # Retry settings
-            if not config.get("llm_retry_on_rate_limit", True):
-                args.append("--llm_no_retry")
-            else:
-                retry_wait = config.get("llm_retry_wait", 60)
-                if retry_wait != 60:
-                    args.extend(["--llm_retry_wait", str(retry_wait)])
-                retry_max = config.get("llm_retry_max", 3)
-                if retry_max != 3:
-                    args.extend(["--llm_retry_max", str(retry_max)])
+            no_retry = gui_args(config, "--llm_no_retry")
+            args.extend(no_retry)
+            if not no_retry:
+                args.extend(gui_args(config, "--llm_retry_wait"))
+                args.extend(gui_args(config, "--llm_retry_max"))
 
         # Remote speech-to-text (Whisper alternative)
         if config.get("remote_stt"):
             args.append("--remote_stt")
-            if config.get("remote_stt_api_base_url"):
-                args.extend(["--remote_stt_api_base_url", config["remote_stt_api_base_url"]])
+            args.extend(gui_args(config, "--remote_stt_api_base_url"))
             # The API key goes through the environment (build_env)
-            if config.get("remote_stt_model"):
-                args.extend(["--remote_stt_model", config["remote_stt_model"]])
-            timeout = config.get("remote_stt_timeout", 120)
-            if timeout != 120:
-                args.extend(["--remote_stt_timeout", str(timeout)])
+            args.extend(gui_args(config, "--remote_stt_model"))
+            args.extend(gui_args(config, "--remote_stt_timeout"))
 
             # Retry settings
-            if not config.get("remote_stt_retry_on_rate_limit", True):
-                args.append("--remote_stt_no_retry")
-            else:
-                remote_retry_wait = config.get("remote_stt_retry_wait", 60)
-                if remote_retry_wait != 60:
-                    args.extend(["--remote_stt_retry_wait", str(remote_retry_wait)])
-                remote_retry_max = config.get("remote_stt_retry_max", 3)
-                if remote_retry_max != 3:
-                    args.extend(["--remote_stt_retry_max", str(remote_retry_max)])
+            no_retry = gui_args(config, "--remote_stt_no_retry")
+            args.extend(no_retry)
+            if not no_retry:
+                args.extend(gui_args(config, "--remote_stt_retry_wait"))
+                args.extend(gui_args(config, "--remote_stt_retry_max"))
 
         # Refinement (on by default in the CLI, so "off" must be passed)
         if not config.get("refine_from_vocal", True):
             args.append("--disable_refine")
         else:
             args.append("--refine_from_vocal")
-            if not config.get("refine_pitch", True):
-                args.append("--disable_refine_pitch")
-            if not config.get("refine_timing", True):
-                args.append("--disable_refine_timing")
-            if not config.get("refine_gap", True):
-                args.append("--disable_refine_gap")
-            hit_ratio = config.get("refine_hit_ratio", 0.4)
-            if hit_ratio != 0.4:
-                args.extend(["--refine_hit_ratio", str(hit_ratio)])
-            timing_thr = config.get("refine_timing_threshold", 30.0)
-            if timing_thr != 30.0:
-                args.extend(["--refine_timing_threshold", str(timing_thr)])
+            for flag in ("--disable_refine_pitch", "--disable_refine_timing", "--disable_refine_gap",
+                         "--refine_hit_ratio", "--refine_timing_threshold"):
+                args.extend(gui_args(config, flag))
 
         # Chart style drives the ptAKF refit (singable = off, score = on).
         chart_style = config.get("chart_style", "singable")
         args.extend(["--chart_style", chart_style])
         if chart_style == "score":
             # Advanced refit sub-settings only apply in the score style.
-            refit_min_ms = config.get("ptakf_refit_min_note_ms", 100.0)
-            if refit_min_ms != 100.0:
-                args.extend(["--ptakf_refit_min_note_ms", str(refit_min_ms)])
+            args.extend(gui_args(config, "--ptakf_refit_min_note_ms"))
             if config.get("ptakf_refit_fill", True):
-                fill_min_ms = config.get("ptakf_refit_fill_min_ms", 300.0)
-                if fill_min_ms != 300.0:
-                    args.extend(["--ptakf_refit_fill_min_ms", str(fill_min_ms)])
+                args.extend(gui_args(config, "--ptakf_refit_fill_min_ms"))
             else:
-                args.append("--disable_ptakf_refit_fill")
+                args.extend(gui_args(config, "--disable_ptakf_refit_fill"))
 
         # Scoring (enabled by default; the toggle sends the disable)
-        if not config.get("calculate_score", True):
-            args.append("--disable_score")
+        args.extend(gui_args(config, "--disable_score"))
 
         # Video platform metadata URL (when input is pre-downloaded audio)
-        if config.get("video_url"):
-            args.extend(["--video_url", config["video_url"]])
+        args.extend(gui_args(config, "--video_url"))
 
         # The browser-captured GVS PO token goes through the environment (build_env)
 
         # Paths
-        if config.get("musescore_path"):
-            args.extend(["--musescore_path", config["musescore_path"]])
-        if config.get("ffmpeg_path"):
-            args.extend(["--ffmpeg", config["ffmpeg_path"]])
+        args.extend(gui_args(config, "--musescore_path"))
+        args.extend(gui_args(config, "--ffmpeg"))
 
         return args

@@ -91,20 +91,20 @@ uv run python tools/dataset_to_ultrastar.py csd "<extracted CSD>" "<library>" [-
 ```
 
 The tool reads an extracted download (it downloads nothing; the audio comes
-with both datasets), writes `songs/research/<dataset> - <id>/` with the chart
+with both datasets), writes `songs/research/<dataset> - <language> <id>[-<id> joined]/` with the chart
 and the WAV (hard-linked, copied across file systems), and prints the
 `licences.csv` rows to add: it does not write that file, and it refuses a
-library inside the repository. The folder exists already: it is skipped
+library inside the repository. A song folder that exists already is skipped
 (`--force` replaces it).
 
-* Every note has the syllable `~`: neither dataset has words that belong to
-  single notes, and the chart benchmark measures notes and timing.
+* Every note has the syllable `~`: neither dataset has readable words that
+  belong to single notes (the syllables of CSD are phoneme codes), and the chart benchmark measures notes and timing.
 * The benchmark skips charts under 100 pitched notes, and a vocadito excerpt
   has 25–95. Short excerpts are therefore joined with the following ones of the
   same language (`--min-notes`), a second of silence between them, into one
   audio file: the song's folder name ends in `joined`, and the audio is a
   stitching of excerpts. Excerpts of a language that do not reach the minimum
-  are left out (9 songs from vocadito's 40 excerpts). CSD songs stand alone.
+  are left out (14 songs from vocadito's 40 excerpts with the notes of annotator 1; the tool names the ones it leaves out). CSD songs stand alone.
 * `--annotator` picks whose notes of vocadito are used (it has two).
   Check the songs like any other ([Adding a song](#adding-a-song)).
 
@@ -161,7 +161,7 @@ into its sets and the training pool again, or the copies keep the old file.
 | Set | Where it runs | Size | Made up of |
 |---|---|---|---|
 | **CPU set** | a machine without a GPU | 10–15 songs | mostly `own`, a few `open`, and a few `research` songs |
-| **Full set** | a machine with a GPU | about 100 songs | about 80 `own`, 20 `open`; the `research` songs (vocadito: 9 joined songs; CSD) come on top; the CPU set takes its `research` songs from there directly |
+| **Full set** | a machine with a GPU | about 100 songs | about 80 `own`, 20 `open`; the `research` songs (vocadito: 14 joined songs; CSD) come on top; the CPU set takes its `research` songs from there directly |
 
 The mix is a start: if a source cannot deliver its share, the others make it up.
 Any change of the sets, in mix or in songs, is a new baseline

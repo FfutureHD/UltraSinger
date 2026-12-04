@@ -6,8 +6,8 @@ charts without anybody charting a song: this tool writes one UltraStar song
 folder per song into the ``research`` source of the song library
 (``docs/benchmark-library.md``)::
 
-    python tools/dataset_to_ultrastar.py vocadito ~/datasets/vocadito <library> --limit 12
-    python tools/dataset_to_ultrastar.py csd ~/datasets/CSD <library> --language english
+    uv run python tools/dataset_to_ultrastar.py vocadito ~/datasets/vocadito <library> --limit 12
+    uv run python tools/dataset_to_ultrastar.py csd ~/datasets/CSD <library> --language english
 
 Datasets (the audio comes in the download of both; nothing is downloaded here):
 
@@ -22,7 +22,7 @@ Neither dataset has words that belong to single notes, and the benchmark
 measures notes and timing, so every note gets the syllable ``~``. A song with
 fewer pitched notes than ``--min-notes`` (the benchmark skips charts below its
 own minimum, ``MIN_PITCHED_NOTES``) is joined with the excerpts that follow it
-of the same language into one song, a second of silence between
+of the same language (not only the next ones of the dataset) into one song, a second of silence between
 them. A joined song is a stitching of excerpts: it says so in its folder name.
 
 The library folder is outside the repository: the tool refuses a location in it.
@@ -142,10 +142,11 @@ def read_csd(root: Path, language: str | None = None) -> list[Track]:
 # Songs
 # ---------------------------------------------------------------------------
 
-def make_songs(tracks: list[Track], dataset: str, min_notes: int = MIN_NOTES) -> list[Song]:
+def make_songs(tracks: list[Track], min_notes: int = MIN_NOTES) -> list[Song]:
     """Songs from tracks: a track with too few notes is joined with the ones after it of its group."""
     songs: list[Song] = []
     pending: list[Track] = []
+    tracks = sorted((t for t in tracks if t.notes), key=lambda t: t.group)  # stable: ids stay in order in a group
 
     def flush() -> None:
         if not pending:
@@ -164,6 +165,9 @@ def make_songs(tracks: list[Track], dataset: str, min_notes: int = MIN_NOTES) ->
         if sum(len(t.notes) for t in pending) >= min_notes:
             flush()
     flush()
+    for song in songs:
+        if song.n_notes < min_notes:
+            print(f"left out: {song.title} has {song.n_notes} notes (under {min_notes})", file=sys.stderr)
     return [s for s in songs if s.n_notes >= min_notes]
 
 
@@ -211,14 +215,15 @@ def chart_lines(song: Song, title: str, audio_name: str) -> list[str]:
     lines = ["#VERSION:1.0.0", f"#ARTIST:{title.split(' - ')[0]}", f"#TITLE:{title.split(' - ', 1)[1]}",
              f"#LANGUAGE:{song.language}", f"#MP3:{audio_name}", f"#BPM:{BPM:g}", f"#GAP:{gap_ms}"]
     previous_end = 0
-    previous_end_s = None
+    latest_end_s = None
     for start_s, end_s, midi in notes:
         start = max(int(round((start_s - origin) * BPM / 15)), previous_end)
-        length = max(int(round((end_s - start_s) * BPM / 15)), 1)
-        if previous_end_s is not None and start_s - previous_end_s >= PHRASE_GAP_S:
+        end = max(int(round((end_s - origin) * BPM / 15)), start + 1)  # a note that starts in the one before starts where it ends, and ends on time
+        length = end - start
+        if latest_end_s is not None and start_s - latest_end_s >= PHRASE_GAP_S:
             lines.append(f"- {previous_end}")
         lines.append(f": {start} {length} {midi - UNSUNG_PITCH_BASE} ~")
-        previous_end, previous_end_s = start + length, end_s
+        previous_end, latest_end_s = start + length, max(end_s, latest_end_s or 0.0)
     lines.append("E")
     return lines
 
@@ -252,14 +257,21 @@ def write_song(song: Song, artist: str, research_dir: Path, *, force: bool = Fal
         if not force:
             return None
         shutil.rmtree(folder)
-    folder.mkdir(parents=True)
-    audio_name = f"{folder_name}.wav"
-    if len(song.tracks) == 1:
-        link_or_copy(song.tracks[0].audio, folder / audio_name)
-    else:
-        join_wavs([t.audio for t in song.tracks], folder / audio_name)
-    (folder / f"{folder_name}.txt").write_text(
-        "\n".join(chart_lines(song, f"{artist} - {song.title}", audio_name)) + "\n", encoding="utf-8")
+    partial = research_dir / f".{folder_name}.partial"  # a song that fails halfway leaves no folder to be skipped
+    shutil.rmtree(partial, ignore_errors=True)
+    partial.mkdir()
+    try:
+        audio_name = f"{folder_name}.wav"
+        if len(song.tracks) == 1:
+            link_or_copy(song.tracks[0].audio, partial / audio_name)
+        else:
+            join_wavs([t.audio for t in song.tracks], partial / audio_name)
+        (partial / f"{folder_name}.txt").write_text(
+            "\n".join(chart_lines(song, f"{artist} - {song.title}", audio_name)) + "\n", encoding="utf-8")
+        partial.rename(folder)
+    except BaseException:
+        shutil.rmtree(partial, ignore_errors=True)
+        raise
     return folder_name
 
 
@@ -281,11 +293,13 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     require_outside_repo(args.library)
+    if not args.library.is_dir():
+        raise SystemExit(f"the library {args.library} does not exist (create it first)")
     if args.dataset == "vocadito":
         tracks = read_vocadito(args.source, args.annotator)
     else:
         tracks = read_csd(args.source, args.language)
-    songs = make_songs(tracks, args.dataset, args.min_notes)
+    songs = make_songs(tracks, args.min_notes)
     if args.limit is not None:
         songs = songs[:args.limit]
     research_dir = args.library / "songs" / "research"

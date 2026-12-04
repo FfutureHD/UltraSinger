@@ -82,26 +82,50 @@ def test_read_csd_language_filter(tmp_path):
 
 def test_short_excerpts_are_joined_within_a_language(tmp_path):
     tracks = d2u.read_vocadito(_vocadito(tmp_path / "v", ["A", "A", "A", "A", "B", "B"]))
-    songs = d2u.make_songs(tracks, "vocadito", min_notes=100)
+    songs = d2u.make_songs(tracks, min_notes=100)
     assert [(s.language, len(s.tracks)) for s in songs] == [("A", 4)]  # B has 80 notes: too few, dropped
     assert songs[0].title == "A 00001-00004 joined"
 
 
 def test_leftover_joins_the_song_before_it(tmp_path):
     tracks = d2u.read_vocadito(_vocadito(tmp_path / "v", ["A"] * 4))  # 160 notes: 3 tracks reach 120, 1 is left
-    songs = d2u.make_songs(tracks, "vocadito", min_notes=100)
+    songs = d2u.make_songs(tracks, min_notes=100)
     assert [len(s.tracks) for s in songs] == [4]
 
 
 def test_long_tracks_stand_alone(tmp_path):
     tracks = d2u.read_csd(_csd(tmp_path / "csd"), "english")
-    assert [len(s.tracks) for s in d2u.make_songs(tracks, "csd")] == [1, 1]
+    assert [len(s.tracks) for s in d2u.make_songs(tracks)] == [1, 1]
+
+
+def test_interleaved_languages_are_grouped(tmp_path):
+    tracks = d2u.read_vocadito(_vocadito(tmp_path / "v", ["A", "B", "A", "B", "A", "B"]))
+    songs = d2u.make_songs(tracks, min_notes=100)
+    assert sorted((s.language, [t.key for t in s.tracks]) for s in songs) == [
+        ("A", ["00001", "00003", "00005"]), ("B", ["00002", "00004", "00006"])]
+
+
+def test_failed_song_leaves_no_folder(tmp_path):
+    _wav(tmp_path / "a.wav", rate=8000)
+    _wav(tmp_path / "b.wav", rate=16000)
+    notes = ((0.0, 1.0, 60),)
+    song = d2u.Song("A 1-2 joined", "A", (d2u.Track("1", "A", "A", tmp_path / "a.wav", notes),
+                                          d2u.Track("2", "A", "A", tmp_path / "b.wav", notes)))
+    with pytest.raises(SystemExit):
+        d2u.write_song(song, "vocadito", tmp_path)
+    assert list(tmp_path.glob("vocadito*")) == [] and not list(tmp_path.glob(".*partial"))
+
+
+def test_main_needs_an_existing_library(tmp_path):
+    with pytest.raises(SystemExit, match="does not exist"):
+        d2u.main(["csd", "/nonexistent", str(tmp_path / "nolib")])
 
 
 def test_chart_round_trips_through_the_benchmark_parser(tmp_path):
     library = tmp_path / "lib"
+    library.mkdir()
     tracks = d2u.read_vocadito(_vocadito(tmp_path / "v", ["A", "A", "A"]))
-    (song,) = d2u.make_songs(tracks, "vocadito")
+    (song,) = d2u.make_songs(tracks)
     folder = d2u.write_song(song, "vocadito", library, force=False)
     txt = library / folder / f"{folder}.txt"
     notes = load_chart(txt)
@@ -117,16 +141,18 @@ def test_chart_round_trips_through_the_benchmark_parser(tmp_path):
 
 
 def test_single_track_audio_is_linked(tmp_path):
-    (song,) = d2u.make_songs(d2u.read_csd(_csd(tmp_path / "csd"), "english"), "csd")[:1]
-    folder = d2u.write_song(song, "CSD", tmp_path / "lib")
+    (song,) = d2u.make_songs(d2u.read_csd(_csd(tmp_path / "csd"), "english"))[:1]
+    (tmp_path / "lib").mkdir()
+    folder = d2u.write_song(song, "csd", tmp_path / "lib")
     assert (tmp_path / "lib" / folder / f"{folder}.wav").samefile(song.tracks[0].audio)
 
 
 def test_existing_song_is_kept_unless_forced(tmp_path):
-    (song, _) = d2u.make_songs(d2u.read_csd(_csd(tmp_path / "csd"), "english"), "csd")
-    assert d2u.write_song(song, "CSD", tmp_path / "lib") is not None
-    assert d2u.write_song(song, "CSD", tmp_path / "lib") is None
-    assert d2u.write_song(song, "CSD", tmp_path / "lib", force=True) is not None
+    (song, _) = d2u.make_songs(d2u.read_csd(_csd(tmp_path / "csd"), "english"))
+    (tmp_path / "lib").mkdir()
+    assert d2u.write_song(song, "csd", tmp_path / "lib") is not None
+    assert d2u.write_song(song, "csd", tmp_path / "lib") is None
+    assert d2u.write_song(song, "csd", tmp_path / "lib", force=True) is not None
 
 
 def test_join_refuses_other_wav_formats(tmp_path):
@@ -150,7 +176,41 @@ def test_main_refuses_a_library_in_the_repository():
 
 def test_main_prints_the_licence_rows(tmp_path, capsys):
     root = _csd(tmp_path / "csd")
+    (tmp_path / "lib").mkdir()
     assert d2u.main(["csd", str(root), str(tmp_path / "lib"), "--language", "english", "--limit", "1"]) == 0
     rows = list(csv.DictReader(capsys.readouterr().out.splitlines()))
     assert len(rows) == 1 and rows[0]["licence"] == "CC BY-NC-SA 4.0" and rows[0]["source"] == "research"
     assert (tmp_path / "lib" / "songs" / "research" / rows[0]["folder"]).is_dir()
+
+
+def test_overlapping_notes_keep_their_end(tmp_path):
+    _wav(tmp_path / "a.wav")
+    track = d2u.Track("1", "A", "A", tmp_path / "a.wav", ((0.0, 1.0, 60), (0.5, 1.5, 62), (1.5, 2.0, 64)))
+    lines = d2u.chart_lines(d2u.Song("A 1", "A", (track,)), "x - A 1", "a.wav")
+    assert lines[7:] == [": 0 40 0 ~", ": 40 20 2 ~", ": 60 20 4 ~", "E"]  # the second starts when the first ends, still ends on time
+
+
+def test_audio_is_copied_when_linking_fails(tmp_path, monkeypatch):
+    _wav(tmp_path / "a.wav")
+    monkeypatch.setattr(d2u.os, "link", lambda *a: (_ for _ in ()).throw(OSError("cross-device")))
+    d2u.link_or_copy(tmp_path / "a.wav", tmp_path / "b.wav")
+    assert (tmp_path / "b.wav").read_bytes() == (tmp_path / "a.wav").read_bytes()
+    assert not (tmp_path / "b.wav").samefile(tmp_path / "a.wav")
+
+
+def test_missing_files_are_reported(tmp_path):
+    root = _vocadito(tmp_path / "v", ["A"])
+    (root / "Audio" / "vocadito_1.wav").unlink()
+    with pytest.raises(SystemExit, match="missing"):
+        d2u.read_vocadito(root)
+    csd = _csd(tmp_path / "csd")
+    (csd / "CSD" / "english" / "wav" / "001a.wav").unlink()
+    with pytest.raises(SystemExit, match="missing"):
+        d2u.read_csd(csd)
+
+
+def test_main_min_notes_joins_more(tmp_path, capsys):
+    root = _vocadito(tmp_path / "v", ["A"] * 4)
+    (tmp_path / "lib").mkdir()
+    d2u.main(["vocadito", str(root), str(tmp_path / "lib"), "--min-notes", "40"])
+    assert len(list(csv.DictReader(capsys.readouterr().out.splitlines()))) == 4

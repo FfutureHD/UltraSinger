@@ -86,7 +86,7 @@ CLAUDE.md, and the result of the full suite is on the board.
 
 ### S1 · A song library for benchmarks
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** —
 - **Areas:** `docs/benchmark-library.md`
 - **Changes charts:** no

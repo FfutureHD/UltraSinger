@@ -276,7 +276,7 @@ this step).
 
 ### C7 · One option table for the CLI and the GUI
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** C6
 - **Areas:** `src/UltraSinger.py`, `src/modules/common_print.py`, `src/gui/ultrasinger_runner.py`, `src/gui/config.py`
 - **Changes charts:** no

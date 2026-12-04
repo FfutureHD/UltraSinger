@@ -2671,7 +2671,7 @@ RETIRED_FREESTYLE_OPTIONS = (
 
 
 def _option_number(opt: str, arg: str, kind: type = float):
-    """The number given to an option; a clear error and exit when it is none
+    """The number given to an option; a UsageError when it is none
     (also for "inf" and "nan")."""
     try:
         value = kind(arg)
@@ -2686,7 +2686,7 @@ def _option_number(opt: str, arg: str, kind: type = float):
 
 def _option_limit(opt: str, arg: str) -> int:
     """The limit given to an option, a whole number with 0 for no limit; a
-    clear error and exit for a negative one."""
+    UsageError for a negative one."""
     value = _option_number(opt, arg, int)
     if value < 0:
         raise UsageError(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} {opt} needs 0 (no limit) or more, "

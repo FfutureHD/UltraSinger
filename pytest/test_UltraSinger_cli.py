@@ -293,9 +293,6 @@ class TestLogLevels(unittest.TestCase):
         self.assertEqual(err.getvalue(), "WARNING: Failed to write metadata to song.ogg\nERROR: No cover\n")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class TestOptionErrorsOfTheSites(unittest.TestCase):
     """Each wrong option raises a UsageError that carries its own text."""
@@ -390,3 +387,7 @@ class TestMain(unittest.TestCase):
 
     def test_a_finished_run_exits_with_0(self):
         self.assertEqual(self._main(None, run=lambda: None), (None, ""))
+
+
+if __name__ == "__main__":
+    unittest.main()

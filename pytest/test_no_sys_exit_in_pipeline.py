@@ -22,7 +22,7 @@ def _exits_outside_main(path: str) -> list[int]:
 
     def visit(node, in_main):
         if isinstance(node, ast.FunctionDef):
-            in_main = in_main or (node.name == "main" and isinstance(node, ast.FunctionDef))
+            in_main = in_main or node.name == "main"
         if isinstance(node, ast.Call) and not in_main:
             func = node.func
             if (isinstance(func, ast.Attribute) and func.attr == "exit"

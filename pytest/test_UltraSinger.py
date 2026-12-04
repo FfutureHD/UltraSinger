@@ -11,6 +11,7 @@ import unittest
 
 from src.Settings import Settings
 from src.UltraSinger import init_settings
+from modules.errors import UsageError
 
 
 class TestCreateAudioChunksFlag(unittest.TestCase):
@@ -189,7 +190,7 @@ class TestLinebreakTimingFlag(unittest.TestCase):
         self.assertEqual(init_settings(["-i", "test.mp3"]).linebreak_timing, "yass")
 
     def test_unknown_value_stops(self):
-        with self.assertRaises(SystemExit):
+        with self.assertRaises(UsageError):
             init_settings(["-i", "test.mp3", "--linebreak_timing", "sometimes"])
         init_settings(["-i", "test.mp3"])  # reset the shared settings
 
@@ -217,7 +218,7 @@ class TestTranscriberFlag(unittest.TestCase):
         init_settings(["-i", "test.mp3"])
 
     def test_unknown_value(self):
-        with self.assertRaises(SystemExit):
+        with self.assertRaises(UsageError):
             init_settings(["-i", "test.mp3", "--transcriber", "other"])
         init_settings(["-i", "test.mp3"])
 

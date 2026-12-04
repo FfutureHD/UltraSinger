@@ -9,16 +9,18 @@ import unittest
 from unittest.mock import patch
 
 import src.UltraSinger as us
+from modules.errors import (
+    EarlyExit, MissingToolError, NoNotesError, UltraSingerError, UsageError,
+)
 from src.UltraSinger import init_settings
 
 
 def _stop(argv):
     """init_settings for options it must refuse: (exit code, printed text)."""
-    out = io.StringIO()
-    with contextlib.redirect_stdout(out), unittest.TestCase().assertRaises(SystemExit) as stop:
+    with unittest.TestCase().assertRaises(UltraSingerError) as stop:
         init_settings(argv)
     init_settings(["-i", "test.mp3"])  # reset the shared settings
-    return stop.exception.code, out.getvalue()
+    return stop.exception.exit_code, stop.exception.message
 
 
 class TestOptionErrors(unittest.TestCase):
@@ -293,3 +295,98 @@ class TestLogLevels(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestOptionErrorsOfTheSites(unittest.TestCase):
+    """Each wrong option raises a UsageError that carries its own text."""
+
+    CASES = (
+        (["--bpm", "abc"], "--bpm must be a positive number"),
+        (["--bpm", "0"], "--bpm must be a positive number"),
+        (["--octave", "x"], "--octave must be an integer"),
+        (["--transcriber", "x"], "is not supported, use one of"),
+        (["--whisper", "x"], "not a valid whisper model"),
+        (["--whisper_batch_size", "0"], "--whisper_batch_size must be a positive integer"),
+        (["--whisper_batch_size", "x"], "needs a whole number"),
+        (["--vad_onset", "2"], "--vad_onset must be between"),
+        (["--vad_offset", "2"], "--vad_offset must be between"),
+        (["--no_speech_threshold", "2"], "--no_speech_threshold must be between"),
+        (["--linebreak_timing", "x"], "Line break timing"),
+        (["--format_version", "x"], "Format version"),
+        (["--separator", "x"], "Unknown separator backend"),
+        (["--demucs", "x"], "not a valid demucs model"),
+        (["--pitcher", "x"], "Unknown pitcher"),
+        (["--pitch_context", "x"], "Unknown pitch context strength"),
+        (["--denoise_nr", "0"], "--denoise_nr must be between"),
+        (["--denoise_nf", "0"], "--denoise_nf must be between"),
+        (["--vocal_runs_threshold", "9"], "needs 0.3 to 4.0 semitones"),
+        (["--download_rate_limit", "-1"], "needs 0 (no limit) or more"),
+        (["--no_such_option"], "not recognized"),
+    )
+
+    def test_each_site_raises_a_usage_error(self):
+        for extra, text in self.CASES:
+            with self.subTest(option=extra):
+                with self.assertRaises(UsageError) as stop:
+                    init_settings(["-i", "test.mp3", *extra])
+                self.assertEqual(stop.exception.exit_code, 1)
+                self.assertIn(text, stop.exception.message)
+        init_settings(["-i", "test.mp3"])  # reset the shared settings
+
+    def test_no_input_is_a_usage_error(self):
+        with self.assertRaises(UsageError) as stop:
+            init_settings(["--disable_midi"])
+        self.assertIn("no input given", stop.exception.message)
+        init_settings(["-i", "test.mp3"])
+
+    def test_help_is_an_early_exit_without_failure(self):
+        for argv in ([], ["-h"]):
+            with self.subTest(argv=argv), patch.object(us, "print_help") as print_help, \
+                    self.assertRaises(EarlyExit) as stop:
+                init_settings(argv)
+            print_help.assert_called_once()
+            self.assertEqual(stop.exception.exit_code, 0)
+        init_settings(["-i", "test.mp3"])
+
+
+class TestMissingFfmpeg(unittest.TestCase):
+    def test_is_a_missing_tool_error(self):
+        with patch.object(us, "check_gpu_support", return_value="cpu"), \
+                patch.object(us, "is_ffmpeg_available", return_value=False), \
+                patch.object(us.settings, "force_cpu", True), \
+                patch.object(us.settings, "whisper_batch_size", 4), \
+                self.assertRaises(MissingToolError) as stop:
+            us.check_requirements()
+        self.assertEqual(stop.exception.exit_code, 1)
+        self.assertIn("FFmpeg", stop.exception.message)
+
+
+class TestMain(unittest.TestCase):
+    """main() prints the message of the error and exits with its code: the GUI reads both."""
+
+    def _main(self, init, run=None):
+        out = io.StringIO()
+        with patch.object(us, "print_version"), patch("modules.proxy_setup.setup_proxy_environment"), \
+                patch.object(us, "init_settings", side_effect=init), \
+                patch.object(us, "check_requirements"), \
+                patch.object(us, "run", side_effect=run), \
+                contextlib.redirect_stdout(out), self.assertRaises(SystemExit) as stop:
+            us.main(["-i", "test.mp3"])
+        return stop.exception.code, out.getvalue()
+
+    def test_an_error_is_printed_and_its_code_is_the_exit_code(self):
+        for error, code in ((UsageError("[UltraSinger] bad option"), 1),
+                            (UltraSingerError("[UltraSinger] odd", 7), 7)):
+            with self.subTest(code=code):
+                exit_code, out = self._main(error)
+                self.assertEqual((exit_code, out), (code, error.message + "\n"))
+
+    def test_an_error_of_run_ends_the_same_way(self):
+        exit_code, out = self._main(None, run=NoNotesError("[UltraSinger] no notes"))
+        self.assertEqual((exit_code, out), (1, "[UltraSinger] no notes\n"))
+
+    def test_an_early_exit_prints_nothing_and_succeeds(self):
+        self.assertEqual(self._main(EarlyExit()), (0, ""))
+
+    def test_a_finished_run_exits_with_0(self):
+        self.assertEqual(self._main(None, run=lambda: None), (None, ""))

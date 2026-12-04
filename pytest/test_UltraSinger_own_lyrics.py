@@ -9,6 +9,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from modules.errors import InputError
 import src.UltraSinger as us
 from src.UltraSinger import init_settings
 
@@ -46,12 +47,11 @@ class TestLyricsFileOption(unittest.TestCase):
                 broken = os.path.join(folder, name)
                 if content is not None:
                     _write(broken, content)
-                out = io.StringIO()
                 with self.subTest(name=name), patch.object(us.settings, "lyrics_file", broken), \
-                        contextlib.redirect_stdout(out), self.assertRaises(SystemExit) as stop:
+                        self.assertRaises(InputError) as stop:
                     us._check_lyrics_options()
-                self.assertEqual(stop.exception.code, 1)
-                self.assertIn("cannot be used", out.getvalue())
+                self.assertEqual(stop.exception.exit_code, 1)
+                self.assertIn("cannot be used", stop.exception.message)
 
     def test_no_option_no_lyrics(self):
         with patch.object(us.settings, "lyrics_file", None), patch.object(us.settings, "lyrics_sources_dir", None):
@@ -69,13 +69,12 @@ class TestLyricsFileOption(unittest.TestCase):
 
     def test_a_file_that_cannot_be_used_ends_the_run_before_anything_is_downloaded(self):
         with tempfile.TemporaryDirectory() as folder:
-            out = io.StringIO()
             with patch.object(us.settings, "lyrics_file", os.path.join(folder, "none.txt")), \
                     patch.object(us, "InitProcessData", side_effect=AssertionError("the input was prepared")), \
-                    contextlib.redirect_stdout(out), self.assertRaises(SystemExit) as stop:
+                    self.assertRaises(InputError) as stop:
                 us.run()
-        self.assertEqual(stop.exception.code, 1)
-        self.assertIn("cannot be used", out.getvalue())
+        self.assertEqual(stop.exception.exit_code, 1)
+        self.assertIn("cannot be used", stop.exception.message)
 
     def test_a_folder_of_lyrics_sources_that_is_not_there_is_told(self):
         with tempfile.TemporaryDirectory() as folder:

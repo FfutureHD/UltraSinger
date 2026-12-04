@@ -107,7 +107,7 @@ class TestLongInputFileName:
         monkeypatch.setattr(us, "is_video_file", lambda path: False)
         monkeypatch.setattr(us.settings, "input_file_path", str(source))
         monkeypatch.setattr(us.settings, "output_folder_path", str(tmp_path / "out"))
-        _, folder, audio_path, _ = us.infos_from_audio_video_input_file()
+        _, folder, audio_path, _ = us.infos_from_audio_video_input_file(us.settings)
         assert targets == [audio_path] == [os.path.join(folder, "Artist - Title.mp3")]
         assert os.listdir(folder) == ["Artist - Title.mp3"]
 
@@ -128,7 +128,7 @@ class TestLiveMarkOfLocalFile:
         monkeypatch.setattr(us.settings, "input_file_path", str(source))
         monkeypatch.setattr(us.settings, "output_folder_path", str(tmp_path / "out"))
         _, folder, _, media_info = us.infos_from_audio_video_input_file(
-            "Artist", "Title", video_title="Artist - Title (Live at Some Place)", duration=200.0)
+            us.settings, "Artist", "Title", video_title="Artist - Title (Live at Some Place)", duration=200.0)
         assert media_info.title == "Title (Live)"
         assert os.path.basename(folder) == "Artist - Title (Live)"
 

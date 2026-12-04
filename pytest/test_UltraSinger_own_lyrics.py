@@ -17,6 +17,12 @@ LYRICS = "hello world\nsecond line"
 CHART = "#TITLE:Song\n#BPM:300\n: 0 4 60 word\nE\n"
 
 
+def PD(output_folder):
+    """Process data of a conversion that writes into ``output_folder``."""
+    from src.modules.ProcessData import ProcessData
+    return ProcessData(output_folder_path=output_folder)
+
+
 def _syllable(word, start, end):
     return us.TranscribedData(word=word, start=start, end=end, confidence=0.9)
 
@@ -38,10 +44,10 @@ class TestLyricsFileOption(unittest.TestCase):
     def test_the_file_of_the_option_must_hold_lyrics(self):
         with tempfile.TemporaryDirectory() as folder:
             path = _write(os.path.join(folder, "mine.txt"), LYRICS)
-            with patch.object(us.settings, "lyrics_file", path), patch.object(us.settings, "ignore_audio", False):
-                lyrics = us._check_lyrics_options()
+            with patch.object(us.settings, "lyrics_file", path):
+                lyrics = us._check_lyrics_options(us.settings)
                 self.assertEqual((lyrics.plain_lyrics, lyrics.trusted), (LYRICS, True))
-                self.assertEqual(us._own_lyrics(lyrics), (path, lyrics))
+                self.assertEqual(us._own_lyrics(SimpleNamespace(ignore_audio=False), us.settings, lyrics), (path, lyrics))
             for name, content in (("none.txt", None), ("empty.txt", ""), ("tags.lrc", "[ar:Band]\n[ti:Song]\n"),
                                   ("chart.txt", CHART)):
                 broken = os.path.join(folder, name)
@@ -49,30 +55,30 @@ class TestLyricsFileOption(unittest.TestCase):
                     _write(broken, content)
                 with self.subTest(name=name), patch.object(us.settings, "lyrics_file", broken), \
                         self.assertRaises(InputError) as stop:
-                    us._check_lyrics_options()
+                    us._check_lyrics_options(us.settings)
                 self.assertEqual(stop.exception.exit_code, 1)
                 self.assertIn("cannot be used", stop.exception.message)
 
     def test_no_option_no_lyrics(self):
         with patch.object(us.settings, "lyrics_file", None), patch.object(us.settings, "lyrics_sources_dir", None):
-            self.assertIsNone(us._check_lyrics_options())
+            self.assertIsNone(us._check_lyrics_options(us.settings))
 
     def test_the_lyrics_are_read_once(self):
         """They are those that were checked, also when the file is gone or changed by the time the
         song is downloaded: no other lyrics take their place."""
         with tempfile.TemporaryDirectory() as folder:
             path = _write(os.path.join(folder, "mine.txt"), LYRICS)
-            with patch.object(us.settings, "lyrics_file", path), patch.object(us.settings, "ignore_audio", False):
-                lyrics = us._check_lyrics_options()
+            with patch.object(us.settings, "lyrics_file", path):
+                lyrics = us._check_lyrics_options(us.settings)
                 os.remove(path)
-                self.assertEqual(us._own_lyrics(lyrics), (path, lyrics))
+                self.assertEqual(us._own_lyrics(SimpleNamespace(ignore_audio=False), us.settings, lyrics), (path, lyrics))
 
     def test_a_file_that_cannot_be_used_ends_the_run_before_anything_is_downloaded(self):
         with tempfile.TemporaryDirectory() as folder:
             with patch.object(us.settings, "lyrics_file", os.path.join(folder, "none.txt")), \
                     patch.object(us, "InitProcessData", side_effect=AssertionError("the input was prepared")), \
                     self.assertRaises(InputError) as stop:
-                us.run()
+                us.run(us.settings)
         self.assertEqual(stop.exception.exit_code, 1)
         self.assertIn("cannot be used", stop.exception.message)
 
@@ -82,49 +88,48 @@ class TestLyricsFileOption(unittest.TestCase):
                 out = io.StringIO()
                 with self.subTest(sources_dir=sources_dir), patch.object(us.settings, "lyrics_file", None), \
                         patch.object(us.settings, "lyrics_sources_dir", sources_dir), contextlib.redirect_stdout(out):
-                    us._check_lyrics_options()
+                    us._check_lyrics_options(us.settings)
                 self.assertEqual("does not exist" in out.getvalue(), told)
 
     def test_the_file_next_to_a_local_input_file(self):
         with tempfile.TemporaryDirectory() as folder:
             audio = os.path.join(folder, "Band - Song.mp3")
             open(audio, "wb").close()
-            with patch.object(us.settings, "lyrics_file", None), patch.object(us.settings, "input_file_path", audio), \
-                    patch.object(us.settings, "ignore_audio", False):
-                self.assertEqual(us._own_lyrics(), (None, None))
+            with patch.object(us.settings, "lyrics_file", None), patch.object(us.settings, "input_file_path", audio):
+                self.assertEqual(us._own_lyrics(SimpleNamespace(ignore_audio=False), us.settings), (None, None))
                 sidecar = _write(os.path.join(folder, "Band - Song.lrc"), "[00:01.00] hello world")
-                path, lyrics = us._own_lyrics()
+                path, lyrics = us._own_lyrics(SimpleNamespace(ignore_audio=False), us.settings)
                 self.assertEqual((path, lyrics.synced_lyrics, lyrics.trusted), (sidecar, "[00:01.00] hello world", True))
             # a link has no file next to it, and neither has a file that is not there
             for source in ("https://example.com/watch?v=abc", os.path.join(folder, "gone.mp3"), ""):
                 with self.subTest(source=source), patch.object(us.settings, "lyrics_file", None), \
-                        patch.object(us.settings, "input_file_path", source), \
-                        patch.object(us.settings, "ignore_audio", False):
-                    self.assertEqual(us._own_lyrics(), (None, None))
+                        patch.object(us.settings, "input_file_path", source):
+                    self.assertEqual(us._own_lyrics(SimpleNamespace(ignore_audio=False), us.settings), (None, None))
 
     def test_the_re_pitch_of_a_chart_keeps_its_lyrics(self):
         """No lyrics file is used (or reported) when only the pitches of an UltraStar txt are made anew."""
         with tempfile.TemporaryDirectory() as folder:
             chart = _write(os.path.join(folder, "Band - Song.txt"), CHART)
             lyrics_file = _write(os.path.join(folder, "Band - Song.lrc"), "[00:01.00] hello world")
-            with patch.object(us.settings, "ignore_audio", True), patch.object(us.settings, "input_file_path", chart):
+            repitch = SimpleNamespace(ignore_audio=True)
+            with patch.object(us.settings, "input_file_path", chart):
                 with patch.object(us.settings, "lyrics_file", None):
-                    self.assertEqual(us._own_lyrics(), (None, None))
+                    self.assertEqual(us._own_lyrics(repitch, us.settings), (None, None))
                 with patch.object(us.settings, "lyrics_file", lyrics_file):
-                    self.assertEqual(us._own_lyrics(us._check_lyrics_options()), (None, None))
+                    self.assertEqual(us._own_lyrics(repitch, us.settings, us._check_lyrics_options(us.settings)), (None, None))
 
 
 class TestLookupWithOwnLyrics(unittest.TestCase):
     def test_lyrics_are_wanted_with_own_lyrics_whatever_else(self):
         data = SimpleNamespace(own_lyrics=object(), media_info=SimpleNamespace(artist="", title=""))
         with patch.object(us.settings, "lyrics_lookup", False):
-            self.assertTrue(us._lyrics_wanted(data))
+            self.assertTrue(us._lyrics_wanted(data, us.settings))
             data.own_lyrics = None
-            self.assertFalse(us._lyrics_wanted(data))
+            self.assertFalse(us._lyrics_wanted(data, us.settings))
         named = SimpleNamespace(own_lyrics=None, media_info=SimpleNamespace(artist="Artist", title="Song"))
         with patch.object(us.settings, "lyrics_lookup", True):
-            self.assertTrue(us._lyrics_wanted(named))
-            self.assertFalse(us._lyrics_wanted(data))
+            self.assertTrue(us._lyrics_wanted(named, us.settings))
+            self.assertFalse(us._lyrics_wanted(data, us.settings))
 
     def test_the_lookup_gets_the_lyrics_and_the_settings(self):
         own = object()
@@ -135,7 +140,7 @@ class TestLookupWithOwnLyrics(unittest.TestCase):
                 patch.object(us, "audio_length", return_value=200.0), \
                 patch.object(us.settings, "lyrics_lookup", False), \
                 patch.object(us.settings, "lyrics_sources_dir", "D:/sources"):
-            self.assertEqual(us._lookup_lyrics(data), "lyrics")
+            self.assertEqual(us._lookup_lyrics(data, us.settings), "lyrics")
         find.assert_called_once_with("Artist", "Song", duration=200.0, own_lyrics=own, own_lyrics_file="mine.txt",
                                      sources_dir="D:/sources", lookup=False)
 
@@ -147,7 +152,7 @@ class TestLookupWithOwnLyrics(unittest.TestCase):
         with patch("modules.lyrics_sources.find_song_lyrics", return_value=None) as find, \
                 patch.object(us, "audio_length", return_value=None), \
                 patch.object(us.settings, "lyrics_sources_dir", None):
-            us._lookup_lyrics(data)
+            us._lookup_lyrics(data, us.settings)
         self.assertEqual(find.call_args.kwargs["sources_dir"], lyrics_sources.default_sources_dir())
 
     def test_your_own_lyrics_are_used_in_whatever_language(self):
@@ -182,7 +187,7 @@ class TestLookupWithOwnLyrics(unittest.TestCase):
                 patch.object(us.settings, "hyphenation", False), \
                 patch.object(us.settings, "language", None), \
                 contextlib.redirect_stdout(out):
-            us.TranscribeAudio(process_data)
+            us.TranscribeAudio(process_data, us.settings)
         search.assert_not_called()
         self.assertEqual(correct.call_args.args[1], LYRICS)
         self.assertEqual((process_data.plain_lyrics, process_data.lyrics_source), (LYRICS, "your lyrics file"))
@@ -194,7 +199,7 @@ class TestInfoFile(unittest.TestCase):
     @staticmethod
     def _info(sources_dir=None, **kwargs):
         with tempfile.TemporaryDirectory() as folder, patch.object(us.settings, "lyrics_sources_dir", sources_dir):
-            us._write_settings_info_file(folder, None, None, **kwargs)
+            us._write_settings_info_file(PD(folder), us.settings, None, None, **kwargs)
             with open(os.path.join(folder, "ultrasinger_parameter.info"), encoding="utf-8") as file:
                 return file.read()
 

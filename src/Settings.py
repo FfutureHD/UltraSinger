@@ -29,7 +29,6 @@ class Settings:
     use_separated_vocal = True
     create_karaoke = True
     ignore_audio = False
-    input_file_is_ultrastar_txt = False # todo: to process_data
     keep_cache = False  # Move the cache folder into the song folder at the end instead of deleting it
     cache_folder = None  # Folder for the cache folders of the conversions; None = the user's local cache folder
     interactive_mode = False
@@ -110,7 +109,6 @@ class Settings:
 
     # Whisper
     transcriber = "auto"  # auto|qwen3|whisper: auto = Qwen3-ASR on a GPU with enough free memory, else Whisper
-    transcriber_used = None  # set per run: the transcriber that ran, for the settings info file
     whisper_model = WhisperModel.LARGE_V2  # Multilingual model tiny|base|small|medium|large-v1|large-v2|large-v3
     # English-only model tiny.en|base.en|small.en|medium.en
     whisper_align_model = None   # Model for other languages from huggingface.co e.g -> "gigant/romanian-wav2vec2"

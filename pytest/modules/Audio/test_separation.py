@@ -300,7 +300,7 @@ class TestForceCpu:
         process_data = us.ProcessData(basename="Artist - Title")
         process_data.process_data_paths.cache_folder_path = str(tmp_path / "cache")
         process_data.process_data_paths.audio_output_file_path = str(song)
-        us.CreateProcessAudio(process_data)
+        us.CreateProcessAudio(process_data, us.settings)
         assert seen["force_cpu"] is True
 
 

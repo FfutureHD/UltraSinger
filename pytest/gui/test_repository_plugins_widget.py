@@ -32,6 +32,12 @@ from src.UltraSinger import init_settings
 _app = QApplication.instance() or QApplication([])
 
 
+def PD(output_folder):
+    """Process data of a conversion that writes into ``output_folder``."""
+    from src.modules.ProcessData import ProcessData
+    return ProcessData(output_folder_path=output_folder)
+
+
 @pytest.fixture(autouse=True)
 def _settings_as_new():
     """The tests set options on the settings all tests share: none stays for a later test."""
@@ -170,8 +176,8 @@ class TestPitchContextModelOfTheRepository(unittest.TestCase):
         self.assertEqual(settings.pitch_context_model, "D:/Models/pitch_context.npz")
         with patch.object(us.settings, "pitch_context_model", settings.pitch_context_model), \
                 patch.object(us.settings, "segmentation_model_repo", settings.segmentation_model_repo):
-            self.assertIsNone(us._pitch_context_repo_spec())
-            self.assertEqual(us._pitch_context_model_name(), "pitch_context.npz")
+            self.assertIsNone(us._pitch_context_repo_spec(us.settings))
+            self.assertEqual(us._pitch_context_model_name(us.settings), "pitch_context.npz")
 
 
 def _settings(**values):
@@ -195,7 +201,7 @@ class TestConversionTakesTheModelOfTheRepository(unittest.TestCase):
                       return_value=fetched) as fetch, \
                 patch("modules.Pitcher.pitch_context.correct_note_pitches", return_value="result") as correct, \
                 patch.object(us, "_stem_pitch_track", return_value="track"):
-            result = us._note_pitches_from_context(data, "lead.wav", True)
+            result = us._note_pitches_from_context(data, us.settings, "lead.wav", True)
         model = correct.call_args.args[2] if correct.called else None
         return result, model, fetch, out.getvalue()
 
@@ -238,7 +244,7 @@ class TestConversionTakesTheModelOfTheRepository(unittest.TestCase):
                 patch("modules.Pitcher.pitch_context_source.fetch_pitch_context_model",
                       side_effect=PermissionError("the cache cannot be read")), \
                 patch("modules.Pitcher.pitch_context.correct_note_pitches") as correct:
-            result = us._note_pitches_from_context(SimpleNamespace(midi_segments=[]), "lead.wav", True)
+            result = us._note_pitches_from_context(SimpleNamespace(midi_segments=[]), us.settings, "lead.wav", True)
         correct.assert_not_called()
         self.assertFalse(result.applied)
         self.assertEqual(result.reason, "no model could be had from the repository owner/repo/pitch_context.npz")
@@ -248,17 +254,17 @@ class TestConversionTakesTheModelOfTheRepository(unittest.TestCase):
         out = io.StringIO()
         with _settings(segmentation_model_repo="owner/repo"), contextlib.redirect_stdout(out), \
                 patch("modules.Pitcher.pitch_context_source.fetch_pitch_context_model") as fetch:
-            result = us._note_pitches_from_context(SimpleNamespace(midi_segments=[]), "lead.wav", False)
+            result = us._note_pitches_from_context(SimpleNamespace(midi_segments=[]), us.settings, "lead.wav", False)
         self.assertFalse(result.applied)
         fetch.assert_not_called()
 
     def test_the_name_of_the_model_in_the_messages(self):
         with _settings(segmentation_model_repo="owner/repo/models/v2.pt"):
-            self.assertEqual(us._pitch_context_model_name(), "repository owner/repo/pitch_context.npz")
+            self.assertEqual(us._pitch_context_model_name(us.settings), "repository owner/repo/pitch_context.npz")
         with _settings(segmentation_model_repo="owner/repo", pitch_context_model_repo="owner/repo/pc/v3.npz"):
-            self.assertEqual(us._pitch_context_model_name(), "repository owner/repo/pc/v3.npz")
+            self.assertEqual(us._pitch_context_model_name(us.settings), "repository owner/repo/pc/v3.npz")
         with _settings():
-            self.assertIsNone(us._pitch_context_model_name())
+            self.assertIsNone(us._pitch_context_model_name(us.settings))
 
 
 class TestConversionLoadsThePluginsOfTheRepository(unittest.TestCase):
@@ -273,7 +279,7 @@ class TestConversionLoadsThePluginsOfTheRepository(unittest.TestCase):
                 patch.object(us, "audio_length", return_value=200.0), \
                 patch("modules.repository_plugins.repository_plugins_folder",
                       return_value="cache/plugins") as plugins:
-            us._lookup_lyrics(data or self.DATA)
+            us._lookup_lyrics(data or self.DATA, us.settings)
         return find.call_args.kwargs, plugins
 
     def test_switched_off_nothing_is_downloaded_or_loaded(self):
@@ -288,8 +294,8 @@ class TestConversionLoadsThePluginsOfTheRepository(unittest.TestCase):
                 patch("modules.lyrics_sources.find_song_lyrics", return_value=None), \
                 patch.object(us, "audio_length", return_value=200.0), \
                 patch("urllib.request.urlopen", side_effect=AssertionError("a request")) as urlopen:
-            us._lookup_lyrics(self.DATA)
-            self.assertIsNone(us._repository_plugins_dir())
+            us._lookup_lyrics(self.DATA, us.settings)
+            self.assertIsNone(us._repository_plugins_dir(us.settings))
         urlopen.assert_not_called()
 
     def test_switched_on(self):
@@ -310,8 +316,8 @@ class TestConversionLoadsThePluginsOfTheRepository(unittest.TestCase):
         plugins.assert_not_called()
         self.assertNotIn("repository_plugins_dir", kwargs)
         with _settings(pitch_context_model_repo="other/models/pc.npz", repository_plugins=True):
-            self.assertIsNone(us._model_repository())
-            self.assertIsNone(us._repository_plugins_dir())
+            self.assertIsNone(us._model_repository(us.settings))
+            self.assertIsNone(us._repository_plugins_dir(us.settings))
         _, plugins = self._lookup(segmentation_model_repo="owner/repo", repository_plugins=True,
                                   pitch_context_model_repo="other/models/pc.npz")
         plugins.assert_called_once_with("owner/repo", None)
@@ -331,7 +337,7 @@ class TestConversionLoadsThePluginsOfTheRepository(unittest.TestCase):
                 patch.object(us, "audio_length", return_value=200.0), contextlib.redirect_stdout(out), \
                 patch("modules.repository_plugins.repository_plugins_folder",
                       side_effect=PermissionError("the cache folder cannot be written")):
-            self.assertEqual(us._lookup_lyrics(self.DATA), "lyrics")
+            self.assertEqual(us._lookup_lyrics(self.DATA, us.settings), "lyrics")
         find.assert_called_once()
         self.assertNotIn("repository_plugins_dir", find.call_args.kwargs)
         self.assertEqual(find.call_args.kwargs["sources_dir"], "D:/sources")
@@ -353,7 +359,7 @@ class TestConversionLoadsThePluginsOfTheRepository(unittest.TestCase):
                 patch("modules.lyrics_sources.find_song_lyrics", return_value=None) as find, \
                 patch.object(us, "audio_length", return_value=200.0), \
                 patch("modules.repository_plugins.repository_plugins_folder", return_value=None):
-            us._lookup_lyrics(self.DATA)
+            us._lookup_lyrics(self.DATA, us.settings)
         self.assertNotIn("repository_plugins_dir", find.call_args.kwargs)
 
 
@@ -362,7 +368,7 @@ class TestSettingsInfo(unittest.TestCase):
     def _info(**values):
         with tempfile.TemporaryDirectory() as folder, _settings(**values), \
                 contextlib.redirect_stdout(io.StringIO()):
-            us._write_settings_info_file(folder, None, None)
+            us._write_settings_info_file(PD(folder), us.settings, None, None)
             with open(os.path.join(folder, "ultrasinger_parameter.info"), encoding="utf-8") as f:
                 return f.read()
 

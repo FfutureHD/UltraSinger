@@ -196,7 +196,7 @@ def audio_length(path: str) -> float | None:
         return None
 
 
-def run() -> tuple[str, Score, Score]:
+def run(settings: Settings) -> tuple[str, Score, Score]:
     """The processing function of this program"""
     #List selected options (can add more later)
     if settings.keep_numbers:
@@ -246,11 +246,11 @@ def run() -> tuple[str, Score, Score]:
     elif settings.segmentation_model_repo:
         print(f"{ULTRASINGER_HEAD} {bright_green_highlighted('Option:')} {cyan_highlighted(f'Model-based note segmentation: model from repository {settings.segmentation_model_repo}')}")
     if settings.pitch_context != PITCH_CONTEXT_OFF:
-        pitch_context_model = _pitch_context_model_name() or "no model file set"
+        pitch_context_model = _pitch_context_model_name(settings) or "no model file set"
         print(f"{ULTRASINGER_HEAD} {bright_green_highlighted('Option:')} {cyan_highlighted(f'Note pitches from their musical context ({settings.pitch_context}): {pitch_context_model}')}")
     if settings.repository_plugins:
-        if _model_repository():
-            print(f"{ULTRASINGER_HEAD} {bright_green_highlighted('Option:')} {cyan_highlighted(f'Plugins from repository {_model_repository()}')}")
+        if _model_repository(settings):
+            print(f"{ULTRASINGER_HEAD} {bright_green_highlighted('Option:')} {cyan_highlighted(f'Plugins from repository {_model_repository(settings)}')}")
         else:
             print(f"{ULTRASINGER_HEAD} {gold_highlighted('Note:')} --repository_plugins has no effect without a "
                   f"repository (--segmentation_model_repo)")
@@ -262,17 +262,17 @@ def run() -> tuple[str, Score, Score]:
         print(f"{ULTRASINGER_HEAD} {bright_green_highlighted('Option:')} {cyan_highlighted('Settings info file will be written')}")
 
     # (before anything is downloaded or made)
-    lyrics_of_option = _check_lyrics_options()
+    lyrics_of_option = _check_lyrics_options(settings)
 
-    process_data = InitProcessData()
-    process_data.lyrics_file, process_data.own_lyrics = _own_lyrics(lyrics_of_option)
+    process_data = InitProcessData(settings)
+    process_data.lyrics_file, process_data.own_lyrics = _own_lyrics(process_data, settings, lyrics_of_option)
 
-    process_data.process_data_paths.cache_folder_path = setup_cache_folder()
+    process_data.process_data_paths.cache_folder_path = setup_cache_folder(process_data, settings)
 
     # Create process audio — two separate paths:
     # whisper_audio_path: un-muted mono for Whisper, BPM, key detection
     # processing_audio_path: muted for pitch detection (SwiftF0)
-    whisper_audio_path, pitch_audio_path = CreateProcessAudio(process_data)
+    whisper_audio_path, pitch_audio_path = CreateProcessAudio(process_data, settings)
     process_data.process_data_paths.whisper_audio_path = whisper_audio_path
     process_data.process_data_paths.processing_audio_path = pitch_audio_path
 
@@ -280,7 +280,7 @@ def run() -> tuple[str, Score, Score]:
     if settings.bpm_override is not None:
         process_data.media_info.bpm = settings.bpm_override
         print(f"{ULTRASINGER_HEAD} Using manual BPM: {blue_highlighted(str(settings.bpm_override))}")
-    elif not settings.input_file_is_ultrastar_txt:
+    elif not process_data.input_file_is_ultrastar_txt:
         # Auto-detect from wav file (use un-muted audio — muting can distort librosa.tempo)
         process_data.media_info.bpm = get_bpm_from_file(process_data.process_data_paths.whisper_audio_path)
 
@@ -294,9 +294,9 @@ def run() -> tuple[str, Score, Score]:
 
     # An instrumental, or a transcription that found no words: nothing to write
     if not process_data.midi_segments:
-        reason = ("the UltraStar txt has no notes" if settings.ignore_audio
+        reason = ("the UltraStar txt has no notes" if process_data.ignore_audio
                   else "no sung words were found in the audio")
-        finish_cache_folder(process_data.process_data_paths.cache_folder_path)
+        finish_cache_folder(process_data, settings)
         raise NoNotesError(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} no notes to write - {reason}")
 
     # Word starts from the sounds of the words: a word sung on a vowel held
@@ -307,7 +307,7 @@ def run() -> tuple[str, Score, Score]:
     if (
         settings.phoneme_word_starts
         and reference_first_used
-        and not settings.ignore_audio
+        and not process_data.ignore_audio
         and settings.use_separated_vocal
         and process_data.process_data_paths.vocals_audio_file_path
         and process_data.midi_segments
@@ -324,7 +324,7 @@ def run() -> tuple[str, Score, Score]:
             process_data.midi_segments = corrected
             process_data.transcribed_data = _transcribed_data_of(process_data.midi_segments)
     elif settings.phoneme_word_starts:
-        if settings.ignore_audio:
+        if process_data.ignore_audio:
             phoneme_word_starts_result = "not run, the audio was not analysed"
         elif not reference_first_used:
             phoneme_word_starts_result = "not run, the words were not placed from reference lyrics"
@@ -343,7 +343,7 @@ def run() -> tuple[str, Score, Score]:
 
     # Create audio chunks after transcribed_data is finalized
     if settings.create_audio_chunks:
-        create_audio_chunks(process_data)
+        create_audio_chunks(process_data, settings)
 
     # Model-based note segmentation: a trained model predicts the notes on the
     # separated vocal; the word segments above only provide lyrics and timing.
@@ -358,7 +358,7 @@ def run() -> tuple[str, Score, Score]:
     )
     if (
         (settings.segmentation_model or settings.segmentation_model_repo)
-        and not settings.ignore_audio
+        and not process_data.ignore_audio
         and settings.use_separated_vocal
         and process_data.midi_segments
     ):
@@ -413,7 +413,7 @@ def run() -> tuple[str, Score, Score]:
     # back to its own per-call audio analysis.
     pitch_frames = None
     if (
-        not settings.ignore_audio
+        not process_data.ignore_audio
         and settings.use_separated_vocal
         and (
             settings.refine_from_vocal
@@ -447,9 +447,9 @@ def run() -> tuple[str, Score, Score]:
     fallback_frames = None
     if (
         fallback_audio
-        and not settings.ignore_audio
+        and not process_data.ignore_audio
         and settings.use_separated_vocal
-        and ((settings.refine_from_vocal and settings.refine_pitch) or game_score_wanted(settings))
+        and ((settings.refine_from_vocal and settings.refine_pitch) or game_score_wanted(settings, process_data))
     ):
         try:
             from ultrastar_score import detect_pitch_frames
@@ -475,21 +475,21 @@ def run() -> tuple[str, Score, Score]:
 
     # Create plot
     if settings.create_plot:
-        create_plots(process_data, settings.output_folder_path)
+        create_plots(process_data, process_data.output_folder_path)
 
     # The lyrics are settled: a special version gets the video's thumbnail as
     # its cover before the cover goes into the tags and the chart
-    _cover_of_special_version(process_data)
+    _cover_of_special_version(process_data, settings)
 
     # Create Ultrastar txt
-    accurate_score, simple_score, ultrastar_file_output = CreateUltraStarTxt(process_data)
+    accurate_score, simple_score, ultrastar_file_output = CreateUltraStarTxt(process_data, settings)
 
     # Real game score (ptAKF via ultrastar-score) — the metric the games
     # actually use. The internal simple/accurate score (fallback only, see
     # CreateUltraStarTxt) measures against SwiftF0 data and can rank charts
     # differently.
     uscore_result = None
-    if game_score_wanted(settings):
+    if game_score_wanted(settings, process_data):
         from modules.uscore_report import (
             calculate_uscore_report,
             format_uscore_report,
@@ -509,7 +509,7 @@ def run() -> tuple[str, Score, Score]:
                 f"{blue_highlighted(format_uscore_report(uscore_result))}"
             )
             if (settings.chart_style == "singable" and not settings.ptakf_refit
-                    and not settings.input_file_is_ultrastar_txt):
+                    and not process_data.input_file_is_ultrastar_txt):
                 # The scorer rewards charts that trace the vocal exactly, so a
                 # singable chart lands near the level a professional chart
                 # reaches (~77% Medium on isolated vocals) - not a defect.
@@ -527,18 +527,18 @@ def run() -> tuple[str, Score, Score]:
 
     # Create Midi
     if settings.create_midi:
-        create_midi_file(process_data.media_info.bpm, settings.output_folder_path, process_data.midi_segments,
+        create_midi_file(process_data.media_info.bpm, process_data.output_folder_path, process_data.midi_segments,
                          process_data.basename)
 
     # Sheet music
-    create_sheet(process_data.midi_segments, settings.output_folder_path,
+    create_sheet(process_data.midi_segments, process_data.output_folder_path,
                  process_data.process_data_paths.cache_folder_path, settings.musescore_path, process_data.basename,
                  process_data.media_info)
 
     # Write settings info file
     if settings.write_settings_info:
         _write_settings_info_file(
-            settings.output_folder_path, simple_score, accurate_score,
+            process_data, settings, simple_score, accurate_score,
             uscore_result=uscore_result,
             detected_language=process_data.media_info.language,
             lyrics_lookup_result=placement.lyrics_lookup_result,
@@ -568,7 +568,7 @@ def run() -> tuple[str, Score, Score]:
         )
 
     # Cleanup
-    finish_cache_folder(process_data.process_data_paths.cache_folder_path)
+    finish_cache_folder(process_data, settings)
 
     # Print Support
     print_support()
@@ -608,7 +608,7 @@ def _placement_steps() -> PlacementSteps:
     )
 
 
-def _stem_pitch_track(process_data: ProcessData, stem_path: str) -> PitchedData | None:
+def _stem_pitch_track(process_data: ProcessData, settings: Settings, stem_path: str) -> PitchedData | None:
     """Pitch track of a stem as it was separated: of the vocal stem, or of the
     lead vocal the note pitches come from.
 
@@ -641,7 +641,7 @@ def _stem_pitch_track(process_data: ProcessData, stem_path: str) -> PitchedData 
     return pitched_data
 
 
-def _model_repository() -> str | None:
+def _model_repository(settings: Settings) -> str | None:
     """The model repository (``owner/repo``): the one of
     ``--segmentation_model_repo``. The plugins only ever come from it, never
     from the repository of ``--pitch_context_model_repo`` (that one names a
@@ -652,7 +652,7 @@ def _model_repository() -> str | None:
     return repository_of(settings.segmentation_model_repo)
 
 
-def _pitch_context_repo_spec() -> str | None:
+def _pitch_context_repo_spec(settings: Settings) -> str | None:
     """The repository reference of the pitch context model, None when a local
     model file is set (it wins) or no repository is."""
     from modules.Pitcher.pitch_context_source import repo_spec
@@ -662,29 +662,29 @@ def _pitch_context_repo_spec() -> str | None:
     return repo_spec(settings.pitch_context_model_repo, settings.segmentation_model_repo)
 
 
-def _pitch_context_model_name() -> str | None:
+def _pitch_context_model_name(settings: Settings) -> str | None:
     """What names the pitch context model in the messages: the name of the
     local file, else the file of the repository. None when neither is set."""
     from modules.Pitcher.pitch_context_source import describe
 
     if settings.pitch_context_model:
         return os.path.basename(settings.pitch_context_model)
-    spec = _pitch_context_repo_spec()
+    spec = _pitch_context_repo_spec(settings)
     return f"repository {describe(spec)}" if spec else None
 
 
-def _repository_plugins_dir():
+def _repository_plugins_dir(settings: Settings):
     """The local copy of the plugins folder of the repository (see
     ``modules.repository_plugins``). None unless the user asked for the
     plugins of the repository (``--repository_plugins``) and set one."""
-    if not settings.repository_plugins or not _model_repository():
+    if not settings.repository_plugins or not _model_repository(settings):
         return None
     from modules.repository_plugins import repository_plugins_folder
 
-    return repository_plugins_folder(_model_repository(), settings.segmentation_model_token)
+    return repository_plugins_folder(_model_repository(settings), settings.segmentation_model_token)
 
 
-def _note_pitches_from_context(process_data: ProcessData, note_pitch_audio: str,
+def _note_pitches_from_context(process_data: ProcessData, settings: Settings, note_pitch_audio: str,
                                model_segmentation_used: bool, notes_refit: bool = False) -> "PitchContextResult":
     """Run the pitch context step (``--pitch_context``) where it applies; the
     notes that move are changed in place.
@@ -711,7 +711,7 @@ def _note_pitches_from_context(process_data: ProcessData, note_pitch_audio: str,
     # A local model file wins; otherwise fetch (or reuse the cached copy of)
     # the model from the repository, if one is set.
     model_path = settings.pitch_context_model
-    repo_spec = _pitch_context_repo_spec()
+    repo_spec = _pitch_context_repo_spec(settings)
     if repo_spec:
         from modules.Pitcher.pitch_context_source import fetch_pitch_context_model
 
@@ -722,7 +722,7 @@ def _note_pitches_from_context(process_data: ProcessData, note_pitch_audio: str,
                   f"fetched ({e!r})")
             model_path = None
         if not model_path:
-            reason = f"no model could be had from the {_pitch_context_model_name()}"
+            reason = f"no model could be had from the {_pitch_context_model_name(settings)}"
             print(f"{ULTRASINGER_HEAD} {gold_highlighted('Warning:')} pitch context not applied: {reason} "
                   f"- the note pitches stay as they are")
             return PitchContextResult(False, reason=reason)
@@ -730,7 +730,7 @@ def _note_pitches_from_context(process_data: ProcessData, note_pitch_audio: str,
     track = None
     if model_path and os.path.isfile(model_path):
         try:
-            track = _stem_pitch_track(process_data, note_pitch_audio)
+            track = _stem_pitch_track(process_data, settings, note_pitch_audio)
         except Exception as e:  # noqa: BLE001 - the step is an improvement, never a requirement
             reason = f"no pitch track of the vocal ({e!r})"
             print(f"{ULTRASINGER_HEAD} {gold_highlighted('Warning:')} pitch context not applied: {reason} "
@@ -740,7 +740,7 @@ def _note_pitches_from_context(process_data: ProcessData, note_pitch_audio: str,
         process_data.midi_segments, track, model_path, settings.pitch_context)
 
 
-def _cover_of_special_version(process_data: ProcessData) -> None:
+def _cover_of_special_version(process_data: ProcessData, settings: Settings) -> None:
     """The video's thumbnail as the cover when the used synced lyrics are of
     a version whose length does not fit the audio (see ``other_recording``):
     the audio is a special version of the song (a live one, an extended
@@ -756,7 +756,7 @@ def _cover_of_special_version(process_data: ProcessData) -> None:
     media = process_data.media_info
     lyrics_used = process_data.synced_lyrics or (process_data.synced_lyrics_other_recording
                                                  and process_data.plain_lyrics)
-    if (settings.input_file_is_ultrastar_txt or media is None or not media.video_url or media.cover_from_video
+    if (process_data.input_file_is_ultrastar_txt or media is None or not media.video_url or media.cover_from_video
             or media.video_thumbnail_tried or not lyrics_used or not process_data.basename):
         return
     audio_s = audio_length(process_data.process_data_paths.whisper_audio_path)
@@ -765,7 +765,7 @@ def _cover_of_special_version(process_data: ProcessData) -> None:
     from modules.Audio.video_platform import download_thumbnail
     media.video_thumbnail_tried = True
     thumbnail_url = download_thumbnail(
-        media.video_url, process_data.basename, settings.output_folder_path, settings.cookiefile,
+        media.video_url, process_data.basename, process_data.output_folder_path, settings.cookiefile,
         settings.yt_po_token, without="the cover from the song database stays",
         thumbnail_url=media.video_thumbnail_url,
     )
@@ -779,7 +779,7 @@ def _cover_of_special_version(process_data: ProcessData) -> None:
     )
 
 
-def _write_metadata_tags(process_data: ProcessData) -> None:
+def _write_metadata_tags(process_data: ProcessData, settings: Settings) -> None:
     """Write metadata tags (ID3/Vorbis) to all output audio files."""
     from modules.Audio.metadata_writer import write_metadata_to_audio
 
@@ -791,7 +791,7 @@ def _write_metadata_tags(process_data: ProcessData) -> None:
     cover_path = None
     if process_data.basename:
         cover_candidate = os.path.join(
-            settings.output_folder_path,
+            process_data.output_folder_path,
             process_data.basename + " [CO].jpg",
         )
         if os.path.exists(cover_candidate):
@@ -803,7 +803,7 @@ def _write_metadata_tags(process_data: ProcessData) -> None:
 
     # Main audio
     main_audio = os.path.join(
-        settings.output_folder_path,
+        process_data.output_folder_path,
         process_data.basename + "." + audio_ext,
     )
     if os.path.exists(main_audio):
@@ -811,7 +811,7 @@ def _write_metadata_tags(process_data: ProcessData) -> None:
 
     # Instrumental
     instrumental = os.path.join(
-        settings.output_folder_path,
+        process_data.output_folder_path,
         process_data.basename + " [Instrumental]." + audio_ext,
     )
     if os.path.exists(instrumental):
@@ -819,7 +819,7 @@ def _write_metadata_tags(process_data: ProcessData) -> None:
 
     # Vocals
     vocals = os.path.join(
-        settings.output_folder_path,
+        process_data.output_folder_path,
         process_data.basename + " [Vocals]." + audio_ext,
     )
     if os.path.exists(vocals):
@@ -856,7 +856,7 @@ def timing_pass_wanted(enabled: bool, model_segmentation_used: bool) -> bool:
     return enabled and not model_segmentation_used
 
 
-def game_score_wanted(run_settings: Settings) -> bool:
+def game_score_wanted(run_settings: Settings, process_data: ProcessData) -> bool:
     """Whether to score the written chart as the games do (ultrastar-score).
 
     Only meaningful against isolated vocals: without separation the processing
@@ -865,7 +865,7 @@ def game_score_wanted(run_settings: Settings) -> bool:
     """
     return bool(
         run_settings.calculate_score
-        and (not run_settings.ignore_audio or run_settings.input_file_is_ultrastar_txt)
+        and (not process_data.ignore_audio or process_data.input_file_is_ultrastar_txt)
         and run_settings.use_separated_vocal
     )
 
@@ -887,7 +887,8 @@ def _limit_text(value: int, unit: str) -> str:
 
 
 def _write_settings_info_file(
-        output_folder: str,
+        process_data: ProcessData,
+        settings: Settings,
         simple_score: "Score | None",
         accurate_score: "Score | None",
         *,
@@ -926,7 +927,7 @@ def _write_settings_info_file(
     """
     from datetime import datetime, timezone
 
-    info_path = os.path.join(output_folder, "ultrasinger_parameter.info")
+    info_path = os.path.join(process_data.output_folder_path, "ultrasinger_parameter.info")
     try:
         with open(info_path, "w", encoding="utf-8") as f:
             f.write(f"UltraSinger v{settings.APP_VERSION} — Conversion Settings\n")
@@ -936,7 +937,7 @@ def _write_settings_info_file(
             # Input / Output
             f.write("[Input / Output]\n")
             f.write(f"  Input:                    {settings.input_file_path}\n")
-            f.write(f"  Output folder:            {settings.output_folder_path}\n")
+            f.write(f"  Output folder:            {process_data.output_folder_path}\n")
             f.write(f"  Format version:           {settings.format_version.value}\n")
             f.write(f"  Line break timing:        {settings.linebreak_timing}\n")
             f.write(f"  PO token used:            {bool(settings.yt_po_token)}\n")
@@ -948,7 +949,7 @@ def _write_settings_info_file(
             # Transcription
             f.write("[Transcription]\n")
             f.write(f"  Transcriber:              {settings.transcriber}"
-                    f"{f' -> {settings.transcriber_used}' if settings.transcriber_used else ''}\n")
+                    f"{f' -> {process_data.transcriber_used}' if process_data.transcriber_used else ''}\n")
             f.write(f"  Whisper model:            {settings.whisper_model.value if hasattr(settings.whisper_model, 'value') else settings.whisper_model}\n")
             f.write(f"  Whisper batch size:       {settings.whisper_batch_size}\n")
             f.write(f"  Whisper compute type:     {settings.whisper_compute_type or 'auto'}\n")
@@ -973,7 +974,7 @@ def _write_settings_info_file(
             # synced lyrics found before it, or remote speech-to-text, can make
             # them (whisper_skipped); it only runs when they fail. A re-pitch of
             # an UltraStar txt never transcribes.
-            transcription_ran = not whisper_skipped and not settings.ignore_audio
+            transcription_ran = not whisper_skipped and not process_data.ignore_audio
             f.write("[Pipeline]\n")
             # "  LRCLIB synced lyrics:     " (or the lyrics' source), the values in one column
             synced_label = f"  {(lyrics_source or 'LRCLIB') + ' synced lyrics:':<25} "
@@ -988,7 +989,7 @@ def _write_settings_info_file(
                                "their times were not used\n")
             else:
                 synced_line = f"{synced_label}not found\n"
-            if settings.ignore_audio:
+            if process_data.ignore_audio:
                 f.write("  Pipeline:                 Re-pitch (notes and lyrics of the UltraStar txt)\n")
                 f.write("  Transcription:            skipped\n")
             elif settings.disable_reference_lyrics:
@@ -1108,7 +1109,7 @@ def _write_settings_info_file(
             if settings.pitch_context == PITCH_CONTEXT_OFF:
                 f.write("  Pitch context:            off\n")
             else:
-                pitch_context_model = _pitch_context_model_name() or "no model file"
+                pitch_context_model = _pitch_context_model_name(settings) or "no model file"
                 f.write(f"  Pitch context:            {settings.pitch_context} ({pitch_context_model}): "
                         f"{pitch_context_result or 'not applied'}\n")
             rap_info = (" (notes without a pitch as rap notes)"
@@ -1189,7 +1190,7 @@ def _write_settings_info_file(
             f.write(f"  Lyrics file:              {lyrics_file or 'none'}\n")
             f.write(f"  Lyrics sources folder:    {settings.lyrics_sources_dir or 'default'}\n")
             if settings.repository_plugins:
-                f.write(f"  Repository plugins:       {_model_repository() or 'no repository set'}\n")
+                f.write(f"  Repository plugins:       {_model_repository(settings) or 'no repository set'}\n")
             else:
                 f.write("  Repository plugins:       off\n")
             if lyrics_lookup_result is not None:
@@ -1574,8 +1575,8 @@ def _absorb_tilde_segments(
     return result_midi, result_data
 
 
-def create_audio_chunks(process_data):
-    if not settings.ignore_audio:
+def create_audio_chunks(process_data, settings: Settings):
+    if not process_data.ignore_audio:
         create_audio_chunks_from_transcribed_data(
             process_data.process_data_paths,
             process_data.transcribed_data)
@@ -1591,7 +1592,7 @@ def is_url(path: str) -> bool:
     return path.lower().startswith(("http://", "https://"))
 
 
-def _check_lyrics_options():
+def _check_lyrics_options(settings: Settings):
     """The lyrics (LyricsInfo) of the file of ``--lyrics_file``, None without
     the option. The file has to hold lyrics: no other lyrics are looked up in
     its place, so a file that cannot be used ends the conversion. The lyrics
@@ -1613,7 +1614,7 @@ def _check_lyrics_options():
     return lyrics
 
 
-def _own_lyrics(lyrics_of_option=None) -> tuple:
+def _own_lyrics(process_data: ProcessData, settings: Settings, lyrics_of_option=None) -> tuple:
     """The user's lyrics file of the song and its lyrics (LyricsInfo): the one
     given with ``--lyrics_file`` (``lyrics_of_option``, see
     ``_check_lyrics_options``), else the one that lies next to a local input
@@ -1621,7 +1622,7 @@ def _own_lyrics(lyrics_of_option=None) -> tuple:
     re-pitch of an UltraStar txt, which keeps the lyrics of its chart."""
     from modules.lyrics_sources import sidecar_lyrics
 
-    if settings.ignore_audio:
+    if process_data.ignore_audio:
         return None, None
     if settings.lyrics_file and lyrics_of_option is not None:
         return settings.lyrics_file, lyrics_of_option
@@ -1638,14 +1639,14 @@ def _lyrics_language_check(lyrics_info, text: str, language, language_is_confide
     return use_lyrics or getattr(lyrics_info, "trusted", False) is True, lyrics_language
 
 
-def _lyrics_wanted(process_data: ProcessData) -> bool:
+def _lyrics_wanted(process_data: ProcessData, settings: Settings) -> bool:
     """Whether the song gets lyrics from outside: from the user's file, or
     looked up by its artist and title."""
     return bool(getattr(process_data, "own_lyrics", None) is not None
                 or (settings.lyrics_lookup and process_data.media_info.artist and process_data.media_info.title))
 
 
-def _lookup_lyrics(process_data: ProcessData):
+def _lookup_lyrics(process_data: ProcessData, settings: Settings):
     """The lyrics of the song (LyricsInfo or None): of the user's file, else
     of the lyrics databases and the user's lyrics sources (the local ones
     and, with ``--repository_plugins``, those of the repository)."""
@@ -1657,7 +1658,7 @@ def _lookup_lyrics(process_data: ProcessData):
     if (settings.lyrics_lookup and getattr(process_data, "own_lyrics", None) is None
             and (process_data.media_info.artist or "").strip() and (process_data.media_info.title or "").strip()):
         try:
-            plugins_dir = _repository_plugins_dir()
+            plugins_dir = _repository_plugins_dir(settings)
         except Exception as e:  # noqa: BLE001 - the lyrics are looked up without the plugins then
             print(f"{ULTRASINGER_HEAD} {gold_highlighted('Warning:')} the plugins of the repository are not "
                   f"used ({e!r})")
@@ -1675,26 +1676,28 @@ def _lookup_lyrics(process_data: ProcessData):
     )
 
 
-def InitProcessData():
+def InitProcessData(settings: Settings):
     if not is_url(settings.input_file_path) and not os.path.isfile(settings.input_file_path):
         raise InputError(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} the input file "
               f"{blue_highlighted(settings.input_file_path)} does not exist")
-    settings.input_file_is_ultrastar_txt = settings.input_file_path.lower().endswith(".txt")
-    if settings.input_file_is_ultrastar_txt:
+    input_is_ultrastar_txt = settings.input_file_path.lower().endswith(".txt")
+    if input_is_ultrastar_txt:
         # Parse Ultrastar txt
         (
             basename,
-            settings.output_folder_path,
+            output_folder_path,
             audio_file_path,
             ultrastar_class,
             audio_extension,
         ) = parse_ultrastar_txt(settings.input_file_path, settings.output_folder_path)
         process_data = from_ultrastar_txt(ultrastar_class)
         process_data.basename = basename
+        process_data.output_folder_path = output_folder_path
+        process_data.input_file_is_ultrastar_txt = True
         process_data.process_data_paths.audio_output_file_path = audio_file_path
         process_data.media_info.audio_extension = audio_extension
         # todo: ignore transcribe
-        settings.ignore_audio = True
+        process_data.ignore_audio = True
 
     elif settings.ignore_audio:
         # Re-pitching keeps the notes of an UltraStar txt: other inputs have none
@@ -1706,10 +1709,10 @@ def InitProcessData():
     elif is_url(settings.input_file_path):
         # Video URL input
         print(f"{ULTRASINGER_HEAD} {gold_highlighted('Full Automatic Mode')}")
-        process_data = ProcessData()
+        process_data = ProcessData(ignore_audio=settings.ignore_audio)
         (
             process_data.basename,
-            settings.output_folder_path,
+            process_data.output_folder_path,
             process_data.process_data_paths.audio_output_file_path,
             process_data.media_info
         ) = download_from_video_platform(
@@ -1722,7 +1725,7 @@ def InitProcessData():
     else:
         # Audio/Video File
         print(f"{ULTRASINGER_HEAD} {gold_highlighted('Full Automatic Mode')}")
-        process_data = ProcessData()
+        process_data = ProcessData(ignore_audio=settings.ignore_audio)
 
         # If a video URL was provided (e.g. from browser interceptor),
         # fetch metadata BEFORE deriving the local song identity so that
@@ -1752,10 +1755,10 @@ def InitProcessData():
 
         (
             process_data.basename,
-            settings.output_folder_path,
+            process_data.output_folder_path,
             process_data.process_data_paths.audio_output_file_path,
             process_data.media_info,
-        ) = infos_from_audio_video_input_file(yt_artist, yt_title, yt_video_title, yt_duration,
+        ) = infos_from_audio_video_input_file(settings, yt_artist, yt_title, yt_video_title, yt_duration,
                                               video_description, video_thumbnail_url)
 
         if yt_language and not process_data.media_info.language:
@@ -1766,7 +1769,7 @@ def InitProcessData():
     return process_data
 
 
-def _align_synced_lyrics(process_data, language: str, allowed_notes) -> list:
+def _align_synced_lyrics(process_data, settings: Settings, language: str, allowed_notes) -> list:
     """The notes of the synced lyrics aligned in ``language`` (none when they
     could not be aligned).
 
@@ -1792,7 +1795,7 @@ def _align_synced_lyrics(process_data, language: str, allowed_notes) -> list:
     of_other_recording = other_recording(process_data.synced_lyrics_length, audio_s)
     # Synced lyrics of this recording are checked by the words of the
     # transcription (lyrics of another recording go their own way: below)
-    heard_words = None if of_other_recording else _words_to_check_synced_lyrics(process_data)
+    heard_words = None if of_other_recording else _words_to_check_synced_lyrics(process_data, settings)
     if heard_words:
         _lyrics_the_singing_has(process_data, heard_words, synced=True)
         if not process_data.synced_lyrics:
@@ -1840,7 +1843,7 @@ def _align_synced_lyrics(process_data, language: str, allowed_notes) -> list:
         return []
 
 
-def _words_to_check_synced_lyrics(process_data) -> list:
+def _words_to_check_synced_lyrics(process_data, settings: Settings) -> list:
     """The transcribed words that check the times of synced lyrics: those of
     the transcription when it ran, else of one made now (from the cache when
     there is one; the transcription itself stays skipped). None when the
@@ -1857,8 +1860,7 @@ def _words_to_check_synced_lyrics(process_data) -> list:
         return None
     print(f"{ULTRASINGER_HEAD} Transcribing the song to check the times of the synced lyrics")
     try:
-        result = transcribe_audio(process_data.process_data_paths.cache_folder_path,
-                                  process_data.process_data_paths.whisper_audio_path)
+        result = transcribe_audio(process_data, settings)
     except Exception as e:
         print(f"{ULTRASINGER_HEAD} {gold_highlighted('Warning:')} the transcription failed ({e}): "
               f"the synced lyrics keep their times")
@@ -1949,7 +1951,7 @@ def _lyrics_the_singing_has(process_data, heard_words: list, synced: bool) -> No
         process_data.plain_lyrics_from_synced = not other.plain_lyrics
 
 
-def _align_plain_lyrics(process_data, language: str, allowed_notes, remote_transcription):
+def _align_plain_lyrics(process_data, settings: Settings, language: str, allowed_notes, remote_transcription):
     """The notes of the plain lyrics aligned in ``language``, how their lines
     were placed, and whether the words of remote speech-to-text placed them:
     the words of the transcription, else those of the remote answer, give
@@ -1977,7 +1979,7 @@ def _align_plain_lyrics(process_data, language: str, allowed_notes, remote_trans
     return segments, placement, remote_words
 
 
-def _align_remote_text(process_data, language: str, allowed_notes, remote_transcription) -> list:
+def _align_remote_text(process_data, settings: Settings, language: str, allowed_notes, remote_transcription) -> list:
     """The notes of the text of remote speech-to-text aligned in ``language``:
     each segment it heard is a line, its words give the lines their times."""
     from modules.Speech_Recognition.reference_lyrics_aligner import create_midi_segments_from_plain_lyrics
@@ -2043,7 +2045,7 @@ def _transcribed_data_of(midi_segments) -> list:
     ]
 
 
-def _transcribe_remote(process_data, lang_source: str) -> tuple["RemoteTranscription | None", str]:
+def _transcribe_remote(process_data, settings: Settings, lang_source: str) -> tuple["RemoteTranscription | None", str]:
     """The song as remote speech-to-text heard it (None when that failed), and
     where the song's language came from: it is detected first when only the
     video platform metadata, or nothing, set it."""
@@ -2083,12 +2085,11 @@ def _transcribe_remote(process_data, lang_source: str) -> tuple["RemoteTranscrip
         return None, lang_source
 
 
-def TranscribeAudio(process_data):
+def TranscribeAudio(process_data, settings: Settings):
     # Use un-muted audio for Whisper — muted audio causes WhisperX's wav2vec2
     # forced alignment to lose sync at zero→audio transitions
     # (the transcription made to check synced lyrics, when there is one: it is not made twice)
-    transcription_result = process_data.check_transcription or transcribe_audio(
-        process_data.process_data_paths.cache_folder_path, process_data.process_data_paths.whisper_audio_path)
+    transcription_result = process_data.check_transcription or transcribe_audio(process_data, settings)
 
     # The full transcription settles the language (Whisper large-v2's detection,
     # or the language Qwen3-ASR transcribed in): it replaces Whisper tiny
@@ -2112,14 +2113,14 @@ def TranscribeAudio(process_data):
 
     # Lyrics lookup correction (before LLM — uses verified reference lyrics)
     lyrics_lookup_result = None
-    if _lyrics_wanted(process_data):
+    if _lyrics_wanted(process_data, settings):
         try:
             from modules.Speech_Recognition.lyrics_corrector import correct_transcription_from_lyrics
             # (not the found lyrics that the singing did not have: the ones that replaced them).
             # What the lookup before the transcription found is not searched again; when it
             # found nothing (or failed), the lyrics databases are asked once more.
             lyrics_info = (process_data.lyrics_instead or process_data.lyrics_found
-                           or _lookup_lyrics(process_data))
+                           or _lookup_lyrics(process_data, settings))
             synced_lyrics = lyrics_info.synced_lyrics if lyrics_info is not None else None
             plain_lyrics = lyrics_info.plain_lyrics if lyrics_info is not None else None
             if synced_lyrics or plain_lyrics:
@@ -2219,32 +2220,32 @@ def TranscribeAudio(process_data):
     return lyrics_lookup_result, llm_result
 
 
-def CreateUltraStarTxt(process_data: ProcessData):
+def CreateUltraStarTxt(process_data: ProcessData, settings: Settings):
     # Move instrumental and vocals
     if settings.create_karaoke and version.parse(settings.format_version.value) < version.parse(
             FormatVersion.V1_1_0.value):
-        karaoke_output_path = os.path.join(settings.output_folder_path, process_data.basename + " [Karaoke]." + process_data.media_info.audio_extension)
+        karaoke_output_path = os.path.join(process_data.output_folder_path, process_data.basename + " [Karaoke]." + process_data.media_info.audio_extension)
         convert_audio_format(process_data.process_data_paths.instrumental_audio_file_path, karaoke_output_path)
 
     # The stems exist only when the separation ran: it is skipped with
     # --disable_separation and --disable_karaoke together (the TXT then names none)
     stems_separated = settings.use_separated_vocal or settings.create_karaoke
     if stems_separated and version.parse(settings.format_version.value) >= version.parse(FormatVersion.V1_1_0.value):
-        instrumental_output_path = os.path.join(settings.output_folder_path,
+        instrumental_output_path = os.path.join(process_data.output_folder_path,
                                                 process_data.basename + " [Instrumental]." + process_data.media_info.audio_extension)
         convert_audio_format(process_data.process_data_paths.instrumental_audio_file_path, instrumental_output_path)
-        vocals_output_path = os.path.join(settings.output_folder_path, process_data.basename + " [Vocals]." + process_data.media_info.audio_extension)
+        vocals_output_path = os.path.join(process_data.output_folder_path, process_data.basename + " [Vocals]." + process_data.media_info.audio_extension)
         convert_audio_format(process_data.process_data_paths.vocals_audio_file_path, vocals_output_path)
 
     # Write metadata tags to output audio files
     if settings.write_metadata_tags:
-        _write_metadata_tags(process_data)
+        _write_metadata_tags(process_data, settings)
 
     # Create Ultrastar txt
-    if not settings.ignore_audio:
+    if not process_data.ignore_audio:
         ultrastar_file_output = create_ultrastar_txt_from_automation(
             process_data.basename,
-            settings.output_folder_path,
+            process_data.output_folder_path,
             process_data.midi_segments,
             process_data.media_info,
             settings.format_version,
@@ -2256,7 +2257,7 @@ def CreateUltraStarTxt(process_data: ProcessData):
         # The cover in the song folder: the original's, or one found online when it was missing
         chart = process_data.parsed_file
         ultrastar_file_output = create_ultrastar_txt_from_midi_segments(
-            settings.output_folder_path, settings.input_file_path, process_data.basename,
+            process_data.output_folder_path, settings.input_file_path, process_data.basename,
             process_data.midi_segments,
             cover=chart.cover if chart else None,
             cover_url=chart.coverUrl if chart else None,
@@ -2281,7 +2282,7 @@ def CreateUltraStarTxt(process_data: ProcessData):
     return accurate_score, simple_score, ultrastar_file_output
 
 
-def CreateProcessAudio(process_data) -> tuple[str, str]:
+def CreateProcessAudio(process_data, settings: Settings) -> tuple[str, str]:
     """Create processed audio files.
 
     Returns two paths:
@@ -2352,8 +2353,10 @@ def CreateProcessAudio(process_data) -> tuple[str, str]:
     return whisper_audio_path, pitch_audio_path
 
 
-def transcribe_audio(cache_folder_path: str, audio_path: str) -> TranscriptionResult:
+def transcribe_audio(process_data: ProcessData, settings: Settings) -> TranscriptionResult:
     """Transcribe audio with AI: Qwen3-ASR or Whisper (see --transcriber)"""
+    cache_folder_path = process_data.process_data_paths.cache_folder_path
+    audio_path = process_data.process_data_paths.whisper_audio_path
     transcription_result = None
     whisper_align_model_string = None
     if settings.whisper_align_model is not None:
@@ -2371,7 +2374,7 @@ def transcribe_audio(cache_folder_path: str, audio_path: str) -> TranscriptionRe
                                                      f"{settings.language}_p{QWEN3_PIECE_SECONDS}_tl_rg_"
                                                      f"kn{int(settings.keep_numbers)}_aligned_{audio_key}.json")
         if not settings.skip_cache_transcription and check_file_exists(qwen3_path):
-            settings.transcriber_used = f"qwen3 ({QWEN3_MODEL})"
+            process_data.transcriber_used = f"qwen3 ({QWEN3_MODEL})"
             print(f"{ULTRASINGER_HEAD} {green_highlighted('cache')} reusing cached transcribed data")
             with open(qwen3_path, encoding=FILE_ENCODING) as file:
                 return TranscriptionResult.from_json(file.read())
@@ -2391,7 +2394,7 @@ def transcribe_audio(cache_folder_path: str, audio_path: str) -> TranscriptionRe
                 failed = isinstance(e, QwenFailed)
                 choice = TranscriberChoice("whisper", reason=str(e))
             if transcription_result is not None:
-                settings.transcriber_used = f"qwen3 ({QWEN3_MODEL})"
+                process_data.transcriber_used = f"qwen3 ({QWEN3_MODEL})"
                 with open(qwen3_path, "w", encoding=FILE_ENCODING) as file:
                     file.write(transcription_result.to_json())
                 return transcription_result
@@ -2401,7 +2404,7 @@ def transcribe_audio(cache_folder_path: str, audio_path: str) -> TranscriptionRe
             print(f"{ULTRASINGER_HEAD} {gold_highlighted('Note:')} transcribing with Whisper: {choice.reason}")
         else:
             print(f"{ULTRASINGER_HEAD} Transcribing with Whisper: {choice.reason}")
-    settings.transcriber_used = f"whisper ({settings.whisper_model.value})"
+    process_data.transcriber_used = f"whisper ({settings.whisper_model.value})"
     # "aligned": transcriptions of the delayed denoised vocal (before the filter delay was removed) are not reused;
     # "kn" and the key of the audio: as for Qwen3-ASR above; "sung" in place of a given language: the language
     # was found as sung_language finds it (transcriptions in a rare language found in a silent intro are not reused)
@@ -2433,6 +2436,7 @@ def transcribe_audio(cache_folder_path: str, audio_path: str) -> TranscriptionRe
 
 
 def infos_from_audio_video_input_file(
+        settings: Settings,
         artist: str | None = None,
         title: str | None = None,
         video_title: str | None = None,
@@ -2542,14 +2546,14 @@ def infos_from_audio_video_input_file(
     )
 
 
-def pitch_audio(
-        process_data_paths: ProcessDataPaths) -> PitchedData:
+def pitch_audio(process_data: ProcessData, settings: Settings) -> PitchedData:
     """Pitch audio"""
+    process_data_paths = process_data.process_data_paths
 
     # "aligned": pitch of the delayed denoised vocal (before the filter delay was removed) is not reused;
     # the key of the audio: pitch of another song, separation or denoising is not reused
     audio_key = conversion_cache.content_key(process_data_paths.processing_audio_path)
-    pitching_config = f"{settings.pitcher}_{settings.ignore_audio}_aligned_{audio_key}"
+    pitching_config = f"{settings.pitcher}_{process_data.ignore_audio}_aligned_{audio_key}"
     pitched_data_path = os.path.join(process_data_paths.cache_folder_path, f"{pitching_config}.json")
     cache_available = check_file_exists(pitched_data_path)
 
@@ -2589,8 +2593,8 @@ def main(argv: list[str]) -> None:
             init_settings_interactive(settings)
         # After the interactive mode: its answers (Force CPU, FFmpeg path, batch
         # size) decide what is checked and set up here
-        check_requirements()
-        run()
+        check_requirements(settings)
+        run(settings)
     except UltraSingerError as error:
         if error.message:
             print(error.message)
@@ -2598,7 +2602,7 @@ def main(argv: list[str]) -> None:
     sys.exit()
 
 
-def check_requirements() -> None:
+def check_requirements(settings: Settings) -> None:
     if not settings.force_cpu:
         settings.pytorch_device = check_gpu_support()
 
@@ -2631,18 +2635,18 @@ def remove_cache_folder(cache_folder_path: str) -> None:
     os_helper.remove_folder(cache_folder_path)
 
 
-def setup_cache_folder() -> str:
+def setup_cache_folder(process_data: ProcessData, settings: Settings) -> str:
     """Cache folder for the intermediate files of this conversion: a new one
     outside the song folder (see modules.conversion_cache), unless a fixed one
     is set with ``cache_override_path``."""
     if settings.cache_override_path is not None:
         return settings.cache_override_path
-    song_name = os.path.basename(os.path.normpath(settings.output_folder_path))
+    song_name = os.path.basename(os.path.normpath(process_data.output_folder_path))
     try:
         folder = conversion_cache.create(song_name, settings.cache_folder)
     except OSError as e:
         # Never fail a conversion over the cache: fall back to a new folder in the song folder
-        folder = conversion_cache.create_in_song_folder(settings.output_folder_path)
+        folder = conversion_cache.create_in_song_folder(process_data.output_folder_path)
         print(f"{ULTRASINGER_HEAD} {gold_highlighted('Warning:')} could not make a cache folder ({e!r}) "
               f"- using {blue_highlighted(folder)}")
         return folder
@@ -2650,13 +2654,14 @@ def setup_cache_folder() -> str:
     return folder
 
 
-def finish_cache_folder(cache_folder_path: str) -> None:
+def finish_cache_folder(process_data: ProcessData, settings: Settings) -> None:
     """Delete the cache folder, or with --keep_cache move it into the song folder."""
+    cache_folder_path = process_data.process_data_paths.cache_folder_path
     if settings.cache_override_path is not None:
         if not settings.keep_cache:
             remove_cache_folder(cache_folder_path)
         return
-    kept = conversion_cache.finish(cache_folder_path, settings.output_folder_path, settings.keep_cache)
+    kept = conversion_cache.finish(cache_folder_path, process_data.output_folder_path, settings.keep_cache)
     if kept:
         print(f"{ULTRASINGER_HEAD} Kept the cache folder: {blue_highlighted(kept)}")
 

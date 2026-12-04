@@ -14,6 +14,12 @@ from src.UltraSinger import init_settings
 from modules.errors import UsageError
 
 
+def PD(output_folder):
+    """Process data of a conversion that writes into ``output_folder``."""
+    from src.modules.ProcessData import ProcessData
+    return ProcessData(output_folder_path=output_folder)
+
+
 class TestCreateAudioChunksFlag(unittest.TestCase):
     """Regression test: --create_audio_chunks must actually enable the setting.
 
@@ -263,10 +269,12 @@ class TestTranscribeAudioDispatch(unittest.TestCase):
             for name in ([cached] if isinstance(cached, str) else cached or []):
                 with open(os.path.join(cache, name.format(key=key)), "w", encoding="utf-8") as file:
                     file.write(TranscriptionResult([], "de").to_json())
-            transcribed = us.transcribe_audio(cache, audio_path)
+            process_data = us.ProcessData(process_data_paths=us.ProcessDataPaths(
+                cache_folder_path=cache, whisper_audio_path=audio_path))
+            transcribed = us.transcribe_audio(process_data, us.settings)
             files = [name for name in os.listdir(cache) if name != "audio.wav"]
         return {"choose": choose, "qwen": qwen, "whisper": whisper, "release": release, "files": files,
-                "used": us.settings.transcriber_used, "out": out.getvalue(), "result": transcribed, "key": key}
+                "used": process_data.transcriber_used, "out": out.getvalue(), "result": transcribed, "key": key}
 
     def test_qwen3(self):
         run = self._run(self.QWEN3)
@@ -435,7 +443,7 @@ class TestTranscribeAudioLyricsLanguage(unittest.TestCase):
                 patch.object(us.settings, "llm_correct_lyrics", False), \
                 patch.object(us.settings, "hyphenation", False), \
                 patch.object(us.settings, "language", None):
-            us.TranscribeAudio(process_data)
+            us.TranscribeAudio(process_data, us.settings)
         return process_data, correct
 
     def test_plain_lyrics_in_another_language_are_not_used(self):
@@ -544,7 +552,7 @@ class TestFreestyleInfoLine(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d, \
                 patch.object(us.settings, "freestyle_detection", freestyle_detection), \
                 patch.object(us.settings, "unpitched_as_rap", unpitched_as_rap):
-            us._write_settings_info_file(d, None, None)
+            us._write_settings_info_file(PD(d), us.settings, None, None)
             with open(os.path.join(d, "ultrasinger_parameter.info"), encoding="utf-8") as f:
                 return f.read()
 
@@ -570,7 +578,7 @@ class TestOctaveInfoLines(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d, \
                 patch.object(us.settings, "octave_consistency", octave_consistency), \
                 patch.object(us.settings, "octave_snap", False):
-            us._write_settings_info_file(d, None, None, **kwargs)
+            us._write_settings_info_file(PD(d), us.settings, None, None, **kwargs)
             with open(os.path.join(d, "ultrasinger_parameter.info"), encoding="utf-8") as f:
                 return f.read()
 
@@ -600,7 +608,7 @@ class TestPhonemeWordStartsInfoLine(unittest.TestCase):
         import src.UltraSinger as us
         with tempfile.TemporaryDirectory() as d, \
                 patch.object(us.settings, "phoneme_word_starts", enabled):
-            us._write_settings_info_file(d, None, None, **kwargs)
+            us._write_settings_info_file(PD(d), us.settings, None, None, **kwargs)
             with open(os.path.join(d, "ultrasinger_parameter.info"), encoding="utf-8") as f:
                 return f.read()
 
@@ -631,7 +639,7 @@ class TestHeardWordStartsInfoLine(unittest.TestCase):
         import src.UltraSinger as us
         with tempfile.TemporaryDirectory() as d, \
                 patch.object(us.settings, "heard_word_starts", enabled):
-            us._write_settings_info_file(d, None, None, **kwargs)
+            us._write_settings_info_file(PD(d), us.settings, None, None, **kwargs)
             with open(os.path.join(d, "ultrasinger_parameter.info"), encoding="utf-8") as f:
                 return f.read()
 
@@ -661,7 +669,7 @@ class TestDownloadLimitInfoLines(unittest.TestCase):
 
         import src.UltraSinger as us
         with tempfile.TemporaryDirectory() as d, patch.multiple(us.settings, **limits):
-            us._write_settings_info_file(d, None, None)
+            us._write_settings_info_file(PD(d), us.settings, None, None)
             with open(os.path.join(d, "ultrasinger_parameter.info"), encoding="utf-8") as f:
                 return f.read()
 
@@ -682,13 +690,16 @@ class TestRepitchedChart(unittest.TestCase):
     """An UltraStar txt as input (re-pitch): the new chart and its game score."""
 
     def test_game_score_also_for_a_repitched_chart(self):
+        from src.modules.ProcessData import ProcessData
         from src.UltraSinger import game_score_wanted
 
-        def wanted(**values):
+        def wanted(ignore_audio=False, input_file_is_ultrastar_txt=False, **values):
             settings = Settings()
             for name, value in values.items():
                 setattr(settings, name, value)
-            return game_score_wanted(settings)
+            process_data = ProcessData(ignore_audio=ignore_audio,
+                                       input_file_is_ultrastar_txt=input_file_is_ultrastar_txt)
+            return game_score_wanted(settings, process_data)
 
         self.assertTrue(wanted())
         self.assertTrue(wanted(ignore_audio=True, input_file_is_ultrastar_txt=True))
@@ -711,14 +722,14 @@ class TestRepitchedChart(unittest.TestCase):
         process_data.media_info = us.MediaInfo(title="What?", artist="Artist", audio_extension="mp3")
         process_data.midi_segments = [us.MidiSegment("C4", 0.0, 0.1, "a")]
         process_data.parsed_file = parsed_file
-        with patch.object(us.settings, "ignore_audio", True), \
-                patch.object(us.settings, "input_file_path", input_file), \
-                patch.object(us.settings, "output_folder_path", folder), \
+        process_data.ignore_audio = True
+        process_data.output_folder_path = folder
+        with patch.object(us.settings, "input_file_path", input_file), \
                 patch.object(us.settings, "create_karaoke", False), \
                 patch.object(us.settings, "write_metadata_tags", False), \
                 patch.object(us.settings, "calculate_score", False), \
                 patch.object(us, "convert_audio_format"):
-            return us.CreateUltraStarTxt(process_data)[2]
+            return us.CreateUltraStarTxt(process_data, us.settings)[2]
 
     def test_chart_is_named_after_the_song_folder(self):
         import os

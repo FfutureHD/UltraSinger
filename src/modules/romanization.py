@@ -16,7 +16,10 @@ ends between the two.
 from __future__ import annotations
 
 import os
+import re
 import unicodedata
+
+import langcodes
 
 from modules.console_colors import ULTRASINGER_HEAD, blue_highlighted, gold_highlighted
 from modules.Ultrastar.ultrastar_txt import FILE_ENCODING
@@ -77,13 +80,33 @@ def _strip_marks(text: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFD", text) if not unicodedata.combining(c))
 
 
-def _case(source: str, out: str, next_source: str) -> str:
-    """``out`` in the case of the ``source`` letter: a capital letter followed by a
-    capital (or by nothing) gives all capitals ("Щ" at the end of "ЩЩ"), else only
-    the first Latin letter is one ("Ж" is "Zh")."""
+def _case(source: str, out: str, before: str, after: str) -> str:
+    """``out`` in the case of the ``source`` letter, between the characters ``before``
+    and ``after``: all capitals inside a word of capitals ("ЖУЖ" is "ZHUZH"), else only
+    the first Latin letter is one ("Ж" in "Жизнь" is "Zh")."""
     if not source.isupper() or not out:
         return out
-    return out.upper() if next_source.isupper() else out[0].upper() + out[1:]
+    if after.isalpha():
+        shout = after.isupper()
+    else:
+        shout = before.isalpha() and before.isupper()
+    return out.upper() if shout else out[0].upper() + out[1:]
+
+
+# A letter of these scripts and the accents after it, to be made one character
+_ACCENTED = re.compile("[\u0370-\u03ff\u0400-\u04ff\u1f00-\u1fff][\u0300-\u036f]+")
+
+
+def _language_code(language: str | None) -> str:
+    """The two or three letters of a language: "ru", "uk" from "uk-UA" or "Ukrainian"."""
+    language = (language or "").strip().lower()
+    code = re.split(r"[-_]", language)[0]
+    if len(code) > 3:
+        try:
+            code = langcodes.find(language).language
+        except LookupError:
+            pass
+    return code
 
 
 def romanize_notes(texts: list[str], language: str | None = None) -> list[str]:
@@ -95,11 +118,12 @@ def romanize_notes(texts: list[str], language: str | None = None) -> list[str]:
     a note ends between them. A letter of no script that is changed (Latin,
     digits, "~", punctuation) stays.
     """
-    language = (language or "").lower()[:2]
+    language = _language_code(language)
+    texts = [_ACCENTED.sub(lambda m: unicodedata.normalize("NFC", m.group()), text) for text in texts]
     flat = "".join(texts)
     note_of = [n for n, text in enumerate(texts) for _ in text]  # the note of each character
     out = [""] * len(flat)  # the Latin letters of each character of ``flat``
-    low = flat.lower()
+    low = "".join(c.lower() if len(c.lower()) == 1 else c for c in flat)  # as long as ``flat``
     skip = set()
     for i, ch in enumerate(flat):
         if i in skip:
@@ -107,6 +131,7 @@ def romanize_notes(texts: list[str], language: str | None = None) -> list[str]:
         script = _script(ch)
         prev = low[i - 1] if i and flat[i - 1].isalpha() else ""
         following = flat[i + 1] if i + 1 < len(flat) else ""
+        before = flat[i - 1] if i else ""
         if script == "cyrillic":
             small = low[i]
             latin = _CYRILLIC_BY_LANGUAGE.get((language, small), _CYRILLIC.get(small))
@@ -115,7 +140,7 @@ def romanize_notes(texts: list[str], language: str | None = None) -> list[str]:
                 continue
             if small == "е" and (not prev or prev in _CYRILLIC_VOWELS):
                 latin = "ye"
-            out[i] = _case(ch, latin, following)
+            out[i] = _case(ch, latin, before, following)
         elif script == "greek":
             plain = _strip_marks(low[i])
             if not plain:
@@ -139,14 +164,16 @@ def romanize_notes(texts: list[str], language: str | None = None) -> list[str]:
                 skip.add(i + 1)
             else:
                 latin = _GREEK.get(plain, ch)
-            out[i] = _case(ch, latin, following)
+            out[i] = _case(ch, latin, before, following)
         elif unicodedata.combining(ch) and i and _script(flat[i - 1]):
             out[i] = ""  # an accent of a letter that is changed
         else:
             out[i] = ch
     result, position = [], 0
     for text in texts:
-        result.append("".join(out[position:position + len(text)]))
+        romanized = "".join(out[position:position + len(text)])
+        # a letter that is no sound ("ъ") is a note of its own: a note keeps a text
+        result.append(romanized if romanized or not text else "~")
         position += len(text)
     return result
 

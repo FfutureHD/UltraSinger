@@ -37,12 +37,33 @@ class TestCyrillic(unittest.TestCase):
         self.assertEqual(_one("ЩЕ"), "SCHE")
         self.assertEqual(_one("Ее"), "Yeye")
 
+    def test_a_word_of_capitals_stays_capitals_to_its_last_letter(self):
+        self.assertEqual(romanize_notes(["ЛЮБЛЮ", " МЕЧ"]), ["LYUBLYU", " MECH"])
+        self.assertEqual(_one("ЖУЖ"), "ZHUZH")
+        self.assertEqual(_one("ЩЩ"), "SCHSCH")
+        self.assertEqual(_one("ЕЛЕХ."), "YELEKH.")
+        self.assertEqual(_one("Я"), "Ya")
+        self.assertEqual(_one("Мечта Ж"), "Mechta Zh")
+
+    def test_a_note_of_a_letter_without_a_sound_keeps_a_text(self):
+        self.assertEqual(romanize_notes(["об", "ъ", "ем"]), ["ob", "~", "yem"])
+
+    def test_a_letter_with_an_accent_of_its_own(self):
+        self.assertEqual(_one("и\u0306"), "y")  # й, decomposed
+        self.assertEqual(_one("за\u0301мок"), "zamok")  # a stress mark
+
+    def test_a_letter_that_changes_length_in_small_letters_shifts_nothing(self):
+        self.assertEqual(romanize_notes(["\u0130 ", "Привет"]), ["\u0130 ", "Privet"])
+
     def test_letters_that_depend_on_the_language(self):
         self.assertEqual(_one("гарно", "uk"), "harno")
         self.assertEqual(_one("гарно", "ru"), "garno")
         self.assertEqual(_one("ти", "uk"), "ty")
         self.assertEqual(_one("България", "bg"), "Balgariya")
         self.assertEqual(_one("Київ", "uk"), "Kyyiv")
+        self.assertEqual(_one("България", "Bulgarian"), "Balgariya")
+        self.assertEqual(_one("гарно", "uk-UA"), "harno")
+        self.assertEqual(_one("гарно", "nonsense"), "garno")
 
     def test_serbian_letters(self):
         self.assertEqual(_one("љубав њега ђак"), "ljubav njega djak")
@@ -57,6 +78,7 @@ class TestGreek(unittest.TestCase):
         self.assertEqual(_one("αγάπη"), "agapi")
         self.assertEqual(_one("θάλασσα ψυχή"), "thalassa psychi")
         self.assertEqual(_one("ΩΡΑ"), "ORA")
+        self.assertEqual(_one("ΕΛΕΧ"), "ELECH")
         self.assertEqual(_one("ά"), "a")
 
     def test_pairs_read_as_one_sound(self):

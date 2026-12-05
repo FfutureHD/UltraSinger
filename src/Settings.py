@@ -1,3 +1,6 @@
+import importlib.metadata
+import os
+import tomllib
 from dataclasses import dataclass
 
 from dataclasses_json import dataclass_json
@@ -11,6 +14,27 @@ from modules.Speech_Recognition.Whisper import WhisperModel
 from modules.Ultrastar.ultrastar_txt import FormatVersion
 
 
+PYPROJECT_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "pyproject.toml")
+
+
+def read_app_version() -> str:
+    """The version of UltraSinger: `version` of pyproject.toml, the one place it is written.
+
+    A checkout reads the file next to src/ (the installed metadata would stay
+    at the version of the last install); without it, e.g. in a build, the
+    metadata of the installed package answers.
+    """
+    try:
+        with open(PYPROJECT_PATH, "rb") as f:
+            return tomllib.load(f)["project"]["version"]
+    except (OSError, tomllib.TOMLDecodeError, KeyError):
+        pass
+    try:
+        return importlib.metadata.version("UltraSinger")
+    except importlib.metadata.PackageNotFoundError:
+        return "unknown"
+
+
 @dataclass_json
 @dataclass
 class Settings:
@@ -18,7 +42,7 @@ class Settings:
     # set only in __post_init__): init_settings() starts each run by clearing the
     # instance values (vars(settings).clear()), so the class defaults show again.
 
-    APP_VERSION = "0.1.0.dev1"
+    APP_VERSION = read_app_version()
     CONFIDENCE_THRESHOLD = 0.6
     CONFIDENCE_PROMPT_TIMEOUT = 4
 

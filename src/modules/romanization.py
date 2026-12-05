@@ -147,7 +147,7 @@ def romanize_notes(texts: list[str], language: str | None = None) -> list[str]:
                 out[i] = ""
                 continue
             same_note = i + 1 < len(flat) and note_of[i + 1] == note_of[i]
-            # a tonos on the first letter or a dialytika on the second makes two sounds ("τσάι")
+            # a mark on the first letter or a dialytika on the second makes two sounds ("τσάι")
             apart = unicodedata.normalize("NFD", low[i]) != plain or (
                 same_note and "\u0308" in unicodedata.normalize("NFD", low[i + 1]))
             pair_text = plain + (_strip_marks(low[i + 1]) if same_note and not apart else "")

@@ -1210,7 +1210,7 @@ Disabled by default, since it changes the in-game score distribution.
 
 UltraStar Deluxe shows one text for each note, has no tag for a second line, and its bundled fonts cover few scripts. With this option a second chart, `<name> [romanized].txt`, is written next to the first: the same notes and timing, the lyrics in Latin letters, and a `#TITLE` that ends with `[romanized]` so both show in the song list. Anyone can sing the song without reading its script.
 
-Cyrillic (Russian, Ukrainian, Belarusian, Bulgarian, Serbian, Macedonian) and Greek letters are changed so far, in the spelling the community charts of such songs use: `zh kh ch sh sch ts yu ya ye`, `'` for the soft sign, `iy` and `yy` for the endings `-ий` and `-ый` (`Тихий` is `Tikhiy`). Letters change with their neighbours, also across the end of a note (`е` after a vowel is `ye`). Lyrics in Latin letters, and other scripts, are left as they are; when nothing changes no second chart is written.
+Cyrillic (Russian, Ukrainian, Belarusian, Bulgarian, Serbian, Macedonian) and Greek letters are changed so far, in the spelling the community charts of such songs use: `zh kh ch sh sch ts yu ya ye`, `'` for the soft sign, `iy` and `yy` for the endings `-ий` and `-ый` (`Тихий` is `Tikhiy`). Letters change with their neighbours, also across the end of a note (`е` after a vowel is `ye`). Greek follows the sound: `αι` is `e`, `ει` `οι` are `i`, `ου` is `ou`, `μπ` `ντ` are `b` `d` at the start of a word and `mb` `nd` inside, `αυ` `ευ` are `af` `ef` or `av` `ev` by the next sound; a mark that keeps two vowels apart (`τσάι`) gives `tsai`. Lyrics in Latin letters, and other scripts, are left as they are; when nothing changes no second chart is written.
 
 ```commandline
 -i XYZ --romanize

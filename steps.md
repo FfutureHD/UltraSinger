@@ -466,7 +466,7 @@ in the console lines (`_detect_stage`): the lines it looks for stay.
 
 - **Status:** done
 - **Depends on:** —
-- **Areas:** `src/modules/romanization.py`, `src/UltraSinger.py`, `src/Settings.py`, `src/modules/options.py`, `src/gui/settings_tab.py`, `src/gui/config.py`, `src/gui/ultrasinger_runner.py`, `README.md`
+- **Areas:** `src/modules/romanization.py`, `src/UltraSinger.py`, `src/Settings.py`, `src/modules/options.py`, `tools/chart_benchmark.py`, `src/gui/settings_tab.py`, `src/gui/config.py`, `src/gui/ultrasinger_runner.py`, `README.md`
 - **Changes charts:** no — the chart stays as it is; the option `--romanize` (off by default) writes a second file
 - **Needs the owner:** —
 
@@ -475,7 +475,7 @@ bundled fonts cover few scripts. With `--romanize` a second chart
 (`<name> [romanized].txt`) is written next to the first: the same notes and
 timing, the lyrics in Latin letters. This step makes the module, the option
 and the second file, with letter tables for Cyrillic (Russian, Ukrainian,
-Bulgarian, Serbian) and Greek in the spelling the charters of the library
+Belarusian, Bulgarian, Serbian, Macedonian) and Greek in the spelling the charters of the library
 use; text in the Latin script is left as it is.
 
 ### N5b · Romanized lyrics for Japanese

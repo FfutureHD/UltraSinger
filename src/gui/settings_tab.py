@@ -982,6 +982,17 @@ class ConversionSettingsForm(QWidget):
                            reset_callback=lambda: self._golden_notes.setChecked(
                                _DEFAULTS["golden_notes"]))
 
+        self._romanize = ToggleSwitch(
+            checked=self._config.get("romanize", False)
+        )
+        card.add_toggle_row("Romanized Chart", self._romanize,
+                           "Write a second chart next to the first, with the lyrics in "
+                           "Latin letters (Cyrillic and Greek so far), for songs in a "
+                           "script UltraStar Deluxe does not show well. The notes and "
+                           "timing are the same. The file ends with [romanized].",
+                           reset_callback=lambda: self._romanize.setChecked(
+                               _DEFAULTS["romanize"]))
+
         self._keep_numbers = ToggleSwitch(
             checked=self._config.get("keep_numbers", False)
         )
@@ -1943,6 +1954,7 @@ class ConversionSettingsForm(QWidget):
             "syllable_split": self._syllable_split.isChecked(),
             "vocal_gap_fill": self._vocal_gap_fill.isChecked(),
             "golden_notes": self._golden_notes.isChecked(),
+            "romanize": self._romanize.isChecked(),
             "vocal_runs_as_notes": self._vocal_runs_as_notes.isChecked(),
             "vocal_runs_threshold": self._vocal_runs_threshold.value(),
             "pitch_change_split": self._pitch_change_split.isChecked(),

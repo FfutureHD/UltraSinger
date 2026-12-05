@@ -77,6 +77,7 @@ This will help me a lot to keep this project alive and improve it.
       - [Syllable-Level Note Splitting](#syllable-level-note-splitting---syllable_split)
       - [Vocal Gap Fill](#vocal-gap-fill---vocal_gap_fill)
       - [Golden Notes](#golden-notes---golden_notes)
+      - [Romanized Chart](#romanized-chart---romanize)
       - [Vocal Runs, Riffs and Acrobatics as Notes](#vocal-runs-riffs-and-acrobatics-as-notes---vocal_runs_as_notes)
     - [🏆 Ultrastar Score Calculation](#-ultrastar-score-calculation)
     - [📟 Use GPU](#-use-gpu)
@@ -449,6 +450,14 @@ _Not all options working now!_
                                 at least 200ms are eligible; freestyle and rap notes are never marked. At
                                 most 15% of all scorable notes become golden (short songs), and at most 3
                                 in each tenth of the song, so they do not pile up in one section.
+
+    [romanized chart]
+    --romanize                  Write a second chart, "<name> [romanized].txt", next to the first: the same
+                                notes and timing, the lyrics in Latin letters, so that a song in a script
+                                UltraStar Deluxe does not show well can be sung by anyone. Cyrillic (Russian,
+                                Ukrainian, Belarusian, Bulgarian, Serbian, Macedonian) and Greek so far, in
+                                the spelling of community charts (zh, kh, ch, sh, ts, yu, ya). Lyrics in
+                                Latin letters get no second chart. Disabled by default.
 
     [vocal runs]
     --vocal_runs_as_notes       Vocal runs, riffs and acrobatics as notes (harder): split a note where the
@@ -1196,6 +1205,18 @@ Hand-made professional charts mark only a handful of golden notes per song (typi
 ```
 
 Disabled by default, since it changes the in-game score distribution.
+
+#### Romanized Chart (`--romanize`)
+
+UltraStar Deluxe shows one text for each note, has no tag for a second line, and its bundled fonts cover few scripts. With this option a second chart, `<name> [romanized].txt`, is written next to the first: the same notes and timing, the lyrics in Latin letters, and a `#TITLE` that ends with `[romanized]` so both show in the song list. Anyone can sing the song without reading its script.
+
+Cyrillic (Russian, Ukrainian, Belarusian, Bulgarian, Serbian, Macedonian) and Greek letters are changed so far, in the spelling the community charts of such songs use: `zh kh ch sh sch ts yu ya ye`, `'` for the soft sign, `iy` and `yy` for the endings `-ий` and `-ый` (`Тихий` is `Tikhiy`). Letters change with their neighbours, also across the end of a note (`е` after a vowel is `ye`). Lyrics in Latin letters, and other scripts, are left as they are; when nothing changes no second chart is written.
+
+```commandline
+-i XYZ --romanize
+```
+
+Disabled by default. The GUI has it as "Romanized Chart".
 
 #### Vocal Runs, Riffs and Acrobatics as Notes (`--vocal_runs_as_notes`)
 

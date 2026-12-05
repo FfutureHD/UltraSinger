@@ -1,0 +1,155 @@
+"""Tests for the lyrics in Latin letters and their second chart."""
+
+import os
+import tempfile
+import unittest
+
+from modules.romanization import ROMANIZED_SUFFIX, romanize_notes, romanized_chart, write_romanized_chart
+
+
+def _one(text: str, language: str | None = None) -> str:
+    return romanize_notes([text], language)[0]
+
+
+class TestCyrillic(unittest.TestCase):
+    def test_letters_of_the_community_spelling(self):
+        self.assertEqual(_one("Тихий"), "Tikhiy")
+        self.assertEqual(_one("синий цвет"), "siniy tsvet")
+        self.assertEqual(_one("жизнь"), "zhizn'")
+        self.assertEqual(_one("чашка шёпот"), "chashka shyopot")
+        self.assertEqual(_one("ты"), "ty")
+        self.assertEqual(_one("щука юла яма"), "schuka yula yama")
+        self.assertEqual(_one("объезд"), "obyezd")
+
+    def test_e_is_ye_after_a_vowel_a_sign_or_at_the_start(self):
+        self.assertEqual(_one("мое"), "moye")
+        self.assertEqual(_one("ее"), "yeye")
+        self.assertEqual(_one("пьет"), "p'yet")
+        self.assertEqual(_one("мне"), "mne")
+        self.assertEqual(_one("нет"), "net")
+
+    def test_the_letter_before_decides_across_the_end_of_a_note(self):
+        self.assertEqual(romanize_notes(["мо", "е", " се", "рд", "це"]), ["mo", "ye", " se", "rd", "tse"])
+
+    def test_capitals(self):
+        self.assertEqual(_one("Жизнь Щи"), "Zhizn' Schi")
+        self.assertEqual(_one("ЖИЗНЬ"), "ZHIZN'")
+        self.assertEqual(_one("ЩЕ"), "SCHE")
+        self.assertEqual(_one("Ее"), "Yeye")
+
+    def test_letters_that_depend_on_the_language(self):
+        self.assertEqual(_one("гарно", "uk"), "harno")
+        self.assertEqual(_one("гарно", "ru"), "garno")
+        self.assertEqual(_one("ти", "uk"), "ty")
+        self.assertEqual(_one("България", "bg"), "Balgariya")
+        self.assertEqual(_one("Київ", "uk"), "Kyyiv")
+
+    def test_serbian_letters(self):
+        self.assertEqual(_one("љубав њега ђак"), "ljubav njega djak")
+
+    def test_other_characters_stay(self):
+        self.assertEqual(_one("да, нет! ~ 2x"), "da, net! ~ 2x")
+
+
+class TestGreek(unittest.TestCase):
+    def test_letters_without_accents(self):
+        self.assertEqual(_one("Ελλάδα"), "Ellada")
+        self.assertEqual(_one("αγάπη"), "agapi")
+        self.assertEqual(_one("θάλασσα ψυχή"), "thalassa psychi")
+        self.assertEqual(_one("ΩΡΑ"), "ORA")
+        self.assertEqual(_one("ά"), "a")
+
+    def test_pairs_read_as_one_sound(self):
+        self.assertEqual(_one("και"), "ke")
+        self.assertEqual(_one("Ουρανός"), "Ouranos")
+        self.assertEqual(_one("αγγελος"), "angelos")
+        self.assertEqual(_one("μπαμπά"), "bamba")
+        self.assertEqual(_one("ντομάτα"), "domata")
+        self.assertEqual(_one("πόντος"), "pondos")
+
+    def test_au_and_eu_follow_the_next_sound(self):
+        self.assertEqual(_one("αυτό"), "afto")
+        self.assertEqual(_one("ευχαριστώ"), "efcharisto")
+        self.assertEqual(_one("αύριο"), "avrio")
+        self.assertEqual(_one("ευρώ"), "evro")
+
+    def test_accent_as_a_character_of_its_own(self):
+        self.assertEqual(_one("ά"), "a")
+
+    def test_a_pair_across_the_end_of_a_note(self):
+        self.assertEqual(romanize_notes(["κα", "ι"]), ["ka", "i"])
+        self.assertEqual(romanize_notes(["κ", "αι"]), ["k", "e"])
+
+
+class TestLatin(unittest.TestCase):
+    def test_latin_text_stays(self):
+        texts = ["Hel", "lo ", "wörld", "~", "ça", "va?"]
+        self.assertEqual(romanize_notes(texts), texts)
+
+    def test_mixed_text_changes_only_the_other_script(self):
+        self.assertEqual(_one("Love моя"), "Love moya")
+
+    def test_every_note_keeps_a_text(self):
+        texts = ["Мо", "~", " ", "е"]
+        self.assertEqual(len(romanize_notes(texts)), len(texts))
+
+
+CHART = (
+    "#VERSION:1.0.0\n#TITLE:Тихий дом\n#ARTIST:Иван\n#LANGUAGE:Russian\n#BPM:120\n#GAP:500\n"
+    ": 0 4 5 Ти\n: 4 4 7 хий\n* 8 2 9  дом\n- 12\nF 14 2 0  ~\nR 16 2 0  Ее\nE\n"
+)
+
+
+class TestRomanizedChart(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.chart = os.path.join(self.folder.name, "Иван - Тихий дом.txt")
+
+    def _write(self, text: str, newline: str = "\n") -> None:
+        with open(self.chart, "w", encoding="utf-8", newline="") as file:
+            file.write(text.replace("\n", newline))
+
+    def _read(self, path: str) -> list[str]:
+        with open(path, encoding="utf-8", newline="") as file:
+            return file.read().split("\n")
+
+    def test_the_twin_has_the_notes_of_the_chart_with_latin_lyrics(self):
+        self._write(CHART)
+        twin = romanized_chart(self.chart, "ru")
+        self.assertEqual(twin, os.path.join(self.folder.name, "Иван - Тихий дом" + ROMANIZED_SUFFIX + ".txt"))
+        lines = self._read(twin)
+        self.assertEqual(lines[1], "#TITLE:Тихий дом" + ROMANIZED_SUFFIX)
+        # the text of the notes only: types, beats, lengths and pitches stay
+        self.assertEqual(lines[6:12], [": 0 4 5 Ti", ": 4 4 7 khiy", "* 8 2 9  dom", "- 12", "F 14 2 0  ~",
+                                      "R 16 2 0  Yeye"])
+        self.assertEqual([line for line in lines if line.startswith("#") and "TITLE" not in line],
+                         [line for line in self._read(self.chart) if line.startswith("#") and "TITLE" not in line])
+
+    def test_the_chart_itself_is_not_changed(self):
+        self._write(CHART)
+        romanized_chart(self.chart, "ru")
+        self.assertEqual("\n".join(self._read(self.chart)), CHART)
+
+    def test_a_chart_in_latin_letters_has_no_twin(self):
+        self._write(CHART.replace("Ти", "Ti").replace("хий", "khiy").replace(" дом", " dom").replace("Ее", "Ee")
+                    .replace("Тихий дом", "Tikhiy dom").replace("Иван", "Ivan"))
+        self.assertIsNone(romanized_chart(self.chart))
+        self.assertEqual(os.listdir(self.folder.name), [os.path.basename(self.chart)])
+
+    def test_line_ends_of_the_chart_stay(self):
+        self._write(CHART, "\r\n")
+        lines = self._read(romanized_chart(self.chart, "ru"))
+        self.assertTrue(all(line.endswith("\r") for line in lines[:-1]))
+        self.assertEqual(lines[1], "#TITLE:Тихий дом" + ROMANIZED_SUFFIX + "\r")
+        self.assertEqual(lines[6], ": 0 4 5 Ti\r")
+
+    def test_writing_prints_where_and_says_when_nothing_is_written(self):
+        self._write(CHART)
+        self.assertIsNotNone(write_romanized_chart(self.chart, "ru"))
+        self._write("#TITLE:x\n: 0 4 5 La\nE\n")
+        self.assertIsNone(write_romanized_chart(self.chart))
+
+
+if __name__ == "__main__":
+    unittest.main()

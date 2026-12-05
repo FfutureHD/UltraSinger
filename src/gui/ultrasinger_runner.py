@@ -572,6 +572,7 @@ class UltraSingerRunner(QObject):
             # e.g. from a hand-edited queue file: the CLI would stop instead of converting
             logger.warning("Pitch context %r is not off, balanced or strong; using off", pitch_context)
         args.extend(gui_args(config, "--golden_notes"))
+        args.extend(gui_args(config, "--romanize"))
         if config.get("vocal_runs_as_notes"):
             args.append("--vocal_runs_as_notes")
             threshold = config.get("vocal_runs_threshold", 1.0)

@@ -812,6 +812,16 @@ class TestSplitArgs:
         assert seen == [["--segmentation_model", r"D:\Seg\model.pt"]]
 
 
+class TestSongOutputTxt:
+    def test_the_romanized_twin_is_no_chart_to_score(self, tmp_path):
+        chart = tmp_path / "A - B.txt"
+        chart.write_text("#TITLE:B\n", encoding="utf-8")
+        twin = tmp_path / "A - B [romanized].txt"
+        twin.write_text("#TITLE:B [romanized]\n", encoding="utf-8")
+        os.utime(chart, (1, 1))  # the twin is the newer file
+        assert cb._song_output_txt(tmp_path) == chart
+
+
 class TestPrune:
     def test_keeps_only_txt_and_json(self, tmp_path):
         song = tmp_path / "out" / "Artist - Title"

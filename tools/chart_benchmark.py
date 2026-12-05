@@ -811,7 +811,8 @@ def choose_input(song: dict) -> Path:
 
 def _song_output_txt(out_dir: Path) -> Path | None:
     txts = [p for p in out_dir.rglob("*.txt")
-            if "cache" not in p.parts and not p.name.endswith("_info.txt")]
+            if "cache" not in p.parts and not p.name.endswith("_info.txt")
+            and not p.stem.endswith(" [romanized]")]  # the twin of --romanize is no chart to score
     return max(txts, key=lambda p: p.stat().st_mtime) if txts else None
 
 

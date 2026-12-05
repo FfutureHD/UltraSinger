@@ -89,6 +89,14 @@ class TestGreek(unittest.TestCase):
         self.assertEqual(_one("ντομάτα"), "domata")
         self.assertEqual(_one("πόντος"), "pondos")
 
+    def test_marks_that_keep_two_vowels_apart(self):
+        self.assertEqual(_one("τσάι"), "tsai")
+        self.assertEqual(_one("πλάι"), "plai")
+        self.assertEqual(_one("ρολόι"), "roloi")
+        self.assertEqual(_one("ΐ"), "i")
+        self.assertEqual(_one("καί"), "ke")
+        self.assertEqual(_one("ούτε"), "oute")
+
     def test_au_and_eu_follow_the_next_sound(self):
         self.assertEqual(_one("αυτό"), "afto")
         self.assertEqual(_one("ευχαριστώ"), "efcharisto")

@@ -466,7 +466,7 @@ in the console lines (`_detect_stage`): the lines it looks for stay.
 
 - **Status:** done
 - **Depends on:** —
-- **Areas:** `src/modules/romanization.py`, `src/modules/Ultrastar/ultrastar_writer.py`, `src/modules/options.py`, `src/modules/common_print.py`, `src/gui/settings_tab.py`, `README.md`
+- **Areas:** `src/modules/romanization.py`, `src/UltraSinger.py`, `src/Settings.py`, `src/modules/options.py`, `src/gui/settings_tab.py`, `src/gui/config.py`, `src/gui/ultrasinger_runner.py`, `README.md`
 - **Changes charts:** no — the chart stays as it is; the option `--romanize` (off by default) writes a second file
 - **Needs the owner:** —
 

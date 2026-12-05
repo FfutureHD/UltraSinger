@@ -322,7 +322,7 @@ nowhere; `timer.py` is used nowhere; `MidiCreator` is an empty class. Search
 
 ### T3 · One place for the version
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** S0
 - **Areas:** `pyproject.toml`, `src/Settings.py`
 - **Changes charts:** no

@@ -760,6 +760,17 @@ OPTIONS: tuple[Option, ...] = (
             "in each tenth of the song, so they do not pile up in one section."
         )),
     ),
+    *_section("romanized chart",
+        Option("--romanize", "romanize", gui=GuiMapping("romanize"),
+               help=(
+            "Write a second chart, \"<name> [romanized].txt\", next to the first: the same\n"
+            "notes and timing, the lyrics in Latin letters, so that a song in a script\n"
+            "UltraStar Deluxe does not show well can be sung by anyone. Cyrillic (Russian,\n"
+            "Ukrainian, Belarusian, Bulgarian, Serbian, Macedonian) and Greek so far, in\n"
+            "the spelling of community charts (zh, kh, ch, sh, ts, yu, ya). Lyrics in\n"
+            "Latin letters get no second chart. Disabled by default."
+        )),
+    ),
     *_section("vocal runs",
         Option("--vocal_runs_as_notes", "vocal_runs_as_notes",
                help=(

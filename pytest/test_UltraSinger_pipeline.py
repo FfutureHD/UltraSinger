@@ -94,7 +94,7 @@ def _run(process_data, pitched_data, transcribe, *, early_lyrics=None, fast_lang
         ptakf_refit=False, calculate_score=False, golden_notes=False, create_plot=False, create_midi=False,
         write_settings_info=False, remote_stt=False, llm_correct_lyrics=False, keep_numbers=False,
         cache_folder=None, keep_cache=False, use_separated_vocal=True, create_karaoke=True,
-        check_synced_lyrics=False,
+        check_synced_lyrics=False, romanize=False,
     )
     input_is_ultrastar_txt = settings_values.pop("input_file_is_ultrastar_txt", False)
     values.update(settings_values)
@@ -164,6 +164,27 @@ class TestEmptyTranscription(unittest.TestCase):
             _run(_process_data(), _pitch_track([]), _transcription([], "en"))
         self.assertEqual(stop.exception.exit_code, 1)
         self.assertIn("no notes to write", stop.exception.message)
+
+
+class TestRomanizedChart(unittest.TestCase):
+    """--romanize writes the romanized twin of the finished chart, in the language of the song."""
+
+    def _run_with(self, **settings_values):
+        words = [("Привет ", 0.0, 0.5), ("мир ", 0.6, 1.0)]
+        pitched = _pitch_track([(0.0, 0.5, "C4"), (0.6, 1.0, "D4")])
+        with patch.object(us, "write_romanized_chart") as write:
+            _run(_process_data(), pitched, _transcription(words, "ru"), bpm_override=60.0, **settings_values)
+        return write
+
+    def test_the_chart_is_romanized_when_asked(self):
+        write = self._run_with(romanize=True)
+        write.assert_called_once()
+        chart, language = write.call_args.args
+        self.assertTrue(chart.endswith("song.txt"))
+        self.assertEqual(language, "ru")
+
+    def test_no_second_chart_by_default(self):
+        self._run_with().assert_not_called()
 
 
 class TestReferenceRecoveredAfterLanguageCorrection(unittest.TestCase):

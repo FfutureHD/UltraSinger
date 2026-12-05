@@ -114,6 +114,9 @@ class Settings:
     # Golden notes (bonus notes worth double score in-game)
     golden_notes = False  # Mark 10 held notes (long, sung on pitch) as golden "*" bonus notes (disabled by default: changes score distribution)
 
+    # Romanized chart (lyrics in Latin letters, as a second chart next to the first)
+    romanize = False  # Write "<name> [romanized].txt" with the lyrics of Cyrillic and Greek songs in Latin letters
+
     # Vocal runs, riffs and acrobatics as notes (harder to sing; professional charts mostly keep one held note)
     vocal_runs_as_notes = False  # Split a held note where the singing briefly flips to another pitch and back
     vocal_runs_threshold: float = 1.0  # Semitones the singing leaves the held pitch by to count as a flip (lower finds more)

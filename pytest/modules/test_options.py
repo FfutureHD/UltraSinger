@@ -50,8 +50,10 @@ def _same(argv: list[str]) -> None:
     assert new == old, argv
 
 
+# Options made after the legacy parser was frozen: it does not know them (they have tests of their own)
+NEWER_FLAGS = {"--romanize"}
 # the short ones are -a (does nothing now), -m, -v and the two of the input
-FLAGS = [flag for option in options.OPTIONS for flag in option.flags if flag != "-a"]
+FLAGS = [flag for option in options.OPTIONS for flag in option.flags if flag != "-a" and flag not in NEWER_FLAGS]
 
 
 @pytest.mark.parametrize("flag", FLAGS)
@@ -67,12 +69,21 @@ def test_every_option_as_before(flag):
 
 def _unique_prefixes():
     longs = [flag for flag in options.OPTION_BY_FLAG if flag.startswith("--")]
-    for flag in longs:
+    for flag in (flag for flag in longs if flag not in NEWER_FLAGS):
         for length in range(3, len(flag) + 1):
             prefix = flag[:length]
             if sum(other.startswith(prefix) for other in longs) == 1:
                 yield prefix
                 break
+
+
+def test_romanize_is_a_flag_that_is_off_by_default():
+    assert not Settings.romanize
+    _outcome(init_settings, ["-i", "a.mp3"])
+    assert cli_settings.romanize is False
+    _outcome(init_settings, ["-i", "a.mp3", "--romanize"])
+    assert cli_settings.romanize is True
+    _outcome(init_settings, ["-i", "a.mp3"])  # the settings are the defaults again
 
 
 @pytest.mark.parametrize("prefix", sorted(_unique_prefixes()))
@@ -206,6 +217,9 @@ def test_retired_and_deprecated_options_stay_out_of_the_help():
     ({"whisper_compute_type": "int8"}, "--whisper_compute_type", ["--whisper_compute_type", "int8"]),
     ({"whisper_compute_type": ""}, "--whisper_compute_type", []),
     ({"ffmpeg_path": "/bin/ffmpeg"}, "--ffmpeg", ["--ffmpeg", "/bin/ffmpeg"]),
+    ({"romanize": True}, "--romanize", ["--romanize"]),
+    ({"romanize": False}, "--romanize", []),
+    ({}, "--romanize", []),
 ])
 def test_gui_args(config, flag, expected):
     assert options.gui_args(config, flag) == expected

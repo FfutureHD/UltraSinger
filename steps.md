@@ -462,6 +462,59 @@ the gaps, and benchmark remote against local transcription on the CPU set.
 The "todo: Progress?" places get progress output. The GUI finds its stages
 in the console lines (`_detect_stage`): the lines it looks for stay.
 
+### N5a · Romanized lyrics for Cyrillic and Greek, in a second chart
+
+- **Status:** done
+- **Depends on:** —
+- **Areas:** `src/modules/romanization.py`, `src/UltraSinger.py`, `src/Settings.py`, `src/modules/options.py`, `tools/chart_benchmark.py`, `src/gui/settings_tab.py`, `src/gui/config.py`, `src/gui/ultrasinger_runner.py`, `README.md`
+- **Changes charts:** no — the chart stays as it is; the option `--romanize` (off by default) writes a second file
+- **Needs the owner:** —
+
+USDX shows one text per note and has no tag for a second line, and its
+bundled fonts cover few scripts. With `--romanize` a second chart
+(`<name> [romanized].txt`) is written next to the first: the same notes and
+timing, the lyrics in Latin letters. This step makes the module, the option
+and the second file, with letter tables for Cyrillic (Russian, Ukrainian,
+Belarusian, Bulgarian, Serbian, Macedonian) and Greek in the spelling the charters of the library
+use; text in the Latin script is left as it is.
+
+### N5b · Romanized lyrics for Japanese
+
+- **Status:** todo
+- **Depends on:** N5a
+- **Areas:** `src/modules/romanization.py`, `pyproject.toml`, `uv.lock`, `README.md`
+- **Changes charts:** no
+- **Needs the owner:** the romanization library (`cutlet` or `pykakasi`, CLAUDE.md "Dependencies"); the CPU run that scores it against the romaji of the library songs
+
+Kana and kanji to romaji, a syllable to each note. The reading of a kanji
+depends on the word: scored against the roughly 1700 Japanese songs of
+`songs/own`, whose lyrics are romaji already.
+
+### N5c · Romanized lyrics for Chinese and Korean
+
+- **Status:** todo
+- **Depends on:** N5a
+- **Areas:** `src/modules/romanization.py`, `pyproject.toml`, `uv.lock`, `README.md`
+- **Changes charts:** no
+- **Needs the owner:** the libraries (`pypinyin`, a Korean romanizer; CLAUDE.md "Dependencies")
+
+Chinese as pinyin with tone marks, Korean as Revised Romanization, the way
+the library's charters write them.
+
+### N5d · Romanized lyrics for Thai, Arabic, Hebrew and Indic scripts
+
+- **Status:** todo
+- **Depends on:** N5a
+- **Areas:** `src/modules/romanization.py`, `src/modules/Speech_Recognition/phoneme_word_starts.py`, `README.md`
+- **Changes charts:** no
+- **Needs the owner:** the choice between `uroman`, an LLM and the audio's phonemes (a test run on the library's songs); a generic romanization for every other script
+
+These scripts have no fixed singing spelling, and Arabic and Hebrew leave
+the vowels out. The phoneme model of `phoneme_word_starts.py` hears the
+vowels; a test on four clips found Thai close to the charters' spelling, and
+the model drifting into Mandarin sounds in places. Every script USDX cannot
+display gets a romanization.
+
 ---
 
 ## Not planned yet

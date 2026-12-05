@@ -116,6 +116,7 @@ from modules.Ultrastar.ultrastar_txt import FILE_ENCODING, FormatVersion
 from modules.Ultrastar.coverter.ultrastar_txt_converter import from_ultrastar_txt, \
     create_ultrastar_txt_from_midi_segments, create_ultrastar_txt_from_automation
 from modules.Ultrastar.ultrastar_parser import parse_ultrastar_txt
+from modules.romanization import write_romanized_chart
 from modules.common_print import print_support, print_help, print_version
 from modules.errors import (
     EarlyExit, InputError, MissingToolError, NoNotesError, UltraSingerError, UsageError,
@@ -527,6 +528,10 @@ def run(settings: Settings) -> tuple[str, Score, Score]:
             ultrastar_writer.add_game_score_to_ultrastar_txt(
                 ultrastar_file_output, uscore_result["medium"]["total_pct"]
             )
+
+    # The chart is final: its romanized twin
+    if settings.romanize:
+        write_romanized_chart(ultrastar_file_output, process_data.media_info.language)
 
     # Create Midi
     if settings.create_midi:

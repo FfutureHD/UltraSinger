@@ -57,6 +57,7 @@ _DEFAULTS = {
     "syllable_split": False,
     "vocal_gap_fill": False,
     "golden_notes": False,
+    "romanize": False,
     "vocal_runs_as_notes": False,
     "vocal_runs_threshold": 1.0,
     "pitch_change_split": True,

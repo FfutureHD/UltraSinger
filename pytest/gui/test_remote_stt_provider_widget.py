@@ -23,6 +23,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QApplication
 
 import src.UltraSinger as us
+from modules.errors import UsageError
 from modules.Speech_Recognition.remote_stt import PROVIDERS
 from src.gui import queue_file
 from src.gui.config import _DEFAULTS, _is_secret_key
@@ -202,35 +203,36 @@ class TestRemoteSttProviderCommandLine(unittest.TestCase):
     def test_an_invalid_model_id_is_an_error(self):
         for model in ("../files", "a/b", "x?key=1"):
             with self.subTest(model=model):
-                out = io.StringIO()
-                with self.assertRaises(SystemExit) as stop, contextlib.redirect_stdout(out):
+                with self.assertRaises(UsageError) as stop:
                     init_settings(["-i", "test.mp3", "--remote_stt_gemini_model", model])
-                self.assertEqual(stop.exception.code, 1)
-                self.assertIn("is no model id for --remote_stt_gemini_model", out.getvalue())
+                self.assertEqual(stop.exception.exit_code, 1)
+                self.assertIn("is no model id for --remote_stt_gemini_model", stop.exception.message)
         settings = init_settings(["-i", "test.mp3", "--remote_stt_gemini_model", "models/gemini-2.5-flash"])
         self.assertEqual(settings.remote_stt_gemini_model, "gemini-2.5-flash")
         settings = init_settings(["-i", "test.mp3", "--remote_stt_gemini_model", ""])
         self.assertEqual(settings.remote_stt_gemini_model, "gemini-flash-latest")
 
     def test_an_unknown_provider_is_an_error(self):
-        out = io.StringIO()
-        with self.assertRaises(SystemExit) as stop, contextlib.redirect_stdout(out):
+        with self.assertRaises(UsageError) as stop:
             init_settings(["-i", "test.mp3", "--remote_stt_provider", "other"])
-        self.assertEqual(stop.exception.code, 1)
-        self.assertIn("Unknown remote STT provider 'other'", out.getvalue())
-        self.assertIn("openai-compatible, gemini", out.getvalue())
+        self.assertEqual(stop.exception.exit_code, 1)
+        self.assertIn("Unknown remote STT provider 'other'", stop.exception.message)
+        self.assertIn("openai-compatible, gemini", stop.exception.message)
 
     def test_help_readme_and_docs(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             us.print_help()
         readme = (REPO / "README.md").read_text(encoding="utf-8")
+        # (the help has a column of its own, made from the option table)
         for text in (out.getvalue(), readme):
-            self.assertIn("--remote_stt_provider        openai-compatible|gemini >> ((default) is openai-compatible)",
-                          text)
-            self.assertIn("--remote_stt_gemini_model    Model id for --remote_stt_provider gemini >> ((default) is "
-                          "gemini-flash-latest)", text)
+            self.assertRegex(text, r"--remote_stt_provider +openai-compatible\|gemini >> "
+                                   r"\(\(default\) is openai-compatible\)")
+            self.assertRegex(text, r"--remote_stt_gemini_model +Model id for --remote_stt_provider gemini >> "
+                                   r"\(\(default\) is gemini-flash-latest\)")
         self.assertIn("Privacy note: the song's audio (vocals) is uploaded to the provider.", out.getvalue())
+        # (the hosted model keeps the local transcription, which LLM lyric correction corrects)
+        self.assertIn("lyrics found before it, --remote_stt of the OpenAI-compatible provider).", out.getvalue())
         for text in (out.getvalue(), readme):
             self.assertIn("ULTRASINGER_REMOTE_STT_GEMINI_API_KEY", text)
             self.assertIn("gemini also on 503", text)

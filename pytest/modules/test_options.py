@@ -51,7 +51,8 @@ def _same(argv: list[str]) -> None:
 
 
 # Options made after the legacy parser was frozen: it does not know them (they have tests of their own)
-NEWER_FLAGS = {"--romanize", "--disable_chart_confidence", "--chart_confidence_model"}
+NEWER_FLAGS = {"--romanize", "--disable_chart_confidence", "--chart_confidence_model",
+               "--remote_stt_provider", "--remote_stt_gemini_model", "--remote_stt_gemini_api_key"}
 # the short ones are -a (does nothing now), -m, -v and the two of the input
 FLAGS = [flag for option in options.OPTIONS for flag in option.flags if flag != "-a" and flag not in NEWER_FLAGS]
 
@@ -97,6 +98,22 @@ def test_chart_confidence_is_on_by_default_and_takes_a_model_file():
     # (a missing file is no error of the options: the step says so)
     _outcome(init_settings, ["-i", "a.mp3", "--chart_confidence_model", ""])
     assert cli_settings.chart_confidence_model is None
+    _outcome(init_settings, ["-i", "a.mp3"])  # the settings are the defaults again
+
+
+def test_remote_stt_provider_and_its_model():
+    _outcome(init_settings, ["-i", "a.mp3"])
+    assert (cli_settings.remote_stt_provider, cli_settings.remote_stt_gemini_model) == (
+        "openai-compatible", "gemini-flash-latest")
+    _outcome(init_settings, ["-i", "a.mp3", "--remote_stt_provider", " Gemini ",
+                             "--remote_stt_gemini_model", "models/gemini-2.5-flash"])
+    assert (cli_settings.remote_stt_provider, cli_settings.remote_stt_gemini_model) == ("gemini", "gemini-2.5-flash")
+    # (an empty model id is the default one)
+    _outcome(init_settings, ["-i", "a.mp3", "--remote_stt_gemini_model", ""])
+    assert cli_settings.remote_stt_gemini_model == "gemini-flash-latest"
+    for argv in (["--remote_stt_provider", "other"], ["--remote_stt_gemini_model", "../files"]):
+        with pytest.raises(UsageError):
+            init_settings(["-i", "a.mp3", *argv])
     _outcome(init_settings, ["-i", "a.mp3"])  # the settings are the defaults again
 
 
@@ -236,6 +253,12 @@ def test_retired_and_deprecated_options_stay_out_of_the_help():
     ({}, "--romanize", []),
     ({"disable_chart_confidence": True}, "--disable_chart_confidence", ["--disable_chart_confidence"]),
     ({"disable_chart_confidence": False}, "--disable_chart_confidence", []),
+    ({"remote_stt_provider": "gemini"}, "--remote_stt_provider", ["--remote_stt_provider", "gemini"]),
+    ({"remote_stt_provider": "openai-compatible"}, "--remote_stt_provider", []),
+    ({}, "--remote_stt_provider", []),
+    ({"remote_stt_gemini_model": "gemini-2.5-flash"}, "--remote_stt_gemini_model",
+     ["--remote_stt_gemini_model", "gemini-2.5-flash"]),
+    ({}, "--remote_stt_gemini_model", []),
 ])
 def test_gui_args(config, flag, expected):
     assert options.gui_args(config, flag) == expected

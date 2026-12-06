@@ -14,6 +14,7 @@ from modules.console_colors import (
     cyan_highlighted,
     gold_highlighted,
 )
+from modules.Speech_Recognition.remote_stt import gives_word_times
 from modules.Speech_Recognition.text_language import CONFIDENT_AUDIO_LANGUAGE
 
 
@@ -43,6 +44,7 @@ class PlacementSteps:
     transcribe_remote: Callable
     align_plain_lyrics: Callable
     align_remote_text: Callable
+    notes_of_remote_text: Callable
     create_midi_segments_from_transcribed_data: Callable
     create_repitched_midi_segments_from_ultrastar_txt: Callable
 
@@ -72,12 +74,22 @@ def place_lyrics(process_data, settings, steps: PlacementSteps, detected_key, de
     # could be aligned
     remote_first = (not process_data.ignore_audio and settings.remote_stt
                     and not settings.disable_reference_lyrics)
+    # A provider without word times (the hosted multimodal model) replaces only
+    # the text: the local transcription runs as without remote speech-to-text
+    # (also for the language), its words place the lines of plain lyrics and of
+    # the remote text, and the remote text makes the notes only when no found
+    # lyrics could be aligned. From here on, remote_first means a provider that
+    # replaces the local transcription (the OpenAI-compatible one).
+    remote_text_only = remote_first and not gives_word_times(settings.remote_stt_provider)
+    remote_first = remote_first and not remote_text_only
 
     # Audio transcription
     # Language: --language, else the one the transcription detects (when it
     # runs); until then, and when it is skipped, a fast detection with Whisper
-    # tiny, or the video platform metadata for synced lyrics without remote
-    # speech-to-text
+    # tiny, or the video platform metadata for synced lyrics unless a remote
+    # speech-to-text provider replaces the local transcription (remote_first;
+    # the hosted-model provider does not, it follows the path without remote
+    # speech-to-text)
     if settings.language is not None:
         process_data.media_info.language = settings.language
         print(
@@ -88,7 +100,8 @@ def place_lyrics(process_data, settings, steps: PlacementSteps, detected_key, de
         print(
             f"{ULTRASINGER_HEAD} Video platform language metadata "
             f"{blue_highlighted(process_data.media_info.language)} is not used with remote "
-            f"speech-to-text: the language is detected from the singing"
+            f"speech-to-text that replaces the local transcription: the language is detected "
+            f"from the singing"
         )
     elif process_data.media_info.language:
         # Video platform metadata language already set by download_from_video_platform()
@@ -135,10 +148,13 @@ def place_lyrics(process_data, settings, steps: PlacementSteps, detected_key, de
                 # Detect language if not explicitly set and no video platform hint.
                 # Platform metadata is deliberately NOT trusted for rejecting
                 # lyrics: it reflects upload settings and is often a default
-                # (e.g. "en") for songs in other languages. With remote
-                # speech-to-text it is not used at all: no transcription replaces
-                # it later, and plain lyrics or the remote text have no line times
-                # that would show a wrong alignment.
+                # (e.g. "en") for songs in other languages. With a remote
+                # speech-to-text provider that replaces the local transcription
+                # (remote_first: the OpenAI-compatible one) it is not used at all:
+                # no transcription replaces it later, and plain lyrics or the
+                # remote text have no line times that would show a wrong
+                # alignment. The hosted-model provider follows the path without
+                # remote speech-to-text here.
                 language_is_confident = settings.language is not None
                 if (process_data.media_info.language is None
                         or (remote_first and _lang_source == "video_platform")):
@@ -274,8 +290,8 @@ def place_lyrics(process_data, settings, steps: PlacementSteps, detected_key, de
             _remote_stt_answer = "answered" if remote_transcription is not None else "failed"
 
         # Fallback: Plain lyrics alignment when no synced lyrics available.
-        # The words of the transcription, or of remote speech-to-text, give
-        # their lines times; there are none when the transcription was skipped
+        # The words of the transcription, or of a remote speech-to-text
+        # provider that replaces it, give their lines times; there are none when the transcription was skipped
         # for synced lyrics found before it that failed to align. The text of
         # synced lyrics of another recording waits for these words: they place
         # its lines, and sing what it does not have
@@ -303,6 +319,17 @@ def place_lyrics(process_data, settings, steps: PlacementSteps, detected_key, de
                 print(f"{ULTRASINGER_HEAD} Plain lyrics alignment failed: {e}")
                 process_data.record_failure("plain lyrics alignment", e, "the standard pipeline")
                 print(f"{ULTRASINGER_HEAD} Falling back to standard pipeline")
+
+        # A remote text without word times, placed by the words of the local
+        # transcription (it ran: no synced lyrics were found before it)
+        if not reference_first_used and remote_text_only and not whisper_skipped:
+            remote_segments, _remote_stt_answer, _lang_source = steps.notes_of_remote_text(
+                process_data, settings, _lang_source, allowed_notes_for_key)
+            if remote_segments:
+                process_data.midi_segments = remote_segments
+                reference_first_used = True
+                _remote_stt_used = True
+                process_data.transcribed_data = steps.transcribed_data_of(process_data.midi_segments)
 
         # Remote STT fallback: an external OpenAI-compatible speech-to-text
         # API supplies the text, which is then aligned locally via the exact
@@ -335,8 +362,9 @@ def place_lyrics(process_data, settings, steps: PlacementSteps, detected_key, de
                 print(f"{ULTRASINGER_HEAD} Falling back to local Whisper")
 
         if not reference_first_used:
-            # If the transcription was skipped (synced lyrics found early, or
-            # remote speech-to-text) but nothing could be aligned, run it now
+            # If the transcription was skipped (synced lyrics found early, or a
+            # remote speech-to-text provider that replaces it) but nothing could
+            # be aligned, run it now
             if whisper_skipped:
                 print(f"{ULTRASINGER_HEAD} Running Whisper as fallback")
                 initial_language = process_data.media_info.language
@@ -440,6 +468,17 @@ def place_lyrics(process_data, settings, steps: PlacementSteps, detected_key, de
                     except Exception as e:
                         print(f"{ULTRASINGER_HEAD} Lyrics alignment retry also failed: {e}")
                         process_data.record_failure("lyrics alignment retry", e, "no retry")
+
+                # A remote text without word times, now that the transcription
+                # ran for the synced lyrics that failed to align
+                if not reference_first_used and remote_text_only and _remote_stt_answer is None:
+                    remote_segments, _remote_stt_answer, _lang_source = steps.notes_of_remote_text(
+                        process_data, settings, _lang_source, allowed_notes_for_key)
+                    if remote_segments:
+                        process_data.midi_segments = remote_segments
+                        reference_first_used = True
+                        _remote_stt_used = True
+                        process_data.transcribed_data = steps.transcribed_data_of(process_data.midi_segments)
 
                 # Run the intermediate steps we skipped (not for the notes of a
                 # recovered reference pipeline: they are final, as in its first try)

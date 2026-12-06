@@ -493,12 +493,12 @@ _MULTIMODAL = RemoteTranscription("hello world\nagain", segments=["hello world",
 def _local_transcription(plain_lyrics=None):
     """A fake TranscribeAudio that also keeps its words (as the real one does), and
     whose lyrics lookup found ``plain_lyrics``."""
-    def transcribe(process_data):
+    def transcribe(process_data, settings):
         process_data.transcribed_data = [_syllable(*word) for word in _LOCAL_WORDS]
         process_data.transcription_words = [(w.strip(), a, b) for w, a, b in _LOCAL_WORDS]
         if plain_lyrics:
             process_data.plain_lyrics = plain_lyrics
-        if us.settings.language is None:
+        if settings.language is None:
             process_data.media_info.language = "en"
         return None, None
     return transcribe
@@ -562,6 +562,24 @@ class TestRemoteSpeechToTextWithoutWordTimes(unittest.TestCase):
         self.assertIn("Remote STT unavailable — keeping the local transcription", out)
         self.assertIn("Pipeline:                 Standard transcription", info)
         self.assertIn("Used this run:            asked, no usable answer (see the console)", info)
+        # (a failed answer is no failure of the run, as for the OpenAI-compatible provider)
+        self.assertNotIn("  remote speech-to-text", out)
+
+    def test_a_failed_alignment_of_its_text_is_a_failure(self):
+        def fail(**kwargs):
+            raise RuntimeError("no alignment model")
+        notes, out, info, _ = self._gemini_run(_MULTIMODAL, plain_align=fail)
+        self.assertEqual([n[0] for n in notes], ["one ", "two "])
+        self.assertIn("Remote STT alignment failed: no alignment model — keeping the local transcription", out)
+        self.assertIn("remote speech-to-text alignment: no alignment model -> the local transcription", out)
+        self.assertIn("Used this run:            asked, its answer not used", info)
+
+    def test_an_alignment_of_its_text_without_notes_is_no_failure(self):
+        notes, out, info, _ = self._gemini_run(_MULTIMODAL, plain_align=lambda **kwargs: ([], None))
+        self.assertEqual([n[0] for n in notes], ["one ", "two "])
+        self.assertIn("Remote STT alignment produced no segments — keeping the local transcription", out)
+        self.assertNotIn("  remote speech-to-text", out)
+        self.assertIn("Used this run:            asked, its answer not used", info)
 
     def test_plain_lyrics_are_placed_by_the_local_words_and_no_audio_is_sent(self):
         notes, _, info, mocks = self._gemini_run(_MULTIMODAL, transcribe=_local_transcription("hello world"))
@@ -617,11 +635,11 @@ class TestRemoteSpeechToTextWithoutWordTimes(unittest.TestCase):
                 patch.object(us.settings, "remote_stt", True), \
                 patch.object(us.settings, "remote_stt_provider", "gemini"):
             process_data.transcription_words = [("hello", 1.0, 1.4)]
-            self.assertEqual(us._words_to_check_synced_lyrics(process_data), [("hello", 1.0, 1.4)])
+            self.assertEqual(us._words_to_check_synced_lyrics(process_data, us.settings), [("hello", 1.0, 1.4)])
             process_data.transcription_words = None
             with patch.object(us, "transcribe_audio", side_effect=RuntimeError("no GPU")), \
                     contextlib.redirect_stdout(io.StringIO()):
-                self.assertIsNone(us._words_to_check_synced_lyrics(process_data))
+                self.assertIsNone(us._words_to_check_synced_lyrics(process_data, us.settings))
             self.assertEqual(process_data.synced_lyrics_check, "no (the transcription failed)")
 
 

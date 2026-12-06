@@ -37,6 +37,12 @@ _app = QApplication.instance() or QApplication([])
 REPO = Path(__file__).resolve().parents[2]
 
 
+def PD(output_folder):
+    """Process data of a conversion that writes into ``output_folder``."""
+    from src.modules.ProcessData import ProcessData
+    return ProcessData(output_folder_path=output_folder)
+
+
 def _cli(args: list[str]) -> list[str]:
     return args[args.index("-i"):] if "-i" in args else ["-i", "test.mp3"] + args
 
@@ -248,7 +254,7 @@ class TestRemoteSttProviderInfoFile(unittest.TestCase):
                 patch.object(us.settings, "remote_stt", True), \
                 patch.object(us.settings, "remote_stt_provider", provider), \
                 contextlib.redirect_stdout(io.StringIO()):
-            us._write_settings_info_file(folder, None, None, **kwargs)
+            us._write_settings_info_file(PD(folder), us.settings, None, None, **kwargs)
             with open(os.path.join(folder, "ultrasinger_parameter.info"), encoding="utf-8") as f:
                 return f.read()
 

@@ -58,8 +58,7 @@ flowchart LR
   C3 --> N3
   S3 --> N3
   C4 --> N4
-  U1 --> U2
-  U1 --> U7
+  U1 --> U2 --> U7
   S3 --> U3
   S3 --> U4
   S3 --> U5
@@ -460,22 +459,23 @@ its own); a step for code of another repository gets `Model: Opus` (the owner
 may drop it for one step when saying yes). The board shows and checks the
 field: `status` marks such steps `[Opus]`, `register` takes the session's
 model (`--model`, matched without regard to case, replaced by `register
---again`), and `claim` refuses a step
-marked Opus unless the agent registered with `--model opus` (a missing model
-is refused too, and `--force` does not skip it). CLAUDE.md's workflow gets the
-check, and its register command `--model`.
+--again`), and `claim` refuses a step marked Opus unless the agent registered
+with `--model opus` (a missing model is refused too, and `--force` does not
+skip it). CLAUDE.md's workflow gets the check, and its register command
+`--model`.
 
 ### U7 · Our changes offered to MrDix
 
 - **Status:** todo
-- **Depends on:** U1
+- **Depends on:** U1, U2
 - **Areas:** `steps.md` (its `offer/` branches are not merged into `main`)
 - **Changes charts:** no
 - **Needs the owner:** reviews MrDix's new pull requests, if there are any, before anything is offered; picks what is offered and which goes first; says yes to each pull request opened in MrDix's repository
 - **Model:** Opus — code of another fork
 
 MrDix's fork has none of this fork's own work: the code of this repository's
-pull requests #1–#16 and U1's port of his #230. His repository takes no
+pull requests #1–#16 and U1's port of his #230. It waits for U2, which
+watches the pull requests offered to MrDix (the owner's decision). His repository takes no
 issues and no discussions, and all of its pull requests are his own: what is
 offered is offered as a pull request. Once for now (the owner's decision):
 whether later steps are offered too is decided when MrDix has answered.
@@ -508,8 +508,8 @@ whether later steps are offered too is decided when MrDix has answered.
   diff mrdix/main...offer/<topic>`; then it is pushed (`git push -u origin
   offer/<topic>`) and opened with `gh pr create -R MrDix/UltraSinger --head
   FfutureHD:offer/<topic>`, titled and described in MrDix's style, the first
-  one with the list of what else there is. The
-  step's own pull request here sets its Status.
+  one with the list of what else there is. The step's own pull request here
+  sets its Status.
 
 Done when the first pull request is open in MrDix's repository, with the
 list of what else there is; the handover gives its link. What follows (his

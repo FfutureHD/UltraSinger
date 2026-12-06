@@ -57,7 +57,7 @@ run), `library/` (the sets of [benchmark-library.md](benchmark-library.md)) and
 
 ```commandline
 # once per set: pick the songs (the sets themselves stay fixed; --resample picks again)
-python tools/remote_benchmark.py sample --set full-set
+python tools/remote_benchmark.py sample --set full-set   # cpu-set, full-set or research-set
 
 # the baseline, then a branch against it, on the first 3 songs of the set
 python tools/remote_benchmark.py run main --label baseline --count 3

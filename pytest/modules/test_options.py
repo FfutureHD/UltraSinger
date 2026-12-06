@@ -51,7 +51,7 @@ def _same(argv: list[str]) -> None:
 
 
 # Options made after the legacy parser was frozen: it does not know them (they have tests of their own)
-NEWER_FLAGS = {"--romanize"}
+NEWER_FLAGS = {"--romanize", "--disable_chart_confidence", "--chart_confidence_model"}
 # the short ones are -a (does nothing now), -m, -v and the two of the input
 FLAGS = [flag for option in options.OPTIONS for flag in option.flags if flag != "-a" and flag not in NEWER_FLAGS]
 
@@ -83,6 +83,20 @@ def test_romanize_is_a_flag_that_is_off_by_default():
     assert cli_settings.romanize is False
     _outcome(init_settings, ["-i", "a.mp3", "--romanize"])
     assert cli_settings.romanize is True
+    _outcome(init_settings, ["-i", "a.mp3"])  # the settings are the defaults again
+
+
+def test_chart_confidence_is_on_by_default_and_takes_a_model_file():
+    assert Settings.chart_confidence is True and Settings.chart_confidence_model is None
+    _outcome(init_settings, ["-i", "a.mp3"])
+    assert cli_settings.chart_confidence is True
+    assert cli_settings.chart_confidence_model is None
+    _outcome(init_settings, ["-i", "a.mp3", "--disable_chart_confidence", "--chart_confidence_model", "cc.npz"])
+    assert cli_settings.chart_confidence is False
+    assert cli_settings.chart_confidence_model == "cc.npz"
+    # (a missing file is no error of the options: the step says so)
+    _outcome(init_settings, ["-i", "a.mp3", "--chart_confidence_model", ""])
+    assert cli_settings.chart_confidence_model is None
     _outcome(init_settings, ["-i", "a.mp3"])  # the settings are the defaults again
 
 
@@ -220,6 +234,8 @@ def test_retired_and_deprecated_options_stay_out_of_the_help():
     ({"romanize": True}, "--romanize", ["--romanize"]),
     ({"romanize": False}, "--romanize", []),
     ({}, "--romanize", []),
+    ({"disable_chart_confidence": True}, "--disable_chart_confidence", ["--disable_chart_confidence"]),
+    ({"disable_chart_confidence": False}, "--disable_chart_confidence", []),
 ])
 def test_gui_args(config, flag, expected):
     assert options.gui_args(config, flag) == expected

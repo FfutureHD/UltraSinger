@@ -1,14 +1,17 @@
-"""Tests for the chart confidence step of the conversion (UltraSinger._chart_confidence) and its info line."""
+"""Tests for the chart confidence step of the conversion (UltraSinger._chart_confidence), its info line
+and the failures it records."""
 
 from __future__ import annotations
 
 import contextlib
+import functools
 import io
 import os
 import re
 import sys
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest.mock import patch
 
@@ -20,7 +23,8 @@ import src.UltraSinger as us
 from confidence_test_helpers import CHART, Pitched, frames_for, tiny_model, write_chart
 from modules.Confidence import pipeline_numbers
 from modules.Confidence.chart_confidence import ChartConfidence, LineConfidence, sidecar_path
-from modules.ProcessData import ProcessData
+from modules.Confidence.model import fetch_chart_confidence_model
+from modules.ProcessData import Failure, ProcessData
 
 ON_PITCH = CHART.replace(": 4 4 14 two", ": 4 4 12 two")
 
@@ -32,7 +36,7 @@ def _plain(text: str) -> str:
 @contextlib.contextmanager
 def _settings(**values):
     defaults = {"chart_confidence": True, "chart_confidence_model": None, "segmentation_model": None,
-                "segmentation_model_repo": None, "segmentation_model_token": None, "ignore_audio": False}
+                "segmentation_model_repo": None, "segmentation_model_token": None}
     with contextlib.ExitStack() as stack:
         for name, value in {**defaults, **values}.items():
             stack.enter_context(patch.object(us.settings, name, value))
@@ -57,10 +61,12 @@ class TestChartConfidenceStep(unittest.TestCase):
         pipeline_numbers.reset()
         self._folder.cleanup()
 
-    def _run(self, frames="own", model_segmentation_used=True, notes_refit=False, uscore=None, **settings_values):
+    def _run(self, frames="own", model_segmentation_used=True, notes_refit=False, uscore=None, ignore_audio=False,
+             **settings_values):
         out = io.StringIO()
+        self.process_data.ignore_audio = ignore_audio
         with _settings(**settings_values), contextlib.redirect_stdout(out):
-            result = us._chart_confidence(self.process_data, str(self.txt),
+            result = us._chart_confidence(self.process_data, us.settings, str(self.txt),
                                           self.frames if frames == "own" else frames,
                                           model_segmentation_used, notes_refit, uscore)
         return result, _plain(out.getvalue())
@@ -158,13 +164,123 @@ class TestChartConfidenceStep(unittest.TestCase):
         self.assertIn("Warning:", out)
 
 
+class TestChartConfidenceFailures(unittest.TestCase):
+    """What went wrong is recorded as a failure of the conversion (R1); what the
+    settings or the song rule out is only told."""
+
+    NOT_RATED = "the chart is not rated"
+    tearDown = TestChartConfidenceStep.tearDown
+    _run = TestChartConfidenceStep._run
+
+    def setUp(self):
+        TestChartConfidenceStep.setUp(self)
+        self.cache = self.folder / "cache"
+
+    def _fetch_into_the_test_cache(self):
+        # the model's own fetch, with its cache in the test folder
+        return patch("modules.Confidence.model.fetch_chart_confidence_model",
+                     functools.partial(fetch_chart_confidence_model, cache=self.cache))
+
+    def test_a_rated_chart_has_no_failure(self):
+        result, _ = self._run(chart_confidence_model=str(self.model), segmentation_model="s.pt")
+        self.assertIsInstance(result, ChartConfidence)
+        self.assertEqual(self.process_data.failures, [])
+
+    def test_what_the_settings_rule_out_is_no_failure(self):
+        cases = (
+            {"model_segmentation_used": False, "chart_confidence_model": str(self.model)},
+            {"ignore_audio": True, "chart_confidence_model": str(self.model)},
+            {"notes_refit": True, "chart_confidence_model": str(self.model)},
+            {"segmentation_model": "s.pt"},  # no model set
+        )
+        for kwargs in cases:
+            with self.subTest(kwargs=kwargs):
+                result, _ = self._run(**kwargs)
+                self.assertTrue(result.startswith("not estimated - "))
+                self.assertEqual(self.process_data.failures, [])
+
+    def test_what_the_song_rules_out_is_no_failure(self):
+        times, f0_hz, f0_conf, _ = frames_for()
+        sung = self.process_data.pitched_data
+        no_notes = "#TITLE:Test\n#ARTIST:Nobody\n#BPM:150\n#GAP:0\nE\n"
+        cases = (
+            ("fcpe", Pitched(np.asarray(times) * 0.625, f0_hz, f0_conf), ON_PITCH),  # 10 ms frames
+            ("no notes", sung, no_notes),
+        )
+        for name, pitched, chart in cases:
+            with self.subTest(name):
+                self.process_data.pitched_data = pitched
+                write_chart(self.folder, chart)
+                result, _ = self._run(chart_confidence_model=str(self.model), segmentation_model="s.pt")
+                self.assertTrue(result.startswith("not estimated - "), result)
+                self.assertEqual(self.process_data.failures, [])
+
+    def test_lost_frames_of_the_model(self):
+        self._run(frames=None, chart_confidence_model=str(self.model), segmentation_model="s.pt")
+        self.assertEqual(self.process_data.failures, [
+            Failure("chart confidence", "what the segmentation model saw could not be kept", self.NOT_RATED)])
+
+    def test_a_local_model_file_that_is_missing_or_no_model(self):
+        no_model = self.folder / "no_model.npz"
+        np.savez(no_model, something=np.zeros(3))
+        for path in (self.folder / "missing.npz", no_model):
+            with self.subTest(path=path.name):
+                self.process_data.failures.clear()
+                result, _ = self._run(chart_confidence_model=str(path), segmentation_model="s.pt")
+                self.assertEqual([(f.step, f.used_instead) for f in self.process_data.failures],
+                                 [("chart confidence", self.NOT_RATED)])
+                self.assertEqual(self.process_data.failures[0].error, result.removeprefix("not estimated - "))
+
+    def test_a_repository_without_the_model_is_no_failure(self):
+        missing = urllib.error.HTTPError("https://api.github.com", 404, "Not Found", None, None)
+        with self._fetch_into_the_test_cache(), patch("modules.repository.remote_file", side_effect=missing):
+            for _ in range(2):  # asked, then remembered
+                result, _ = self._run(segmentation_model_repo="owner/repo")
+                self.assertIn("no chart_confidence.npz", result)
+        self.assertEqual(self.process_data.failures, [])
+
+    def test_a_repository_that_cannot_be_reached(self):
+        with self._fetch_into_the_test_cache(), \
+                patch("modules.repository.remote_file", side_effect=urllib.error.URLError("no network")):
+            result, _ = self._run(segmentation_model_repo="owner/repo")
+        self.assertIn("could not be reached", result)
+        self.assertEqual(self.process_data.failures, [
+            Failure("chart confidence model", result.removeprefix("not estimated - "), self.NOT_RATED)])
+
+    def test_a_download_that_fails(self):
+        with self._fetch_into_the_test_cache(), patch("modules.repository.remote_file"), \
+                patch("modules.repository.fetch_file", return_value=None):
+            result, _ = self._run(segmentation_model_repo="owner/repo")
+        self.assertEqual(result, "not estimated - no model could be had from the repository "
+                                 "owner/repo/chart_confidence.npz")
+        self.assertEqual([f.step for f in self.process_data.failures], ["chart confidence model"])
+
+    def test_an_estimate_that_fails(self):
+        for target in ("modules.Confidence.chart_confidence.rate", "modules.Confidence.chart_confidence.estimate"):
+            with self.subTest(target=target), patch(target, side_effect=RuntimeError("boom")):
+                self.process_data.failures.clear()
+                self._run(chart_confidence_model=str(self.model), segmentation_model="s.pt")
+                self.assertEqual([(f.step, f.used_instead) for f in self.process_data.failures],
+                                 [("chart confidence", self.NOT_RATED)])
+                self.assertIn("boom", self.process_data.failures[0].error)
+
+    def test_a_file_next_to_the_chart_that_cannot_be_written(self):
+        with patch("modules.Confidence.chart_confidence.write_sidecar", side_effect=PermissionError("read-only")):
+            result, out = self._run(chart_confidence_model=str(self.model), segmentation_model="s.pt")
+        self.assertIsInstance(result, ChartConfidence)
+        self.assertIn("Warning: the chart confidence file could not be written (PermissionError('read-only'))", out)
+        self.assertEqual(self.process_data.failures, [
+            Failure("chart confidence file", "read-only", "the rating only in the log and the info file")])
+
+
 class TestChartConfidenceInfoLine(unittest.TestCase):
     """The settings info file says what the estimate was, or why there is none."""
 
     def _info(self, result=None, **settings_values):
         with tempfile.TemporaryDirectory() as folder, _settings(**settings_values), \
                 contextlib.redirect_stdout(io.StringIO()):
-            us._write_settings_info_file(folder, None, None, chart_confidence_result=result)
+            us._write_settings_info_file(ProcessData(output_folder_path=folder), us.settings, None, None,
+                                         chart_confidence_result=result)
             with open(os.path.join(folder, "ultrasinger_parameter.info"), encoding="utf-8") as f:
                 return f.read()
 
@@ -198,11 +314,11 @@ class TestChartConfidenceInfoLine(unittest.TestCase):
 class TestOptionLine(unittest.TestCase):
     def test_model_name(self):
         with _settings(chart_confidence_model="D:/Models/cc.npz"):
-            self.assertEqual(us._chart_confidence_model_name(), "cc.npz")
+            self.assertEqual(us._chart_confidence_model_name(us.settings), "cc.npz")
         with _settings(segmentation_model_repo="owner/repo"):
-            self.assertEqual(us._chart_confidence_model_name(), "repository owner/repo/chart_confidence.npz")
+            self.assertEqual(us._chart_confidence_model_name(us.settings), "repository owner/repo/chart_confidence.npz")
         with _settings():
-            self.assertIsNone(us._chart_confidence_model_name())
+            self.assertIsNone(us._chart_confidence_model_name(us.settings))
 
 
 class TestSegmentationFramesOfTheModel(unittest.TestCase):

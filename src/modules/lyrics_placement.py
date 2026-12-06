@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Callable, Optional
 
+from modules.Confidence import pipeline_numbers
 from modules.console_colors import (
     ULTRASINGER_HEAD,
     blue_highlighted,
@@ -180,6 +181,7 @@ def place_lyrics(process_data, settings, steps: PlacementSteps, detected_key, de
                         + (" (it may run to check their times)"
                            if settings.check_synced_lyrics and not remote_first else "")
                     )
+                    pipeline_numbers.note(pipeline_numbers.SYNCED_LYRICS_FOUND)
             if early_plain and (whisper_skipped or remote_first):
                 use_lyrics, lyrics_language = steps.lyrics_language_check(
                     early_lyrics_info, early_plain, process_data.media_info.language, language_is_confident,

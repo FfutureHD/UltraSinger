@@ -161,7 +161,7 @@ the full set, and `docs/chart-benchmark.md` describes it.
 
 ### U1 · MrDix's changes merged in
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** C7, R1
 - **Areas:** `src/UltraSinger.py`, `src/Settings.py`, `src/modules/options.py`, `src/modules/common_print.py`, `src/modules/ProcessData.py`, `src/modules/lyrics_placement.py`, `src/modules/post_processing.py`, `src/modules/Confidence/`, `src/modules/Midi/midi_creator.py`, `src/modules/Pitcher/unpitched_notes.py`, `src/modules/Refinement/refine_from_vocal.py`, `src/modules/Segmentation/segmenter.py`, `src/modules/Speech_Recognition/Whisper.py`, `src/modules/Speech_Recognition/phoneme_word_starts.py`, `src/modules/Speech_Recognition/qwen3_asr.py`, `src/modules/Speech_Recognition/reference_lyrics_aligner.py`, `src/gui/config.py`, `src/gui/queue_file.py`, `src/gui/settings_tab.py`, `src/gui/ultrasinger_runner.py`, `tools/chart_benchmark.py`, `tools/train_chart_confidence.py`, `pytest/modules/Confidence/`, `pytest/modules/test_options.py`, `pytest/test_UltraSinger_chart_confidence.py`, `pytest/gui/test_chart_confidence_widget.py`, `pytest/gui/test_repository_plugins_widget.py`, `pytest/gui/test_segmentation_model_widget.py`, `pytest/tools/test_chart_benchmark.py`, `pytest/tools/test_train_chart_confidence.py`, `docs/chart-confidence.md`, `docs/chart-benchmark.md`, `docs/segmentation-model.md`, `README.md`, `CLAUDE.md`
 - **Changes charts:** no
@@ -230,9 +230,9 @@ licence and how its audio is obtained go into the pull request description.
 ## Track C — Code health
 
 Every step here keeps the charts byte-identical; C1 is the test that shows it.
-Module and function names stay where they are when possible, so fixes from
-upstream (rakuri255/UltraSinger) can still be carried over: code that moves
-to a new module keeps its old name importable from its old place.
+Module and function names stay where they are when possible, so changes of
+MrDix/UltraSinger, the fork this one syncs with (U1), can still be merged in:
+code that moves to a new module keeps its old name importable from its old place.
 
 ### C1 · A test that the charts stay the same
 

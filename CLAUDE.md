@@ -4,7 +4,9 @@ UltraSinger turns a song (audio, video or a video link) into an UltraStar
 karaoke chart. `src/UltraSinger.py` holds the pipeline (`run()`); the steps
 live in `src/modules/`, the desktop GUI in `src/gui/` (it runs the CLI as a
 subprocess), the benchmark and training tools in `tools/`, the tests in
-`pytest/`. This is a fork of rakuri255/UltraSinger.
+`pytest/`. This is a fork of MrDix/UltraSinger, itself a fork of
+rakuri255/UltraSinger; MrDix's is the fork to keep in step with (its
+`main` is merged in, as the remote `mrdix`).
 
 The plan is [steps.md](steps.md). Several agents work on it at the same time,
 each in a worktree of its own, and coordinate on the board
@@ -139,7 +141,10 @@ board (`--kind decision`). While you wait, you may work on another ready step.
 ## Review and merge
 
 1. Rebase on `origin/main`, run the full test suite, push the branch and open
-   the pull request with `gh pr create`. Its description: the step, what
+   the pull request with `gh pr create`. A sync branch (one that merges
+   `mrdix/main`) takes a newer `origin/main` with `git merge origin/main`
+   instead: a rebase would flatten the merge of `mrdix/main`, and git would
+   no longer know how far this fork is synced. Its description: the step, what
    changed, the tests run, the benchmark comparison (chart gate), and the
    owner's yes for dependency changes.
 2. **Two reviewer agents**, started fresh (not forks of yourself, so they do
@@ -151,7 +156,8 @@ board (`--kind decision`). While you wait, you may work on another ready step.
 3. Fix what they find, push, and let both review the changes again. After
    three rounds with blocking findings left, ask the owner.
 4. Merge yourself when both reviewers have no blocking findings and every
-   check of `gh pr checks` passes: `gh pr merge <number> --squash --delete-branch`.
+   check of `gh pr checks` passes: `gh pr merge <number> --squash --delete-branch`;
+   a sync pull request with `--merge` instead of `--squash`, for the same reason.
    Never push to `main` directly, never force-push a branch that is not yours.
 5. `finish` the step on the board (see the workflow).
 

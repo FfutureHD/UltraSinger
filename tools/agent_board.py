@@ -229,9 +229,11 @@ def _counted(count: int, thing: str) -> str:
     return f"{count} {thing}" + ("" if count == 1 else "s")
 
 
-def _model_name(model: str) -> str:
-    """A model as it is compared: its first word, whatever the case ("Opus 5.5" is opus)."""
-    return model.split()[0].casefold() if model and model.split() else ""
+def _of_model(model: str, name: str) -> bool:
+    """Whether an agent's model is the model ``name`` (a step's, as "Opus"), whatever the case and the version:
+    "Opus 5.5" and "claude-opus-5-5" are opus."""
+    name = name.split()[0].casefold() if name.split() else ""
+    return bool(name) and name in re.findall(r"[a-z]+", (model or "").casefold())
 
 
 def _age(time_text: str) -> str:
@@ -574,7 +576,7 @@ class Board:
             raise BoardError(f"{step.id} is {step.status}")
         # Not skipped by --force: the owner drops the field of the step instead
         model = self.model_of(agent)
-        if step.model and _model_name(model) != _model_name(step.model):
+        if step.model and not _of_model(model, step.model):
             registered = f"with the model {model}" if model else "without a model"
             raise BoardError(f"{step.id} is a step for {step.model} sessions (its Model in {STEPS_FILE}), and {agent} "
                              f"is registered {registered} (register --again --model ... when that is wrong)")
@@ -582,7 +584,7 @@ class Board:
         if waiting and not force:
             raise BoardError(f"{step.id} waits for {', '.join(waiting)} (--force claims it anyway, "
                              f"only when the owner said so)")
-        if not force and _model_name(model) == CHECK_MODEL:
+        if not force and _of_model(model, CHECK_MODEL):
             try:
                 forks = self.forks()
             except BoardError:
@@ -768,28 +770,30 @@ class Board:
         lines = _git("log", "--format=%H%x09%s", *args, cwd=self.cwd).splitlines()
         return [(line.split("\t", 1)[0], line.split("\t", 1)[1]) for line in lines if "\t" in line]
 
-    def _rakuri255_commits(self, *revisions: str, merged: dict[str, str]) -> list[tuple[str, str, str]]:
-        """rakuri255's commits of ``revisions``, newest first, each with the
-        number of the pull request it merged ("" for one pushed to main). A
-        pull request counts once: its merge commit, its squashed commit or the
-        commit GitHub merged it with (``merged``, for one merged by a rebase),
-        not the commits of its branch; a merge of main into itself (a git pull
-        with commits of one's own) counts as nothing."""
-        rows = [line.split("\t", 2) for line in
-                _git("log", "--format=%H%x09%P%x09%s", *revisions, cwd=self.cwd).splitlines() if line.count("\t") == 2]
-        # (the whole history, not only the first parents: a git pull puts the merged pull requests on the second)
-        in_branches = set()
-        for commit, parents, subject in rows:
-            parents = parents.split()
-            if len(parents) > 1 and (merged.get(commit) or _pull_request(subject)):
-                in_branches.update(_git("rev-list", f"{parents[0]}..{parents[1]}", cwd=self.cwd).splitlines())
-        commits = []
-        for commit, parents, subject in rows:
-            pull = merged.get(commit) or _pull_request(subject)
-            if commit in in_branches or (len(parents.split()) > 1 and not pull):
+    def _rakuri255_commits(self, head: str, *revisions: str, merged: dict[str, str]) -> list[tuple[str, str, str]]:
+        """rakuri255's commits of ``revisions`` on his main up to ``head``, newest first, each
+        with the number of the pull request it merged ("" for one pushed to
+        main). A pull request counts once: its merge commit, its squashed
+        commit or the commit GitHub merged it with (``merged``, for one merged
+        by a rebase), not the commits of its branch; a merge of main into
+        itself (a git pull with commits of one's own) counts as nothing."""
+        rows = [line.split("\t", 2) for line in _git("log", "--format=%H%x09%P%x09%s", *revisions, cwd=self.cwd).splitlines()]
+        found = {row[0]: (row[1].split(), row[2]) for row in rows if len(row) == 3}
+        # Main itself, from the head: the first parents, and both sides of a git pull (which puts the pull requests
+        # merged on GitHub on its second parent), never into a pull request's branch (where a contributor's own
+        # "Merge pull request #1 from rakuri255/main" holds all of main)
+        on_main, todo = set(), [head]
+        while todo:
+            commit = todo.pop()
+            if commit in on_main or commit not in found:
                 continue
-            commits.append((commit, subject, pull))
-        return commits
+            parents, subject = found[commit]
+            pull = merged.get(commit) or _pull_request(subject)
+            on_main.add(commit)
+            todo += parents[:1] if pull or len(parents) < 2 else parents
+        return [(commit, subject, merged.get(commit) or _pull_request(subject))
+                for commit, (parents, subject) in found.items()
+                if commit in on_main and (len(parents) < 2 or merged.get(commit) or _pull_request(subject))]
 
     def _forks_state(self) -> dict:
         try:
@@ -810,9 +814,11 @@ class Board:
                 _write_json(self.forks_file, state)
 
     def _fetch(self, *args: str) -> None:
-        # No prompt for a password or a passphrase: a fetch that needs one fails
+        # No prompt for a password or a passphrase: a fetch that needs one fails (an ssh of the user's own stays)
         env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
-        env.setdefault("GIT_SSH_COMMAND", "ssh -o BatchMode=yes")
+        if not (env.get("GIT_SSH_COMMAND") or env.get("GIT_SSH")
+                or _git("config", "core.sshCommand", cwd=self.cwd, check=False)):
+            env["GIT_SSH_COMMAND"] = "ssh -o BatchMode=yes"
         try:
             result = subprocess.run(["git", "fetch", "--quiet", "--no-tags", *args], cwd=self.cwd, capture_output=True,
                                     text=True, timeout=FETCH_TIMEOUT, env=env, stdin=subprocess.DEVNULL)
@@ -854,7 +860,10 @@ class Board:
         except ValueError:
             raise _FetchError("gh: the answer is no JSON") from None
         if not isinstance(answer, dict) or answer.get("errors") or not isinstance(answer.get("data"), dict):
-            raise _FetchError(f"GitHub: {(answer.get('errors') if isinstance(answer, dict) else None) or 'no data'}")
+            errors = answer.get("errors") if isinstance(answer, dict) else None
+            messages = [str(error.get("message", error)) if isinstance(error, dict) else str(error)
+                        for error in (errors if isinstance(errors, list) else [])]
+            raise _FetchError("GitHub: " + ("; ".join(messages) or "no data"))
         return answer["data"]
 
     def _fetch_github(self) -> dict:
@@ -932,7 +941,8 @@ class Board:
                 forks.rakuri255_rewritten = True
                 base = _git("merge-base", base, forks.rakuri255_head, cwd=self.cwd, check=False)
             revisions = [f"{base}..{forks.rakuri255_head}"] if base else ["-n", "20", forks.rakuri255_head]
-            forks.rakuri255_commits = self._rakuri255_commits(*revisions, merged=github.get("rakuri255_merged") or {})
+            forks.rakuri255_commits = self._rakuri255_commits(forks.rakuri255_head, *revisions,
+                                                              merged=github.get("rakuri255_merged") or {})
         since, seen = checked.get("github", ""), set(checked.get("commits") or [])
 
         def new(item: dict) -> bool:
@@ -978,7 +988,7 @@ class Board:
 
     def _check_model(self, agent: str) -> None:
         model = self.model_of(agent)
-        if _model_name(model) != CHECK_MODEL:
+        if not _of_model(model, CHECK_MODEL):
             registered = f"with the model {model}" if model else "without a model"
             raise BoardError(f"the check of the forks is done by an Opus session, and {agent} is registered "
                              f"{registered} (CLAUDE.md, \"Checking the forks\")")

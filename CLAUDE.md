@@ -57,8 +57,8 @@ it is kept. The full suite on main: 3826 passed, 28 skipped (Windows-only and ma
    fork; status marks it `[Opus]`) is taken only by an Opus session, never a
    Sonnet one: a session of another model takes the first ready step it may
    take. The board refuses such a step to an agent registered with another
-   model or none (its first word counts: `Opus 5.5` is opus), `--force` or
-   not.
+   model or none (whatever the version: `Opus 5.5` and `claude-opus-5-5`
+   are opus), `--force` or not.
 4. **Claim** it: `python3 tools/agent_board.py --as <name> claim <step> --worktree`.
    This makes the branch `agent/<step>-…` from `origin/main` and the worktree
    `../UltraSinger-worktrees/<step>`; a step that was given back undone
@@ -95,7 +95,7 @@ everyone. While a due check is not taken, the board refuses an Opus agent's
 claim (`--force` skips this, only when the owner says so).
 
 The check is done by an Opus session (the board refuses `--take` and
-`--checked` to an agent of another model):
+`--checked` to an agent of another model or none):
 
 1. `forks --take`, then `forks`: it fetches now and lists every commit,
    pull request and news counted.
@@ -212,9 +212,9 @@ board (`--kind decision`). While you wait, you may work on another ready step.
 
 The board keeps its state in `.git/agents/` (claims, agents, `messages.jsonl`,
 read marks, `forks.json` with the fetch times, GitHub's last answer and the
-checks of the forks), and
-rakuri255's `main` in the ref `refs/agents/rakuri255/main`. It is shared by
-all worktrees and never committed. Do not edit these files by hand; only the
+checks of the forks), and rakuri255's `main` in the ref
+`refs/agents/rakuri255/main`. It is shared by all worktrees and never
+committed. Do not edit these files by hand; only the
 owner releases a claim of another agent (`release <step> --force`), e.g. one
 left behind by a session that ended, or a check of the forks
 (`forks --release --force`).

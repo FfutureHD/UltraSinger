@@ -724,6 +724,29 @@ def test_rakuri255_pull_requests_behind_a_git_pull_are_counted(board, forks):
     assert board.forks().due == ["rakuri255: 1 merged pull request since the last check"]
 
 
+def test_rakuri255_pull_requests_are_not_hidden_by_a_contributor_who_merged_main_into_his_fork(board, forks):
+    rakuri255 = forks["rakuri255"]
+    checked = _git(rakuri255, "rev-parse", "HEAD")
+    # A contributor's fork, made before the check
+    _git(rakuri255, "checkout", "-q", "-b", "fork", checked)
+    _git(rakuri255, "checkout", "-q", "main")
+    _git(rakuri255, "checkout", "-q", "-b", "feature")
+    _commit(rakuri255, "Work")
+    _git(rakuri255, "checkout", "-q", "main")
+    _git(rakuri255, "merge", "-q", "--no-ff", "-m", "Merge pull request #10 from someone/feature", "feature")
+    _commit(rakuri255, "Bump torch")
+    # The contributor takes rakuri255's main through a pull request of his fork, then offers his work
+    _git(rakuri255, "checkout", "-q", "fork")
+    _git(rakuri255, "merge", "-q", "--no-ff", "-m", "Merge pull request #1 from rakuri255/main", "main")
+    _commit(rakuri255, "His work")
+    _git(rakuri255, "checkout", "-q", "main")
+    _git(rakuri255, "merge", "-q", "--no-ff", "-m", "Merge pull request #11 from contributor/fork", "fork")
+    board.fetch_forks(now=True)
+    assert [(subject, pull) for _, subject, pull in board.forks().rakuri255_commits] == [
+        ("Merge pull request #11 from contributor/fork", "11"), ("Bump torch", ""),
+        ("Merge pull request #10 from someone/feature", "10")]
+
+
 def test_a_pull_request_of_rakuri255_merged_by_a_rebase_is_counted_by_githubs_answer(board, forks):
     rebased = _commit(forks["rakuri255"], "Faster key detection")
     forks["github"].data = _answer(rakuri255_merged=[(9, rebased), (3, "not-in-this-history")])
@@ -795,8 +818,16 @@ def test_a_commit_pushed_to_an_offer_after_a_check_is_news_whenever_it_was_made(
     assert [(item["by"], item["oid"]) for item in board.forks().offered[0]["news"]] == [("MrDix", "c2")]
 
 
-def test_the_model_is_compared_by_its_first_word(board, steps, forks):
-    board.register("bob", model="Opus 5.5")
+@pytest.mark.parametrize("model, name, of_model", [
+    ("opus", "Opus", True), ("Opus 5.5", "Opus — code of another fork", True), ("claude-opus-5-5", "opus", True),
+    ("sonnet", "Opus", False), ("opusish", "Opus", False), ("", "Opus", False), ("opus", "", False),
+])
+def test_the_model_is_compared_by_its_name_whatever_the_version(model, name, of_model):
+    assert agent_board._of_model(model, name) is of_model
+
+
+def test_an_opus_agent_of_any_version_waits_for_a_due_check(board, steps, forks):
+    board.register("bob", model="claude-opus-5-5")
     assert board.claim("B3", "bob", steps)["agent"] == "bob"
     _commit(forks["rakuri255"], "Fix the key (#7)")
     board.fetch_forks(now=True)
@@ -851,7 +882,7 @@ def test_an_origin_not_on_github_offers_nothing(repo, board, forks):
 @pytest.mark.parametrize("out, err, code, problem", [
     ("", "error connecting to api.github.com\ncheck your internet connection", 1, "gh: error connecting to api.github.com"),
     ("not json", "", 0, "gh: the answer is no JSON"),
-    ('{"errors": [{"message": "Could not resolve"}], "data": null}', "", 0, "GitHub: [{'message': 'Could not resolve'}]"),
+    ('{"errors": [{"message": "Could not resolve"}], "data": null}', "", 0, "GitHub: Could not resolve"),
     (None, "", 0, "gh is not installed"),
 ])
 def test_githubs_answer_through_gh_and_its_failures(board, tmp_path, monkeypatch, out, err, code, problem):

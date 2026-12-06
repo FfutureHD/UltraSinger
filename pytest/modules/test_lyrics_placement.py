@@ -3,6 +3,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+from modules.Confidence import pipeline_numbers
 from modules.lyrics_placement import LyricsSource, PlacementSteps, place_lyrics
 from modules.ProcessData import MediaInfo, ProcessData
 from Settings import Settings
@@ -82,6 +83,20 @@ class TestSource(unittest.TestCase):
         self.assertTrue(placement.whisper_skipped)
         self.assertEqual(placement.lang_source, "manual")
         steps.transcribe_audio.assert_not_called()
+
+    def test_found_synced_lyrics_are_noted_for_the_chart_confidence(self):
+        found = SimpleNamespace(synced_lyrics="[00:01.00] la", plain_lyrics=None, duration=None, source="LRCLIB")
+        for lyrics, noted in ((None, False), (found, True)):
+            with self.subTest(noted=noted):
+                pipeline_numbers.reset()
+                steps = _steps(lyrics_wanted=MagicMock(return_value=True), lookup_lyrics=MagicMock(return_value=lyrics),
+                               lyrics_language_check=MagicMock(return_value=(True, None)))
+                steps.align_synced_lyrics.return_value = ["note"]
+                steps.transcribe_audio.return_value = (None, None)
+                steps.create_midi_segments_from_transcribed_data.return_value = ["note"]
+                place_lyrics(_process_data(), _settings(), steps, "C", "major")
+                self.assertEqual(pipeline_numbers.SYNCED_LYRICS_FOUND in pipeline_numbers.snapshot(), noted)
+        pipeline_numbers.reset()
 
     def test_plain_lyrics_when_the_synced_ones_do_not_align(self):
         data = _process_data()

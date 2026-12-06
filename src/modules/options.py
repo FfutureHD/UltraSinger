@@ -598,6 +598,24 @@ OPTIONS: tuple[Option, ...] = (
             "--segmentation_model_repo. Cached and checked like the segmentation model, with\n"
             "the same access token. A local --pitch_context_model file is used in its place."
         )),
+        Option("--disable_chart_confidence", "chart_confidence", const=False,
+               gui=GuiMapping("disable_chart_confidence"), help=(
+            "Do not rate the finished chart. Enabled by default: with a segmentation model and a\n"
+            "chart confidence model, the conversion tells how much agreement with a hand-made\n"
+            "chart it expects (in percent, with a traffic light: red for the charts it expects\n"
+            "among the worst fifth) and which chart lines are doubtful, by line number and first\n"
+            "words. The same is written next to the chart as \"<song> [Confidence].json\". The\n"
+            "chart itself is never changed. Without a model the conversion says so in one line."
+        )),
+        # A missing file is not fatal: the step says so and the chart is not rated
+        # (e.g. a stale path in a saved GUI config)
+        Option("--chart_confidence_model", "chart_confidence_model", _or_none,
+               help=(
+            "Path to a trained chart confidence model (.npz), made with\n"
+            "tools/train_chart_confidence.py (see docs/chart-confidence.md). No model is shipped.\n"
+            "Without it, the file chart_confidence.npz of the repository is used when one is\n"
+            "set (--segmentation_model_repo)."
+        )),
         Option("--disable_lyrics_lookup", "lyrics_lookup", const=False, gui=GuiMapping("disable_lyrics_lookup"),
                help=(
             "Disable LRCLIB lyrics lookup and correction. Lyrics lookup is enabled by default\n"

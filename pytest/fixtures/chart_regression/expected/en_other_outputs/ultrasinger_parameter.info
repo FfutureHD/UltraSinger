@@ -51,6 +51,7 @@ Generated: <time>
   Octave consistency:       False
   Segmentation model:       (none, word-based notes)
   Pitch context:            off
+  Chart confidence:         not estimated (no model)
   Freestyle detection:      True
   Noise reduction:          20 dB
   Noise floor:              -80 dB

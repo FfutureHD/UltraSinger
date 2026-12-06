@@ -416,21 +416,25 @@ steps of their own, under their upstream number, each one benchmarked.
 ### U2 · The board says when the forks are worth a look
 
 - **Status:** todo
-- **Depends on:** —
+- **Depends on:** U1
 - **Areas:** `tools/agent_board.py`, `pytest/tools/test_agent_board.py`, `CLAUDE.md`
 - **Changes charts:** no
 - **Needs the owner:** —
 
-`status` also fetches `main` of MrDix and of rakuri255, into refs of the
-board's own (no remotes in the checkout), and shows how many commits each has
-since the commit last checked: `MrDix: 12 new commits`, `rakuri255: 2 merged
-pull requests`. Past a threshold (10 commits of MrDix, any merged pull request
-of rakuri255) it says a check is due; the next free agent does the check
-before taking a step: what is new, what this fork already has, what is worth
-taking, with the owner's yes in a question dialogue, and steps for the yeses.
-A new command marks both heads as checked. The first checked heads are those
-of 2026-12-06: rakuri255 `0f3617d`, MrDix `6729071`. CLAUDE.md's workflow
-gets the check.
+`status` also shows how far the two forks have moved: `MrDix: 12 commits not
+in main`, `rakuri255: 2 merged pull requests since the last check`. MrDix is
+counted with U1's remote (`main..mrdix/main`, which the merge of a sync sets
+back to 0). rakuri255's history no longer meets main's, so it is fetched into
+refs of the board's own and counted from the head last checked; a new command
+marks its head as checked (the first: `0f3617d`, of 2026-12-06), and a checked
+head that is no longer in its history (a rewrite) counts as a check due. The
+fetch runs at most once a day (the time kept in `.git/agents/`), with a short
+timeout; offline or on an error, `status` shows the last counts and still
+works. Past a threshold (10 commits of MrDix, any merged pull request of
+rakuri255) it says a check is due; the next free agent does the check before
+taking a step: what is new, what this fork already has, what is worth taking,
+with the owner's yes in a question dialogue, and steps for the yeses.
+CLAUDE.md's workflow gets the check.
 
 ### U3 · A silence split keeps the word whole (upstream #338)
 
@@ -455,37 +459,56 @@ piece ends a word only when the syllable it came from did.
 
 `merge_syllable_segments` merges a `~` or a syllable of the same pitch into
 the note before it by setting that note's end to its own end, which shortens
-the note when the merged one ends earlier. It merges only when it extends the
-note, and keeps the later end. The guards in the MIDI export and the writer,
-the rest of #326, are here already.
+the note when the merged one ends earlier. As in #326, it merges only a note
+that ends after the start of the note before it, and keeps the later of the
+two ends. `_absorb_tilde_segments` (with `--syllable_split`, this fork's own)
+sets the end the same way and gets the same rule. The rest of #326 is not
+taken: here the MIDI export skips a note without length and the writer
+(`note_beats`) gives every note at least one beat, so none of them crashes.
 
 ### U5 · The key from the whole song (upstream #333)
 
 - **Status:** todo
 - **Depends on:** S3
 - **Areas:** `src/modules/Audio/key_detector.py`, `pytest/modules/Audio/test_key_detector.py`
-- **Changes charts:** yes — the key decides `quantize_to_key`
+- **Changes charts:** yes — the key decides the notes of `quantize_to_key` and of the vocal runs, and is written in `#TAGS`
 - **Needs the owner:** —
 
-`detect_key_from_audio` reads the first 60 seconds and compares their chroma
-with binary scale templates, which cannot tell a major key from its relative
-minor. The whole song, without its silent frames, compared with the
-Krumhansl-Schmuckler profiles. The benchmark decides whether it is merged.
+`detect_key_from_audio` reads the first 60 seconds of the denoised vocal and
+compares their chroma with binary scale templates: a song whose first minute
+is quiet or untypical gets a wrong key, and the templates often pick a key
+next to the right one. The whole song, without its silent frames, compared
+with the Krumhansl-Schmuckler profiles. A major key and its relative minor
+allow the same notes, so telling them apart changes only `#TAGS`. The
+benchmark decides whether it is merged.
 
 ### U6 · No pitches outside the singing range (upstream #334)
 
 - **Status:** todo
 - **Depends on:** S3
-- **Areas:** `src/modules/Pitcher/Pitcher.py`, `pytest/modules/Pitcher/test_pitcher.py`
+- **Areas:** `src/modules/Pitcher/Pitcher.py`, `src/modules/Midi/midi_creator.py`, `src/UltraSinger.py`, `tools/chart_benchmark.py`, `pytest/modules/Pitcher/test_pitcher.py`, `pytest/modules/Midi/test_midi_creator.py`
 - **Changes charts:** yes
 - **Needs the owner:** —
 
 SwiftF0 runs from 47 to 2094 Hz; above C6 its pitches are mostly harmonics
 in screamed, distorted or breathy parts. Frames outside C2–C6 (65–1050 Hz)
-get confidence 0. The growl and unpitched-note passes may catch these parts
-already: the benchmark (the pitch numbers of loud, screamed songs above all)
-decides whether it is merged. `Segmentation/features.py` runs SwiftF0 for the
-segmentation model, which was trained on the full range: it stays as it is.
+get confidence 0. Both halves of #334:
+
+- A note none of whose frames is left gets the pitch of the note before it.
+  Here `create_midi_note_from_pitched_data` would make it a C4 (the fallback
+  when every weight is 0); the confidence-weighted choice of #334 is here
+  already, as `confidence_weighted_median_note`.
+- The pitch tracks are cached (`<pitcher>_..._aligned_<key>.json`,
+  `swiftf0_separated_<key>.json`): the names change, so a kept cache is not
+  reused with the old confidences.
+
+The zeroed frames also count as unvoiced in `unpitched_notes`, so that pass
+changes too. The benchmark reads the sung pitch from the run's own pitch
+cache (`SungPitch.from_pitch_json`): branch and baseline are both scored
+against the baseline's pitch track (the benchmark learns that here), or the
+pitch numbers move for reasons other than the chart. They decide, those of loud, screamed songs above all.
+`Segmentation/features.py` runs SwiftF0 for the segmentation model, which
+was trained on the full range: it stays as it is.
 
 ---
 
@@ -527,16 +550,19 @@ file. Reviewed with `/security-review` in addition to the two reviews.
 
 - **Status:** todo
 - **Depends on:** C1, S3
-- **Areas:** `src/UltraSinger.py`, `src/modules/Audio/metadata_reader.py`, `src/Settings.py`, `src/modules/options.py`, `src/gui/settings_tab.py`, `src/gui/config.py`, `src/gui/ultrasinger_runner.py`, `README.md`
+- **Areas:** `src/UltraSinger.py`, `src/modules/Audio/metadata_reader.py`, `src/modules/musicbrainz_client.py`, `src/Settings.py`, `src/modules/options.py`, `src/gui/settings_tab.py`, `src/gui/config.py`, `src/gui/ultrasinger_runner.py`, `pytest/modules/test_options.py`, `README.md`
 - **Changes charts:** yes — the song lookup can find other lyrics
-- **Needs the owner:** —
+- **Needs the owner:** whether mutagen becomes a dependency of its own (CLAUDE.md, "Dependencies")
 
 A local file is looked up by its file name (`infos_from_audio_video_input_file`,
 "Todo: Read ID3 tags"). `modules/Audio/metadata_reader.py` already reads the
 tags, but only the GUI uses it; it stays the one reader of tags. The rules of
 upstream #331: artist and title from the tags are the search terms when both
 are there, the file name otherwise; when MusicBrainz finds nothing, each tag
-there (artist, title, year, genre) is used instead. A new option
+there (artist, title, year, genre) is used instead. `search_musicbrainz`
+says so: today it hands the search terms back as if they were a match. The
+CLI gets mutagen only through `yt-dlp[default]`; ask the owner whether it
+becomes a dependency of its own (CLAUDE.md, "Dependencies"). A new option
 `--metadata_source auto|tags|musicbrainz` (default `auto`; `tags` skips the
 lookup, `musicbrainz` ignores the tags for badly tagged files), in the GUI
 with a tooltip.

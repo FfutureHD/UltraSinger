@@ -58,8 +58,10 @@ flowchart LR
   S3 --> N2c
   C3 --> N3
   S3 --> N3
+  U8 --> N3
   C4 --> N4
   U1 --> U2 --> U7
+  U1 --> U8 --> U7
   S3 --> U3
   S3 --> U4
   S3 --> U5
@@ -420,10 +422,11 @@ the old code.
 
 ## Track U — From the other forks
 
-MrDix/UltraSinger is the fork this one syncs with (U1); rakuri255/UltraSinger
-is the original, which MrDix forked at its pull request #312 (March 2026),
-with a history of its own since. Fixes from rakuri255 are carried over as
-steps of their own, under their upstream number, each one benchmarked.
+MrDix/UltraSinger is the fork this one syncs with (U1, U8);
+rakuri255/UltraSinger is the original, which MrDix forked at its pull request
+#312 (March 2026), with a history of its own since. Fixes from rakuri255 are
+carried over as steps of their own, under their upstream number, each one
+benchmarked.
 
 ### U2 · The board says when the forks are worth a look
 
@@ -465,22 +468,69 @@ with `--model opus` (a missing model is refused too, and `--force` does not
 skip it). CLAUDE.md's workflow gets the check, and its register command
 `--model`.
 
+### U8 · MrDix's remote speech-to-text of a hosted model merged in
+
+- **Status:** todo
+- **Depends on:** U1
+- **Areas:** `src/UltraSinger.py`, `src/Settings.py`, `src/modules/options.py`, `src/modules/lyrics_placement.py`, `src/modules/Speech_Recognition/remote_stt.py`, `src/gui/config.py`, `src/gui/queue_file.py`, `src/gui/secrets.py`, `src/gui/settings_tab.py`, `src/gui/ultrasinger_runner.py`, `pytest/test_UltraSinger_pipeline.py`, `pytest/modules/test_lyrics_placement.py`, `pytest/modules/test_options.py`, `pytest/modules/Speech_Recognition/test_remote_stt_gemini.py`, `pytest/gui/test_remote_stt_provider_widget.py`, `docs/remote-stt-design.md`, `README.md`
+- **Changes charts:** no — at the default settings (C1); with `--remote_stt` the charts can change, which N3 benchmarks (the owner's decision)
+- **Needs the owner:** —
+- **Model:** Opus — code of another fork
+
+MrDix merged #232 after U1 (taken in the owner's review of 2026-12-06):
+remote speech-to-text gets a second provider, a hosted multimodal model
+(`--remote_stt_provider gemini`, `--remote_stt_gemini_model`,
+`--remote_stt_gemini_api_key` with its own environment variable and keyring
+entry). It answers with text only: the local transcription runs as without
+remote speech-to-text, its words place the lines, and the remote text makes
+the notes only when no found lyrics could be aligned. An OpenAI-compatible
+answer without word times now gets the local words too, when the local
+transcription ran. No change of the dependencies.
+
+- MrDix's `main` up to #232 (`893779d`) merged into the branch in one merge,
+  as U1 (merged with `--merge`; a newer `origin/main` comes in with `git
+  merge`). A pull request he merges after it (as #233 may be) is not merged
+  here, nor reverted: its sync is a step of its own, as U7 says.
+- It conflicts in `UltraSinger.py`, `common_print.py` and the GUI runner. #232
+  is carried into the code as it is now, the hunks that merge cleanly
+  included: its split of `remote_first` (a provider that replaces the
+  transcription, or one that gives text only) and its two places that ask the
+  provider in `place_lyrics` of `lyrics_placement.py`; its options and their
+  help in the option table of C7 (and in `NEWER_FLAGS` of
+  `pytest/modules/test_options.py`), as are its changes to the help of
+  `--language`, `--disable_synced_lyrics_check` and `--remote_stt_no_retry`,
+  `common_print.py` keeping this fork's side; its settings handed over as C6
+  does (also where it calls `_remote_stt_endpoint()` without them); its tests
+  of `run()` onto the split-up code. MrDix's module and function names are
+  kept.
+- Failures (R1, the owner's decision): the new provider is treated as the
+  existing one. A failed answer (a timeout, an HTTP error, a blocked or empty
+  answer, no quota left) is printed, and the info file says it gave no
+  usable answer; an exception, in asking it or in aligning its text, is
+  recorded with `process_data.record_failure`; an alignment without notes is
+  printed.
+- N3 then benchmarks remote speech-to-text with both providers.
+
+Done when `893779d` is an ancestor of `main`, the options of #232 are in the
+option table and the help, the C1 test passes (the charts byte-identical),
+and the full suite passes.
+
 ### U7 · Our changes offered to MrDix
 
 - **Status:** todo
-- **Depends on:** U1, U2
+- **Depends on:** U1, U2, U8
 - **Areas:** `steps.md` (its `offer/` branches are not merged into `main`)
 - **Changes charts:** no
 - **Needs the owner:** reviews MrDix's new pull requests, if there are any, before anything is offered; picks what is offered and which goes first; says yes to each pull request opened in MrDix's repository
 - **Model:** Opus — code of another fork
 
 MrDix's fork has none of this fork's own work: the code of this repository's
-pull requests #1–#16 and U1's port of his #230. U7 waits for U2, which
-watches the pull requests offered to MrDix (the owner's decision). His
-repository takes no issues and no discussions, and all of its pull requests
-are his own: what is offered is offered as a pull request. Once for now (the
-owner's decision): whether later steps are offered too is decided when MrDix
-has answered.
+pull requests #1–#16 and the ports of his #230 and #232 (U1, U8). U7 waits
+for U2, which watches the pull requests offered to MrDix (the owner's
+decision). His repository takes no issues and no discussions, and all of its
+pull requests are his own: what is offered is offered as a pull request. Once
+for now (the owner's decision): whether later steps are offered too is
+decided when MrDix has answered.
 
 - **Up to date first.** When `mrdix/main` has commits that `main` lacks,
   nothing is offered until the owner has reviewed each of MrDix's new pull
@@ -489,15 +539,21 @@ has answered.
   `--merge`) and reverts the ones the owner declines in the same pull
   request, so that git knows the fork is synced and a later sync does not
   bring them back. The pull requests to MrDix are built on his newest `main`.
+  His #232 is synced by U8. An exception (the owner's decision): his #233
+  (lines split at the pauses of the singing, on by default: it changes
+  charts) is open (2026-12-06); if it is merged before the first offer is
+  opened, the owner reviews it before the offer, the offer is built on his
+  `main` with it, and its sync is a later step of its own (Changes charts:
+  yes, after S3) that does not hold the offer up.
 - **What there is.** This fork's work as topics, with the agent's proposal
   of what stays out (e.g. the agent board, `steps.md`, `CLAUDE.md`,
   `shell.nix`); the owner picks what is offered and which goes first. The
   C1 chart test, the dead code (T2) and the version in one place (T3) stand
   on their own on MrDix's `main`. The split of `run()` (C2–C6), the option
   table (C7), the failures reported (R1) and the romanized chart (N5a), with
-  U1's port of #230 in them, are a chain: offered in this order after C1,
-  each ported onto his `main` as it is then (his #230 changed `run()`), not
-  cherry-picked.
+  the ports of #230 and #232 (U1, U8) in them, are a chain: offered in this
+  order after C1, each ported onto his `main` as it is then (his #230 and
+  #232 changed `run()`), not cherry-picked.
 - **How.** Each pull request is on a branch `offer/<topic>` of this
   repository, made from `mrdix/main` in a worktree of its own (`git worktree
   add … -b offer/<topic> mrdix/main`, then `uv sync --extra scoring --extra
@@ -698,13 +754,15 @@ by default. Today duet parts count as backing vocals.
 ### N3 · Remote speech-to-text out of experimental
 
 - **Status:** todo
-- **Depends on:** C3, S3
+- **Depends on:** C3, S3, U8
 - **Areas:** `src/modules/Speech_Recognition/remote_stt.py`, `docs/remote-stt-design.md`, `README.md`
 - **Changes charts:** yes — only with `--remote_stt`
-- **Needs the owner:** an API key for the benchmark runs; decides whether it stops being experimental
+- **Needs the owner:** an API key of each provider for the benchmark runs; decides whether it stops being experimental
 
 The design document still says "draft". Compare what is built with it, close
-the gaps, and benchmark remote against local transcription on the CPU set.
+the gaps, and benchmark remote speech-to-text, with both providers (the
+OpenAI-compatible one and U8's hosted model), against local transcription on
+the CPU set.
 
 ### N4 · Progress in long steps
 

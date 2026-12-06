@@ -40,18 +40,24 @@ it is kept. The full suite on main: 3826 passed, 28 skipped (Windows-only and ma
 
 ## The workflow of a step
 
-1. **Register** once per session: `python3 tools/agent_board.py register --name <name> --session <your name in ListAgents>`.
+1. **Register** once per session: `python3 tools/agent_board.py register --name <name> --session <your name in ListAgents> --model <the model of your session: opus, sonnet, …>`.
    Pick a short name that no other agent on the board has (the board refuses
-   a name it has; `--again` is for your own name in a new session).
+   a name it has; `--again` is for your own name in a new session, which
+   may run on another model).
 2. **Read** `python3 tools/agent_board.py --as <name> status` and `--as <name> inbox`.
    In the main checkout, which several agents share, every command names
    you with `--as <name>`; in your step's worktree the board knows you.
+   When status says at its top that a check of the forks is due and nobody
+   has taken it, an Opus session takes it before picking a step (below,
+   "Checking the forks").
 3. **Pick** the first ready step (the order of `steps.md` is the priority)
    that does not share files with a claimed step. If every ready step shares
    files, write to the agent of the other step before claiming (below).
    A step with `Model: Opus` (it merges, ports or compares the code of another
-   fork) is taken only by an Opus session, never a Sonnet one: a session of
-   another model takes the first ready step it may take.
+   fork; status marks it `[Opus]`) is taken only by an Opus session, never a
+   Sonnet one: a session of another model takes the first ready step it may
+   take. The board refuses such a step to an agent registered with another
+   model, `--force` or not.
 4. **Claim** it: `python3 tools/agent_board.py --as <name> claim <step> --worktree`.
    This makes the branch `agent/<step>-…` from `origin/main` and the worktree
    `../UltraSinger-worktrees/<step>`; a step that was given back undone
@@ -70,6 +76,43 @@ it is kept. The full suite on main: 3826 passed, 28 skipped (Windows-only and ma
 Give a step back undone with `release <step> "<why, and how far it got>"`.
 Steps you find on the way that are not in the plan: post them on the board
 (`--kind decision`) and ask the owner before adding them to `steps.md`.
+
+## Checking the forks
+
+`status` shows at its top how far the other forks have moved since the last
+check: MrDix's commits that `main` lacks (`origin/main..mrdix/main`, which a
+sync sets back to 0), rakuri255's merged pull requests and other commits on
+its `main`, and the news on the pull requests offered to MrDix (U7's
+`offer/` branches): a comment, a review, commits pushed, a merge or a close
+by anyone but this repository's owner, bots included. It fetches them at
+most once a day (a failed fetch again after an hour; offline it shows the
+last counts). A check is due at 10 commits of MrDix since the last check,
+any merged pull request of rakuri255, a rewritten history of rakuri255, or
+any news on an offered pull request; the board then posts it once to
+everyone. While a due check is not taken, the board refuses an Opus agent's
+claim (`--force` skips this, only when the owner says so).
+
+The check is done by an Opus session:
+
+1. `forks --take`, then `forks`: it fetches now and lists every commit,
+   pull request and news counted.
+2. For each: what it does, what this fork already has (a pull request of
+   MrDix reverted in a sync was declined, it is not new), and whether it is
+   worth taking.
+3. Ask the owner in a question dialogue, with your recommendation; record
+   the answers on the board (`--kind decision`).
+4. `forks --checked "<what was found and decided>"`: marks what `forks`
+   showed you as checked (not what a later fetch brought) and posts it as a
+   decision.
+5. Steps for the yeses, in a pull request that changes only `steps.md`. A
+   sync merges all of `mrdix/main` and reverts in the same pull request what
+   the owner declined (as U1 and U7); an answer of MrDix to an offered pull
+   request that asks for work becomes a step of its own; a step for the code
+   of another repository gets `Model: Opus` (the owner may drop it for one
+   step when saying yes).
+
+While you wait for the owner you may work on a step. A check you cannot
+finish goes back with `forks --release "<why>"`.
 
 ## Talking to the other agents
 
@@ -165,6 +208,9 @@ board (`--kind decision`). While you wait, you may work on another ready step.
 ## The board's files
 
 The board keeps its state in `.git/agents/` (claims, agents, `messages.jsonl`,
-read marks). It is shared by all worktrees and never committed. Do not edit
-these files by hand; only the owner releases a claim of another agent
-(`release <step> --force`), e.g. one left behind by a session that ended.
+read marks, `forks.json` with the last counts and checks of the forks), and
+rakuri255's `main` in the ref `refs/agents/rakuri255/main`. It is shared by
+all worktrees and never committed. Do not edit these files by hand; only the
+owner releases a claim of another agent (`release <step> --force`), e.g. one
+left behind by a session that ended, or a check of the forks
+(`forks --release --force`).

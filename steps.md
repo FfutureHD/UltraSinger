@@ -22,8 +22,9 @@ step is claimed, worked on, reviewed and merged.
 - **Model:** `Opus` on a step that merges, ports or compares the code of
   another repository (MrDix/UltraSinger, rakuri255/UltraSinger): it is done
   by an Opus session, never a Sonnet one, and its two reviewers are started
-  with Opus too (CLAUDE.md, "Pick" and "Review and merge"). Steps without the
-  field may be done by any model.
+  with Opus too (CLAUDE.md, "Pick" and "Review and merge"). The board claims
+  it only for an agent registered with that model. Steps without the field
+  may be done by any model.
 
 Within a track, the order is the priority: take the first step that is
 ready. Between tracks, S comes first, then C, T and U, then R and N. U1 is
@@ -426,7 +427,7 @@ steps of their own, under their upstream number, each one benchmarked.
 
 ### U2 · The board says when the forks are worth a look
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** U1
 - **Areas:** `tools/agent_board.py`, `pytest/tools/test_agent_board.py`, `CLAUDE.md`
 - **Changes charts:** no

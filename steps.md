@@ -53,13 +53,14 @@ flowchart LR
   C3 --> N3
   S3 --> N3
   C4 --> N4
+  U1 --> U2
   S3 --> U3
   S3 --> U4
   S3 --> U5
   S3 --> U6
 ```
 
-T4 and U2 depend on nothing; T4 runs alone (see the step).
+T4 depends on nothing; it runs alone (see the step).
 
 ---
 

@@ -885,6 +885,9 @@ def test_a_fetch_never_prompts_but_keeps_an_ssh_of_the_users_own(repo, board, fo
         return run(command, *args, **kwargs)
 
     monkeypatch.setattr(agent_board.subprocess, "run", remembering)
+    # (an ssh of the user's own git config would be kept: only the repository's counts here)
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     monkeypatch.delenv("GIT_SSH_COMMAND", raising=False)
     monkeypatch.delenv("GIT_SSH", raising=False)
     board.fetch_forks(now=True)

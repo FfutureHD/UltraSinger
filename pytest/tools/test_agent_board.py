@@ -446,16 +446,18 @@ def _offer(number=240, head="offer/chart-test", owner="ours", state="OPEN", comm
             "mergedAt": merged[1] if merged else None, "mergedBy": {"login": merged[0]} if merged else None,
             "comments": {"nodes": [{"author": {"login": by}, "createdAt": time} for by, time in comments]},
             "reviews": {"nodes": [{"author": {"login": by}, "submittedAt": time} for by, time in reviews]},
-            "commits": {"nodes": [{"commit": {"committedDate": time, "author": {
-                "email": email, "user": {"login": login} if login else None}}} for login, email, time in commits]},
+            "commits": {"nodes": [{"commit": {"oid": oid, "committedDate": time, "author": {
+                "email": email, "user": {"login": login} if login else None}}} for login, email, time, oid in commits]},
             "timelineItems": {"nodes": [{"actor": {"login": by}, "createdAt": time} for by, time in closed]}}
 
 
-def _answer(*offered, mrdix_open=(), rakuri255_open=0):
+def _answer(*offered, mrdix_open=(), rakuri255_open=0, rakuri255_merged=()):
     return {"offered": {"nodes": list(offered)},
             "mrdix": {"pullRequests": {"nodes": [{"number": number, "title": title, "author": {"login": "MrDix"}}
                                                  for number, title in mrdix_open]}},
-            "rakuri255": {"pullRequests": {"totalCount": rakuri255_open}}}
+            "rakuri255": {"open": {"totalCount": rakuri255_open},
+                          "merged": {"nodes": [{"number": number, "mergeCommit": {"oid": oid}}
+                                               for number, oid in rakuri255_merged]}}}
 
 
 @pytest.fixture
@@ -463,7 +465,7 @@ def forks(repo, board, tmp_path, monkeypatch):
     """MrDix's fork (the remote mrdix, a clone of main) and rakuri255's (a
     history of its own) in local folders, checked at their heads; GitHub is
     offline until a test gives it an answer; origin is "ours" on GitHub
-    (never fetched by the tests)."""
+    (never fetched by the tests); ada is an Opus agent."""
     mrdix = tmp_path / "mrdix"
     _git(tmp_path, "clone", "-q", str(repo), str(mrdix))
     _git(repo, "remote", "add", "mrdix", str(mrdix))
@@ -478,6 +480,7 @@ def forks(repo, board, tmp_path, monkeypatch):
     board.rakuri255_url = str(rakuri255)
     github = FakeGitHub()
     monkeypatch.setattr(Board, "_ask_github", lambda self, variables: github(self, variables))
+    board.register("ada", model="opus")
     return {"mrdix": mrdix, "rakuri255": rakuri255, "github": github}
 
 
@@ -545,7 +548,8 @@ def test_news_on_the_offered_pull_requests_is_what_others_did_since_the_last_che
     before = "2026-01-01T00:00:00Z"
     forks["github"].data = _answer(
         _offer(comments=[("ours", before), ("MrDix", before)], reviews=[("coderabbitai", before)],
-               commits=[("ours", "", before), (None, "we@example.com", before), (None, "mrdix@example.com", before)]),
+               commits=[("ours", "", before, "c1"), (None, "we@example.com", before, "c2"),
+                        (None, "mrdix@example.com", before, "c3")]),
         # (not offered: a pull request of MrDix, one of another fork's offer/ branch)
         _offer(number=233, head="feat/line-splitting", owner="MrDix", comments=[("MrDix", before)]),
         _offer(number=241, owner="someone", comments=[("MrDix", before)]),
@@ -638,7 +642,6 @@ def test_status_shows_the_forks_first_and_tells_a_due_check_once(repo, board, fo
 
 
 def test_an_opus_agent_takes_a_due_check_before_a_step(board, steps, forks):
-    board.register("ada", model="opus")
     board.register("bob", model="sonnet")
     _commit(forks["rakuri255"], "Fix the key (#7)")
     board.fetch_forks(now=True)
@@ -650,6 +653,7 @@ def test_an_opus_agent_takes_a_due_check_before_a_step(board, steps, forks):
 
 
 def test_the_check_is_taken_by_one_agent_and_marks_what_it_was_shown(board, forks):
+    board.register("bob", model="opus")
     _commit(forks["rakuri255"], "Fix the key (#7)")
     board.fetch_forks(now=True)
     with pytest.raises(BoardError, match="nobody has taken"):
@@ -677,7 +681,6 @@ def test_the_check_is_taken_by_one_agent_and_marks_what_it_was_shown(board, fork
 
 
 def test_the_forks_command(repo, board, forks, capsys):
-    main(["register", "--name", "ada", "--model", "opus"], cwd=repo)
     _commit(forks["mrdix"], "Feature (#1)")
     _commit(forks["rakuri255"], "Fix the key (#7)")
     _commit(forks["rakuri255"], "Bump version")
@@ -701,3 +704,177 @@ def test_the_forks_command(repo, board, forks, capsys):
     assert main(["--as", "ada", "--no-fetch", "forks", "--take"], cwd=repo) == 0
     assert main(["--as", "ada", "--no-fetch", "forks", "--release", "the owner is away"], cwd=repo) == 0
     assert board.messages()[-1]["text"] == "released the check of the forks: the owner is away"
+
+
+def test_rakuri255_pull_requests_behind_a_git_pull_are_counted(board, forks):
+    rakuri255 = forks["rakuri255"]
+    checked = _git(rakuri255, "rev-parse", "HEAD")
+    # On GitHub: a pull request merged; on rakuri255's machine: a commit of his own, then a git pull
+    _git(rakuri255, "checkout", "-q", "-b", "feature")
+    _commit(rakuri255, "Work")
+    _git(rakuri255, "checkout", "-q", "-b", "github", checked)
+    _git(rakuri255, "merge", "-q", "--no-ff", "-m", "Merge pull request #5 from someone/feature", "feature")
+    _git(rakuri255, "checkout", "-q", "main")
+    _commit(rakuri255, "bump")
+    _git(rakuri255, "merge", "-q", "--no-ff", "-m", "Merge branch 'main' of https://github.com/rakuri255/UltraSinger",
+         "github")
+    board.fetch_forks(now=True)
+    assert [(subject, pull) for _, subject, pull in board.forks().rakuri255_commits] == [
+        ("bump", ""), ("Merge pull request #5 from someone/feature", "5")]
+    assert board.forks().due == ["rakuri255: 1 merged pull request since the last check"]
+
+
+def test_a_pull_request_of_rakuri255_merged_by_a_rebase_is_counted_by_githubs_answer(board, forks):
+    rebased = _commit(forks["rakuri255"], "Faster key detection")
+    forks["github"].data = _answer(rakuri255_merged=[(9, rebased), (3, "not-in-this-history")])
+    board.fetch_forks(now=True)
+    assert [pull for _, _, pull in board.forks().rakuri255_commits] == ["9"]
+
+
+def test_a_rewritten_rakuri255_lists_its_new_history(board, forks):
+    rakuri255 = forks["rakuri255"]
+    _commit(rakuri255, "Checked")
+    board.fetch_forks(now=True)
+    _look_and_check(board)
+    _git(rakuri255, "reset", "-q", "--hard", "HEAD~1")
+    _commit(rakuri255, "Checked, rewritten")
+    _commit(rakuri255, "Fix the key (#7)")
+    board.fetch_forks(now=True)
+    report = board.forks()
+    assert report.rakuri255_rewritten
+    assert [subject for _, subject, _ in report.rakuri255_commits] == ["Fix the key (#7)", "Checked, rewritten"]
+    assert "1 merged pull request and 1 other commit in its new history" in agent_board._rakuri255_text(report)
+
+
+def test_a_rewritten_mrdix_counts_all_his_commits_as_new(repo, board, forks):
+    mrdix = forks["mrdix"]
+    _commit(mrdix, "Feature (#1)")
+    board.fetch_forks(now=True)
+    _look_and_check(board)
+    assert board.forks().mrdix_new == 0
+    _git(mrdix, "commit", "-q", "--amend", "--allow-empty", "-m", "Feature, amended (#1)")
+    board.fetch_forks(now=True)
+    assert board.forks().mrdix_new == 1
+
+
+def test_a_due_check_that_went_away_is_told_again_when_it_comes_back(repo, board, forks):
+    for number in range(10):
+        _commit(forks["mrdix"], f"Feature (#{number})")
+    board.fetch_forks(now=True)
+    board.forks_status(fetch=False)
+    # A sync before anyone checked: nothing is due
+    _git(repo, "merge", "-q", "mrdix/main")
+    board.forks_status(fetch=False)
+    for number in range(10, 20):
+        _commit(forks["mrdix"], f"Feature (#{number})")
+    board.fetch_forks(now=True)
+    board.forks_status(fetch=False)
+    assert len([message for message in board.messages() if message["from"] == "board"]) == 2
+
+
+def test_a_look_older_than_the_last_check_is_not_marked(board, forks):
+    board.register("bob", model="opus")
+    _commit(forks["rakuri255"], "Fix the key (#7)")
+    board.fetch_forks(now=True)
+    board.show_forks("ada", board.forks())
+    with board._forks_changed() as state:
+        state["shown"]["ada"]["time"] = "2026-01-01T00:00:00+00:00"
+    _look_and_check(board, agent="bob")
+    with pytest.raises(BoardError, match="checked after you looked"):
+        board.check_forks("ada", "#7 declined")
+
+
+def test_a_commit_pushed_to_an_offer_after_a_check_is_news_whenever_it_was_made(board, forks):
+    old = "2026-01-01T00:00:00Z"
+    forks["github"].data = _answer(_offer(commits=[(None, "mrdix@example.com", old, "c1")]))
+    board.fetch_forks(now=True)
+    _look_and_check(board)
+    forks["github"].data = _answer(_offer(commits=[(None, "mrdix@example.com", old, "c1"),
+                                                   ("MrDix", "", old, "c2")]))
+    board.fetch_forks(now=True)
+    assert [(item["by"], item["oid"]) for item in board.forks().offered[0]["news"]] == [("MrDix", "c2")]
+
+
+def test_the_model_is_compared_by_its_first_word(board, steps, forks):
+    board.register("bob", model="Opus 5.5")
+    assert board.claim("B3", "bob", steps)["agent"] == "bob"
+    _commit(forks["rakuri255"], "Fix the key (#7)")
+    board.fetch_forks(now=True)
+    # An Opus agent, whatever its version: it waits for the due check
+    with pytest.raises(BoardError, match="check of the forks is due"):
+        board.claim("A2", "bob", steps)
+    # --force skips the due check (the owner said so), not the model
+    assert board.claim("A2", "bob", steps, force=True)["agent"] == "bob"
+
+
+def test_only_an_opus_agent_takes_and_marks_the_check(board, forks):
+    board.register("carl", model="sonnet")
+    with pytest.raises(BoardError, match="done by an Opus session, and carl is registered with the model sonnet"):
+        board.take_forks("carl")
+    board.show_forks("carl", board.forks())
+    with pytest.raises(BoardError, match="done by an Opus session"):
+        board.check_forks("carl", "nothing")
+    with pytest.raises(BoardError, match="registered without a model"):
+        board.take_forks("dora")
+
+
+def test_the_owner_takes_over_or_releases_a_check_of_another_agent(board, forks):
+    board.register("bob", model="opus")
+    board.take_forks("ada")
+    with pytest.raises(BoardError, match="not by bob"):
+        board.release_forks("bob")
+    assert board.take_forks("bob", force=True)["agent"] == "bob"
+    board.release_forks("ada", "the session ended", force=True)
+    assert board.forks().take is None
+
+
+def test_a_fetch_that_failed_is_tried_again_after_an_hour_even_after_a_recent_one(board, forks):
+    def ago(hours: float) -> str:
+        return (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat(timespec="seconds")
+
+    assert agent_board._fetch_due({"fetched": ago(3), "tried": ago(2), "error": "offline"})
+    assert not agent_board._fetch_due({"fetched": ago(3), "tried": ago(0.5), "error": "offline"})
+    assert not agent_board._fetch_due({"fetched": ago(3), "tried": ago(3), "error": ""})
+    assert agent_board._fetch_due({"fetched": ago(25), "tried": ago(25), "error": ""})
+    assert agent_board._fetch_due({})
+
+
+def test_an_origin_not_on_github_offers_nothing(repo, board, forks):
+    _git(repo, "remote", "set-url", "origin", str(repo.parent / "elsewhere.git"))
+    forks["github"].data = _answer()
+    board.fetch_forks(now=True)
+    assert "origin is not a repository on GitHub" in board.forks().sources["github"]["error"]
+    assert forks["github"].asked == 0
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the fake gh is a shell script")
+@pytest.mark.parametrize("out, err, code, problem", [
+    ("", "error connecting to api.github.com\ncheck your internet connection", 1, "gh: error connecting to api.github.com"),
+    ("not json", "", 0, "gh: the answer is no JSON"),
+    ('{"errors": [{"message": "Could not resolve"}], "data": null}', "", 0, "GitHub: [{'message': 'Could not resolve'}]"),
+    (None, "", 0, "gh is not installed"),
+])
+def test_githubs_answer_through_gh_and_its_failures(board, tmp_path, monkeypatch, out, err, code, problem):
+    folder = tmp_path / "bin"
+    folder.mkdir()
+    if out is not None:
+        gh = folder / "gh"
+        gh.write_text("#!/bin/sh\nprintf '%s' \"$FAKE_GH_OUT\"\nprintf '%s' \"$FAKE_GH_ERR\" >&2\n"
+                      "exit \"$FAKE_GH_CODE\"\n", encoding="utf-8")
+        gh.chmod(0o755)
+        monkeypatch.setenv("FAKE_GH_OUT", out)
+        monkeypatch.setenv("FAKE_GH_ERR", err)
+        monkeypatch.setenv("FAKE_GH_CODE", str(code))
+    monkeypatch.setenv("PATH", str(folder))
+    with pytest.raises(agent_board._FetchError) as failure:
+        board._ask_github({"offered": "x"})
+    assert str(failure.value) == problem
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the fake gh is a shell script")
+def test_githubs_answer_through_gh(board, tmp_path, monkeypatch):
+    gh = tmp_path / "gh"
+    gh.write_text("#!/bin/sh\necho '{\"data\": {\"offered\": {\"nodes\": []}}}'\n", encoding="utf-8")
+    gh.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    assert board._ask_github({"offered": "x"}) == {"offered": {"nodes": []}}

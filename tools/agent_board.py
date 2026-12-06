@@ -229,6 +229,11 @@ def _counted(count: int, thing: str) -> str:
     return f"{count} {thing}" + ("" if count == 1 else "s")
 
 
+def _model_name(model: str) -> str:
+    """A model as it is compared: its first word, whatever the case ("Opus 5.5" is opus)."""
+    return model.split()[0].casefold() if model and model.split() else ""
+
+
 def _age(time_text: str) -> str:
     try:
         seconds = (datetime.now(timezone.utc) - datetime.fromisoformat(time_text)).total_seconds()
@@ -267,14 +272,14 @@ def _locked(path: Path):
 
 
 @contextmanager
-def _locked_unless_busy(path: Path):
-    """Whether this agent got the lock; an agent that holds it is not waited for."""
+def _locked_or_busy(path: Path, wait: bool = False):
+    """Whether this agent got the lock: unless ``wait``, an agent that holds it is not waited for."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "a", encoding="utf-8") as file:
         got = True
         if fcntl:
             try:
-                fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(file, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
             except BlockingIOError:
                 got = False
         yield got
@@ -334,7 +339,7 @@ query($offered: String!, $mrdixOwner: String!, $mrdixName: String!, $rakuri255Ow
       number title url state headRefName headRepositoryOwner { login } mergedAt mergedBy { login }
       comments(last: 100) { nodes { author { login } createdAt } }
       reviews(last: 100) { nodes { author { login } submittedAt } }
-      commits(last: 100) { nodes { commit { committedDate author { email user { login } } } } }
+      commits(last: 100) { nodes { commit { oid committedDate author { email user { login } } } } }
       timelineItems(itemTypes: [CLOSED_EVENT], last: 20) { nodes { ... on ClosedEvent { actor { login } createdAt } } }
     } }
   }
@@ -343,7 +348,12 @@ query($offered: String!, $mrdixOwner: String!, $mrdixName: String!, $rakuri255Ow
       nodes { number title author { login } }
     }
   }
-  rakuri255: repository(owner: $rakuri255Owner, name: $rakuri255Name) { pullRequests(states: OPEN) { totalCount } }
+  rakuri255: repository(owner: $rakuri255Owner, name: $rakuri255Name) {
+    open: pullRequests(states: OPEN) { totalCount }
+    merged: pullRequests(states: MERGED, last: 30, orderBy: {field: UPDATED_AT, direction: ASC}) {
+      nodes { number mergeCommit { oid } }
+    }
+  }
 }
 """
 
@@ -368,7 +378,8 @@ def _github_answer(data: dict, ours: str, email: str, time: str) -> dict:
     """What the board keeps of GitHub's answer: the pull requests offered to
     MrDix from this repository's ``offer/`` branches with what others did on
     them (comments, reviews, commits, a merge or a close; bots count as
-    others), MrDix's own open pull requests and the number of rakuri255's.
+    others), MrDix's own open pull requests, the number of rakuri255's and
+    the commits that merged its last ones.
     ``ours`` is the owner of this repository on GitHub, ``email`` the one of
     its commits."""
     ours, email = ours.casefold(), email.casefold()
@@ -388,7 +399,9 @@ def _github_answer(data: dict, ours: str, email: str, time: str) -> dict:
             login = (author.get("user") or {}).get("login") or ""
             if login.casefold() == ours or (author.get("email") or "").casefold() == email:
                 continue
-            items.append({"kind": "commit", "by": login or author.get("email") or "?", "time": commit.get("committedDate")})
+            # (the hash: a commit pushed after a check may have been made before it)
+            items.append({"kind": "commit", "by": login or author.get("email") or "?",
+                          "time": commit.get("committedDate"), "oid": commit.get("oid", "")})
         if pull.get("mergedAt"):
             items.append({"kind": "merged", "by": _login(pull.get("mergedBy")), "time": pull["mergedAt"]})
         else:
@@ -401,16 +414,20 @@ def _github_answer(data: dict, ours: str, email: str, time: str) -> dict:
     mrdix_open = [{"number": pull.get("number"), "title": pull.get("title", "")}
                   for pull in _nodes((data.get("mrdix") or {}), "pullRequests")
                   if _login(pull.get("author")).casefold() != ours]
-    rakuri255_open = (((data.get("rakuri255") or {}).get("pullRequests") or {}).get("totalCount"))
-    return {"time": time, "offered": offered, "mrdix_open": mrdix_open, "rakuri255_open": rakuri255_open}
+    rakuri255 = data.get("rakuri255") or {}
+    # The commits that merged rakuri255's last pull requests: a pull request merged by a rebase has no mark of its own
+    rakuri255_merged = {pull["mergeCommit"]["oid"]: str(pull.get("number"))
+                        for pull in _nodes(rakuri255, "merged") if (pull.get("mergeCommit") or {}).get("oid")}
+    return {"time": time, "offered": offered, "mrdix_open": mrdix_open,
+            "rakuri255_open": (rakuri255.get("open") or {}).get("totalCount"), "rakuri255_merged": rakuri255_merged}
 
 
 def _fetch_due(record: dict) -> bool:
     """Whether a source is fetched again: a day after it was, an hour after a try that failed."""
     now = datetime.now(timezone.utc)
     tried, fetched = _when(record.get("tried", "")), _when(record.get("fetched", ""))
-    if record.get("error") and tried and now - tried < RETRY_AFTER:
-        return False
+    if record.get("error"):
+        return tried is None or now - tried >= RETRY_AFTER
     return fetched is None or now - fetched >= FETCH_EVERY
 
 
@@ -557,7 +574,7 @@ class Board:
             raise BoardError(f"{step.id} is {step.status}")
         # Not skipped by --force: the owner drops the field of the step instead
         model = self.model_of(agent)
-        if step.model and model.casefold() != step.model.casefold():
+        if step.model and _model_name(model) != _model_name(step.model):
             registered = f"with the model {model}" if model else "without a model"
             raise BoardError(f"{step.id} is a step for {step.model} sessions (its Model in {STEPS_FILE}), and {agent} "
                              f"is registered {registered} (register --again --model ... when that is wrong)")
@@ -565,7 +582,7 @@ class Board:
         if waiting and not force:
             raise BoardError(f"{step.id} waits for {', '.join(waiting)} (--force claims it anyway, "
                              f"only when the owner said so)")
-        if not force and model.casefold() == CHECK_MODEL:
+        if not force and _model_name(model) == CHECK_MODEL:
             try:
                 forks = self.forks()
             except BoardError:
@@ -751,6 +768,29 @@ class Board:
         lines = _git("log", "--format=%H%x09%s", *args, cwd=self.cwd).splitlines()
         return [(line.split("\t", 1)[0], line.split("\t", 1)[1]) for line in lines if "\t" in line]
 
+    def _rakuri255_commits(self, *revisions: str, merged: dict[str, str]) -> list[tuple[str, str, str]]:
+        """rakuri255's commits of ``revisions``, newest first, each with the
+        number of the pull request it merged ("" for one pushed to main). A
+        pull request counts once: its merge commit, its squashed commit or the
+        commit GitHub merged it with (``merged``, for one merged by a rebase),
+        not the commits of its branch; a merge of main into itself (a git pull
+        with commits of one's own) counts as nothing."""
+        rows = [line.split("\t", 2) for line in
+                _git("log", "--format=%H%x09%P%x09%s", *revisions, cwd=self.cwd).splitlines() if line.count("\t") == 2]
+        # (the whole history, not only the first parents: a git pull puts the merged pull requests on the second)
+        in_branches = set()
+        for commit, parents, subject in rows:
+            parents = parents.split()
+            if len(parents) > 1 and (merged.get(commit) or _pull_request(subject)):
+                in_branches.update(_git("rev-list", f"{parents[0]}..{parents[1]}", cwd=self.cwd).splitlines())
+        commits = []
+        for commit, parents, subject in rows:
+            pull = merged.get(commit) or _pull_request(subject)
+            if commit in in_branches or (len(parents.split()) > 1 and not pull):
+                continue
+            commits.append((commit, subject, pull))
+        return commits
+
     def _forks_state(self) -> dict:
         try:
             state = json.loads(self.forks_file.read_text(encoding="utf-8"))
@@ -760,17 +800,22 @@ class Board:
 
     @contextmanager
     def _forks_changed(self):
-        """The state of the forks, written back when the block ends without an error; one agent at a time."""
+        """The state of the forks, written back when the block changed it and ended without an error; one agent
+        at a time."""
         with _locked(self.root / ".forks.lock"):
             state = self._forks_state()
+            before = json.dumps(state, sort_keys=True)
             yield state
-            _write_json(self.forks_file, state)
+            if json.dumps(state, sort_keys=True) != before:
+                _write_json(self.forks_file, state)
 
     def _fetch(self, *args: str) -> None:
+        # No prompt for a password or a passphrase: a fetch that needs one fails
+        env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+        env.setdefault("GIT_SSH_COMMAND", "ssh -o BatchMode=yes")
         try:
-            # (no prompt for a password: a fetch that needs one fails)
             result = subprocess.run(["git", "fetch", "--quiet", "--no-tags", *args], cwd=self.cwd, capture_output=True,
-                                    text=True, timeout=FETCH_TIMEOUT, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+                                    text=True, timeout=FETCH_TIMEOUT, env=env, stdin=subprocess.DEVNULL)
         except subprocess.TimeoutExpired:
             raise _FetchError(f"git fetch took more than {FETCH_TIMEOUT} s") from None
         except OSError as e:
@@ -794,7 +839,8 @@ class Board:
         for name, value in variables.items():
             command += ["-f", f"{name}={value}"]
         try:
-            result = subprocess.run(command, cwd=self.cwd, capture_output=True, text=True, timeout=FETCH_TIMEOUT)
+            result = subprocess.run(command, cwd=self.cwd, capture_output=True, text=True, timeout=FETCH_TIMEOUT,
+                                    env={**os.environ, "GH_PROMPT_DISABLED": "1"}, stdin=subprocess.DEVNULL)
         except FileNotFoundError:
             raise _FetchError("gh is not installed") from None
         except subprocess.TimeoutExpired:
@@ -830,9 +876,9 @@ class Board:
         """Fetches MrDix's main, rakuri255's main and GitHub's answer about
         the pull requests: each at most once a day and, after a try that
         failed, again after an hour; ``now`` fetches them all now. While
-        another agent fetches, this one does not wait for it. (origin's main
-        is fetched by every command already.)"""
-        with _locked_unless_busy(self.root / ".forks-fetch.lock") as got:
+        another agent fetches, this one does not wait for it, unless it
+        fetches now. (origin's main is fetched by every command already.)"""
+        with _locked_or_busy(self.root / ".forks-fetch.lock", wait=now) as got:
             if not got:
                 return
             sources = self._forks_state().get("sources", {})
@@ -880,15 +926,20 @@ class Board:
                                    for commit, subject in self._log(f"{main}..{forks.mrdix_head}")]
         forks.rakuri255_head = self._commit(RAKURI255_REF)
         if forks.rakuri255_head:
-            if self._is_ancestor(checked["rakuri255"], forks.rakuri255_head):
-                # The first parents are main itself: a merged pull request counts once, not with its commits
-                forks.rakuri255_commits = [
-                    (commit, subject, _pull_request(subject))
-                    for commit, subject in self._log("--first-parent", f"{checked['rakuri255']}..{forks.rakuri255_head}")]
-            else:
+            base = checked["rakuri255"]
+            if not self._is_ancestor(base, forks.rakuri255_head):
+                # Rewritten: the new history since it meets the checked one, else its last commits
                 forks.rakuri255_rewritten = True
-        since = checked.get("github", "")
-        forks.offered = [{**pull, "news": [item for item in pull.get("items", []) if _after(item.get("time", ""), since)]}
+                base = _git("merge-base", base, forks.rakuri255_head, cwd=self.cwd, check=False)
+            revisions = [f"{base}..{forks.rakuri255_head}"] if base else ["-n", "20", forks.rakuri255_head]
+            forks.rakuri255_commits = self._rakuri255_commits(*revisions, merged=github.get("rakuri255_merged") or {})
+        since, seen = checked.get("github", ""), set(checked.get("commits") or [])
+
+        def new(item: dict) -> bool:
+            # A commit is news until a check has seen it, whenever it was made
+            return item.get("oid") not in seen if item.get("oid") else _after(item.get("time", ""), since)
+
+        forks.offered = [{**pull, "news": [item for item in pull.get("items", []) if new(item)]}
                          for pull in github.get("offered") or []]
         if forks.mrdix_new >= MRDIX_DUE:
             forks.due.append(f"MrDix: {_counted(forks.mrdix_new, 'commit')} since the last check")
@@ -901,26 +952,39 @@ class Board:
 
     def forks_status(self, fetch: bool = True) -> Forks:
         """The forks as status shows them: fetched when it is time, and a check
-        that became due told to all agents once (while nobody has taken it)."""
+        that became due told to all agents once while nobody has taken it
+        (and again when it comes back after it was checked or synced away)."""
         if fetch:
             self.fetch_forks()
-        forks = self.forks()
-        if forks.due and not forks.take:
-            with self._forks_changed() as state:
-                tell = not state.get("due_posted")
-                state["due_posted"] = True
+        with self._forks_changed() as state:
+            # Counted under the lock: a check or a take of another agent meanwhile is seen
+            forks = self.forks()
+            tell = bool(forks.due) and not forks.take and not state.get("due_posted")
             if tell:
-                self.post(BOARD_AGENT, "A check of the forks is due (" + "; ".join(forks.due) + "): the next free Opus "
-                          "agent takes it before a step (forks --take; CLAUDE.md, \"Checking the forks\")")
+                state["due_posted"] = True
+            elif not forks.due and state.get("due_posted"):
+                state["due_posted"] = False
+        if tell:
+            self.post(BOARD_AGENT, "A check of the forks is due (" + "; ".join(forks.due) + "): the next free Opus "
+                      "agent takes it before a step (forks --take; CLAUDE.md, \"Checking the forks\")")
         return forks
 
     def show_forks(self, agent: str, forks: Forks) -> None:
         """Remembers what ``forks`` showed the agent: ``forks --checked`` marks that, not what came later."""
+        commits = [item["oid"] for pull in forks.offered for item in pull.get("items", []) if item.get("oid")]
         with self._forks_changed() as state:
             state.setdefault("shown", {})[agent] = {"mrdix": forks.mrdix_head, "rakuri255": forks.rakuri255_head,
-                                                     "github": forks.github_time, "time": _now()}
+                                                     "github": forks.github_time, "commits": commits, "time": _now()}
+
+    def _check_model(self, agent: str) -> None:
+        model = self.model_of(agent)
+        if _model_name(model) != CHECK_MODEL:
+            registered = f"with the model {model}" if model else "without a model"
+            raise BoardError(f"the check of the forks is done by an Opus session, and {agent} is registered "
+                             f"{registered} (CLAUDE.md, \"Checking the forks\")")
 
     def take_forks(self, agent: str, force: bool = False) -> dict:
+        self._check_model(agent)
         with self._forks_changed() as state:
             take = state.get("take")
             if take and take.get("agent") != agent and not force:
@@ -945,6 +1009,7 @@ class Board:
         summary as a decision."""
         if not summary.strip():
             raise BoardError("say what the check found and what the owner decided (posted as a decision)")
+        self._check_model(agent)
         with self._forks_changed() as state:
             take = state.get("take")
             if take and take.get("agent") != agent and not force:
@@ -952,10 +1017,16 @@ class Board:
             shown = state.get("shown", {}).pop(agent, None)
             if not shown:
                 raise BoardError("look first (forks): --checked marks what it showed you")
+            last = _when(state.get("checked", {}).get("time", ""))
+            if last and (_when(shown.get("time", "")) or last) < last:
+                # (marking it would take the checked heads back to what was checked before)
+                raise BoardError("the forks were checked after you looked: look again (forks)")
             checked = {key: value for key, value in state.get("checked", {}).items()
-                       if key in ("mrdix", "rakuri255", "github")}
+                       if key in ("mrdix", "rakuri255", "github", "commits")}
             # (what could not be shown, as a fork never fetched, stays as it was checked before)
             checked.update({key: shown[key] for key in ("mrdix", "rakuri255", "github") if shown.get(key)})
+            if shown.get("github"):
+                checked["commits"] = shown.get("commits") or []
             checked.update(by=agent, time=_now())
             state.update(checked=checked, take=None, due_posted=False)
         marked = {**FIRST_CHECKED, **checked}
@@ -999,7 +1070,7 @@ def _forks_head(forks: Forks) -> str:
         return head + (f" a check is due, taken by {taken}" if taken else
                        " a check is due, for the next free Opus agent before it takes a step "
                        "(forks --take; CLAUDE.md, \"Checking the forks\")")
-    return head + (f" checked by {taken}" if taken else "")
+    return head + (f" a check is taken by {taken}" if taken else "")
 
 
 def _mrdix_text(forks: Forks) -> str:
@@ -1018,12 +1089,11 @@ def _mrdix_text(forks: Forks) -> str:
 def _rakuri255_text(forks: Forks) -> str:
     if not forks.rakuri255_head:
         text = "not fetched yet"
-    elif forks.rakuri255_rewritten:
-        text = f"the checked head {forks.rakuri255_checked[:7]} is no longer in its history (rewritten)"
     else:
         others = len(forks.rakuri255_commits) - forks.rakuri255_pulls
-        text = (f"{_counted(forks.rakuri255_pulls, 'merged pull request')} and "
-                f"{_counted(others, 'other commit')} since the last check")
+        text = (f"{_counted(forks.rakuri255_pulls, 'merged pull request')} and {_counted(others, 'other commit')} "
+                + (f"in its new history: the checked head {forks.rakuri255_checked[:7]} is no longer in it (rewritten)"
+                   if forks.rakuri255_rewritten else "since the last check"))
     if forks.rakuri255_open is not None:
         text += f"; {_counted(forks.rakuri255_open, 'open pull request')}"
     return text
@@ -1122,7 +1192,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Board of the agents that work on this project.")
     parser.add_argument("--as", dest="agent", help="the agent's name (default: the one registered in this worktree)")
     parser.add_argument("--steps", help=f"read the steps from this file instead of {STEPS_FILE} of main")
-    parser.add_argument("--no-fetch", action="store_true", help="do not fetch main from the remote first")
+    parser.add_argument("--no-fetch", action="store_true", help="do not fetch main and the forks first")
     parser.add_argument("--board", help=argparse.SUPPRESS)  # another board folder (for the tests)
     commands = parser.add_subparsers(dest="command", required=True)
 

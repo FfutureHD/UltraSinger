@@ -57,7 +57,8 @@ it is kept. The full suite on main: 3826 passed, 28 skipped (Windows-only and ma
    fork; status marks it `[Opus]`) is taken only by an Opus session, never a
    Sonnet one: a session of another model takes the first ready step it may
    take. The board refuses such a step to an agent registered with another
-   model, `--force` or not.
+   model or none (its first word counts: `Opus 5.5` is opus), `--force` or
+   not.
 4. **Claim** it: `python3 tools/agent_board.py --as <name> claim <step> --worktree`.
    This makes the branch `agent/<step>-…` from `origin/main` and the worktree
    `../UltraSinger-worktrees/<step>`; a step that was given back undone
@@ -81,8 +82,9 @@ Steps you find on the way that are not in the plan: post them on the board
 
 `status` shows at its top how far the other forks have moved since the last
 check: MrDix's commits that `main` lacks (`origin/main..mrdix/main`, which a
-sync sets back to 0), rakuri255's merged pull requests and other commits on
-its `main`, and the news on the pull requests offered to MrDix (U7's
+sync sets back to 0), rakuri255's merged pull requests (each once, by its
+merge, squashed or rebased commit) and the other commits pushed to its
+`main`, and the news on the pull requests offered to MrDix (U7's
 `offer/` branches): a comment, a review, commits pushed, a merge or a close
 by anyone but this repository's owner, bots included. It fetches them at
 most once a day (a failed fetch again after an hour; offline it shows the
@@ -92,7 +94,8 @@ any news on an offered pull request; the board then posts it once to
 everyone. While a due check is not taken, the board refuses an Opus agent's
 claim (`--force` skips this, only when the owner says so).
 
-The check is done by an Opus session:
+The check is done by an Opus session (the board refuses `--take` and
+`--checked` to an agent of another model):
 
 1. `forks --take`, then `forks`: it fetches now and lists every commit,
    pull request and news counted.
@@ -103,7 +106,7 @@ The check is done by an Opus session:
    the answers on the board (`--kind decision`).
 4. `forks --checked "<what was found and decided>"`: marks what `forks`
    showed you as checked (not what a later fetch brought) and posts it as a
-   decision.
+   decision. A look older than the last check is refused: look again.
 5. Steps for the yeses, in a pull request that changes only `steps.md`. A
    sync merges all of `mrdix/main` and reverts in the same pull request what
    the owner declined (as U1 and U7); an answer of MrDix to an offered pull
@@ -208,7 +211,8 @@ board (`--kind decision`). While you wait, you may work on another ready step.
 ## The board's files
 
 The board keeps its state in `.git/agents/` (claims, agents, `messages.jsonl`,
-read marks, `forks.json` with the last counts and checks of the forks), and
+read marks, `forks.json` with the fetch times, GitHub's last answer and the
+checks of the forks), and
 rakuri255's `main` in the ref `refs/agents/rakuri255/main`. It is shared by
 all worktrees and never committed. Do not edit these files by hand; only the
 owner releases a claim of another agent (`release <step> --force`), e.g. one

@@ -424,18 +424,19 @@ steps of their own, under their upstream number, each one benchmarked.
 
 `status` also shows how far the two forks have moved: `MrDix: 12 commits not
 in main`, `rakuri255: 2 merged pull requests since the last check`. MrDix is
-counted with U1's remote (`main..mrdix/main`, which the merge of a sync sets
-back to 0). rakuri255's history no longer meets main's, so it is fetched into
-refs of the board's own and counted from the head last checked; a new command
-marks its head as checked (the first: `0f3617d`, of 2026-12-06), and a checked
-head that is no longer in its history (a rewrite) counts as a check due. The
-fetch runs at most once a day (the time kept in `.git/agents/`), with a short
-timeout; offline or on an error, `status` shows the last counts and still
-works. Past a threshold (10 commits of MrDix, any merged pull request of
-rakuri255) it says a check is due; the next free agent does the check before
-taking a step: what is new, what this fork already has, what is worth taking,
-with the owner's yes in a question dialogue, and steps for the yeses.
-CLAUDE.md's workflow gets the check.
+counted with U1's remote (`origin/main..mrdix/main`, which the merge of a sync
+sets back to 0). rakuri255's history no longer meets main's, so it is fetched
+into refs of the board's own and counted from the head last checked; a new
+command marks its head as checked (the first: `0f3617d`, of 2026-12-06), and a
+checked head that is no longer in its history (a rewrite) counts as a check
+due. The fetch (of `origin`, `mrdix` and rakuri255) runs at most once a day
+(the time kept in `.git/agents/`), with a short timeout; offline or on an
+error, `status` shows the last counts and still works. Past a threshold (10
+commits of MrDix, any merged pull request of rakuri255) it says a check is
+due; the next free agent does the check before taking a step: what is new,
+what this fork already has, what is worth taking, with the owner's yes in a
+question dialogue, and steps for the yeses. CLAUDE.md's workflow gets the
+check.
 
 ### U3 · A silence split keeps the word whole (upstream #338)
 
@@ -463,7 +464,8 @@ the note before it by setting that note's end to its own end, which shortens
 the note when the merged one ends earlier. As in #326, it merges only a note
 that ends after the start of the note before it, and keeps the later of the
 two ends. `_absorb_tilde_segments` (with `--syllable_split`, this fork's own)
-sets the end the same way and gets the same rule. The rest of #326 is not
+sets the end the same way and gets the same rule; a `~` it cannot merge is
+dropped, as that function leaves no `~` in the chart. The rest of #326 is not
 taken: here the MIDI export skips a note without length and the writer
 (`note_beats`) gives every note at least one beat, so none of them crashes.
 
@@ -487,18 +489,19 @@ benchmark decides whether it is merged.
 
 - **Status:** todo
 - **Depends on:** S3
-- **Areas:** `src/modules/Pitcher/Pitcher.py`, `src/modules/Midi/midi_creator.py`, `src/UltraSinger.py`, `tools/chart_benchmark.py`, `pytest/modules/Pitcher/test_pitcher.py`, `pytest/modules/Midi/test_midi_creator.py`
+- **Areas:** `src/modules/Pitcher/Pitcher.py`, `src/modules/Midi/midi_creator.py`, `src/UltraSinger.py`, `tools/chart_benchmark.py`, `docs/chart-benchmark.md`, `pytest/modules/Pitcher/test_pitcher.py`, `pytest/modules/Midi/test_midi_creator.py`, `pytest/tools/test_chart_benchmark.py`, `pytest/test_UltraSinger_pipeline.py`
 - **Changes charts:** yes
 - **Needs the owner:** —
 
 SwiftF0 runs from 47 to 2094 Hz; above C6 its pitches are mostly harmonics
 in screamed, distorted or breathy parts. Frames outside C2–C6 (65–1050 Hz)
-get confidence 0. Both halves of #334:
+get confidence 0. The other half of #334, and the cache:
 
 - A note none of whose frames is left gets the pitch of the note before it.
   Here `create_midi_note_from_pitched_data` would make it a C4 (the fallback
   when every weight is 0); the confidence-weighted choice of #334 is here
-  already, as `confidence_weighted_median_note`.
+  already, as `confidence_weighted_median_note`. The score calculator
+  (`ultrastar_score_calculator.py`) keeps its C4, as upstream's does.
 - The pitch tracks are cached (`<pitcher>_..._aligned_<key>.json`,
   `swiftf0_separated_<key>.json`): the names change, so a kept cache is not
   reused with the old confidences.
@@ -506,8 +509,12 @@ get confidence 0. Both halves of #334:
 The zeroed frames also count as unvoiced in `unpitched_notes`, so that pass
 changes too. The benchmark reads the sung pitch from the run's own pitch
 cache (`SungPitch.from_pitch_json`): branch and baseline are both scored
-against the baseline's pitch track (the benchmark learns that here), or the
-pitch numbers move for reasons other than the chart. They decide, those of loud, screamed songs above all.
+against the baseline's pitch track (the benchmark learns that here, and
+`docs/chart-benchmark.md` says which track it uses), or the pitch numbers move
+for reasons other than the chart. `find_pitch_cache` takes the first pitch
+file by name; with the new names it picks the main track by its name, not the
+stem track. The pitch numbers decide, those of loud, screamed songs above
+all.
 `Segmentation/features.py` runs SwiftF0 for the segmentation model, which
 was trained on the full range: it stays as it is.
 
@@ -551,7 +558,7 @@ file. Reviewed with `/security-review` in addition to the two reviews.
 
 - **Status:** todo
 - **Depends on:** C1, S3
-- **Areas:** `src/UltraSinger.py`, `src/modules/Audio/metadata_reader.py`, `src/modules/musicbrainz_client.py`, `src/Settings.py`, `src/modules/options.py`, `src/gui/settings_tab.py`, `src/gui/config.py`, `src/gui/ultrasinger_runner.py`, `pytest/modules/test_options.py`, `README.md`
+- **Areas:** `src/UltraSinger.py`, `src/modules/Audio/metadata_reader.py`, `src/modules/musicbrainz_client.py`, `src/Settings.py`, `src/modules/options.py`, `src/gui/settings_tab.py`, `src/gui/config.py`, `src/gui/ultrasinger_runner.py`, `pytest/modules/test_options.py`, `pytest/modules/test_musicbrainz_client.py`, `README.md` (`pyproject.toml`, `uv.lock` on the owner's yes to mutagen)
 - **Changes charts:** yes — the song lookup can find other lyrics
 - **Needs the owner:** whether mutagen becomes a dependency of its own (CLAUDE.md, "Dependencies")
 
@@ -561,7 +568,8 @@ tags, but only the GUI uses it; it stays the one reader of tags. The rules of
 upstream #331: artist and title from the tags are the search terms when both
 are there, the file name otherwise; when MusicBrainz finds nothing, each tag
 there (artist, title, year, genre) is used instead. `search_musicbrainz`
-says so: today it hands the search terms back as if they were a match. The
+says so (a field of `SongInfo`, so that its other callers keep working):
+today it hands the search terms back as if they were a match. The
 CLI gets mutagen only through `yt-dlp[default]`; ask the owner whether it
 becomes a dependency of its own (CLAUDE.md, "Dependencies"). A new option
 `--metadata_source auto|tags|musicbrainz` (default `auto`; `tags` skips the

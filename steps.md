@@ -443,19 +443,24 @@ command marks its head as checked (the first: `0f3617d`, of 2026-12-06), and a
 checked head that is no longer in its history (a rewrite) counts as a check
 due. The fetch (of `origin`, `mrdix` and rakuri255) runs at most once a day
 (the time kept in `.git/agents/`), with a short timeout; offline or on an
-error, `status` shows the last counts and still works. It also lists, from the
-same fetch (with `gh`), the pull requests offered to MrDix (U7: opened from this repository's `offer/`
-branches) that have news since their last check: a comment, a review, a merge
-or a close. Past a threshold (10 commits of MrDix, any merged pull request of
-rakuri255) or with such news it says a check is due; the next free Opus agent
-does the check before taking a step: what is new, what this fork already has,
-what is worth taking, with the owner's yes in a question dialogue, and steps
-for the yeses (a sync merges all of `mrdix/main` and reverts in the same pull
-request what the owner declines, as U7 says; an answer of MrDix to an offered
-pull request gets a step of its own); a step for code of another repository
-gets `Model: Opus` (the owner may drop it for one step when saying yes). The board shows and checks the field: `status` marks such steps
-`[Opus]`, `register` takes the session's model (`--model`, matched without
-regard to case, replaced by `register --again`), and `claim` refuses a step
+error, `status` shows the last counts and still works. It also lists the pull
+requests offered to MrDix (U7: opened from this repository's `offer/`
+branches) with news since they were last checked: a comment, a review, a
+merge or a close, not this repository's own (asked with `gh`, once a day as
+well; without `gh` or its login, as offline); the command that marks
+rakuri255's head as checked marks them too. Past a threshold (10 commits of
+MrDix, any merged pull request of rakuri255) or with such news it says a check
+is due; the next free Opus agent does the check before taking a step: what is
+new, what this fork already has (a pull request of MrDix reverted in a sync is
+declined, not new), what is worth taking, with the owner's yes in a question
+dialogue, and steps for the yeses (a sync merges all of `mrdix/main` and
+reverts in the same pull request what the owner declines, as U7 says; an
+answer of MrDix to an offered pull request that asks for work gets a step of
+its own); a step for code of another repository gets `Model: Opus` (the owner
+may drop it for one step when saying yes). The board shows and checks the
+field: `status` marks such steps `[Opus]`, `register` takes the session's
+model (`--model`, matched without regard to case, replaced by `register
+--again`), and `claim` refuses a step
 marked Opus unless the agent registered with `--model opus` (a missing model
 is refused too, and `--force` does not skip it). CLAUDE.md's workflow gets the
 check, and its register command `--model`.
@@ -484,31 +489,33 @@ whether later steps are offered too is decided when MrDix has answered.
   bring them back. The pull requests to MrDix are built on his newest `main`.
 - **What there is.** This fork's work as topics, with the agent's proposal
   of what stays out (e.g. the agent board, `steps.md`, `CLAUDE.md`,
-  `shell.nix`); the owner picks what is offered and which goes first. Only
-  the C1 chart test, the dead code (T2) and the version in one place (T3)
-  apply on MrDix's `main` alone. The split of `run()` (C2–C6), the option
+  `shell.nix`); the owner picks what is offered and which goes first. The
+  C1 chart test, the dead code (T2) and the version in one place (T3) stand
+  on their own on MrDix's `main`. The split of `run()` (C2–C6), the option
   table (C7), the failures reported (R1) and the romanized chart (N5a), with
   U1's port of #230 in them, are a chain: offered in this order after C1,
   each ported onto his `main` as it is then (his #230 changed `run()`), not
-  picked.
+  cherry-picked.
 - **How.** Each pull request is on a branch `offer/<topic>` of this
   repository, made from `mrdix/main` in a worktree of its own (`git worktree
   add … -b offer/<topic> mrdix/main`, then `uv sync --extra scoring --extra
   gui`: the C1 test needs the scoring extra). The wording of this fork comes
   out (step names, `CLAUDE.md`). Its tests pass there (this fork's CI does
   not run on `offer/` branches); the copies of the C1 test are written anew
-  on MrDix's `main`, and every pull request of the chain keeps them
-  byte-identical. The two reviewers review `git diff
-  mrdix/main...offer/<topic>`; then it is opened with `gh pr create -R
-  MrDix/UltraSinger --head FfutureHD:offer/<topic>`, titled and described in
-  MrDix's style, the first one with the list of what else there is. The
+  on MrDix's `main`, and every pull request of the chain keeps its charts
+  and MIDI files byte-identical (the info file changes only where a step
+  changes it, as C6 its `Transcriber` line). The two reviewers review `git
+  diff mrdix/main...offer/<topic>`; then it is pushed (`git push -u origin
+  offer/<topic>`) and opened with `gh pr create -R MrDix/UltraSinger --head
+  FfutureHD:offer/<topic>`, titled and described in MrDix's style, the first
+  one with the list of what else there is. The
   step's own pull request here sets its Status.
 
 Done when the first pull request is open in MrDix's repository, with the
 list of what else there is; the handover gives its link. What follows (his
 answer, his review comments, the next pull requests) U2's check shows on the
-board, and each becomes a step of its own with the owner's yes
-(`Model: Opus`); until U2 is done, the owner watches the pull request.
+board; each answer that asks for work becomes a step of its own with the
+owner's yes (`Model: Opus`).
 
 ### U3 · A silence split keeps the word whole (upstream #338)
 

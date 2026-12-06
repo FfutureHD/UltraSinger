@@ -47,8 +47,9 @@ it is kept. The full suite on main: 3826 passed, 28 skipped (Windows-only and ma
 3. **Pick** the first ready step (the order of `steps.md` is the priority)
    that does not share files with a claimed step. If every ready step shares
    files, write to the agent of the other step before claiming (below).
-   A step with `Model: Opus` (code of more than one repository) is never
-   taken by a Sonnet session.
+   A step with `Model: Opus` (it merges, ports or compares the code of another
+   fork) is taken only by an Opus session, never a Sonnet one: a session of
+   another model takes the first ready step it may take.
 4. **Claim** it: `python3 tools/agent_board.py --as <name> claim <step> --worktree`.
    This makes the branch `agent/<step>-…` from `origin/main` and the worktree
    `../UltraSinger-worktrees/<step>`; a step that was given back undone

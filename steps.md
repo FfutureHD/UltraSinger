@@ -22,7 +22,8 @@ step is claimed, worked on, reviewed and merged.
 - **Model:** `Opus` on a step that merges, ports or compares the code of
   another repository (MrDix/UltraSinger, rakuri255/UltraSinger): it is done
   by an Opus session, never a Sonnet one, and its two reviewers are started
-  with Opus too (CLAUDE.md). Steps without the field may be done by either.
+  with Opus too (CLAUDE.md, "Pick" and "Review and merge"). Steps without the
+  field may be done by any model.
 
 Within a track, the order is the priority: take the first step that is
 ready. Between tracks, S comes first, then C, T and U, then R and N. U1 is
@@ -165,7 +166,7 @@ the full set, and `docs/chart-benchmark.md` describes it.
 - **Areas:** `src/UltraSinger.py`, `src/Settings.py`, `src/modules/options.py`, `src/modules/common_print.py`, `src/modules/ProcessData.py`, `src/modules/lyrics_placement.py`, `src/modules/post_processing.py`, `src/modules/Confidence/`, `src/modules/Midi/midi_creator.py`, `src/modules/Pitcher/unpitched_notes.py`, `src/modules/Refinement/refine_from_vocal.py`, `src/modules/Segmentation/segmenter.py`, `src/modules/Speech_Recognition/Whisper.py`, `src/modules/Speech_Recognition/phoneme_word_starts.py`, `src/modules/Speech_Recognition/qwen3_asr.py`, `src/modules/Speech_Recognition/reference_lyrics_aligner.py`, `src/gui/config.py`, `src/gui/queue_file.py`, `src/gui/settings_tab.py`, `src/gui/ultrasinger_runner.py`, `tools/chart_benchmark.py`, `tools/train_chart_confidence.py`, `pytest/modules/Confidence/`, `pytest/modules/test_options.py`, `pytest/test_UltraSinger_chart_confidence.py`, `pytest/gui/test_chart_confidence_widget.py`, `pytest/gui/test_repository_plugins_widget.py`, `pytest/gui/test_segmentation_model_widget.py`, `pytest/tools/test_chart_benchmark.py`, `pytest/tools/test_train_chart_confidence.py`, `docs/chart-confidence.md`, `docs/chart-benchmark.md`, `docs/segmentation-model.md`, `README.md`, `CLAUDE.md`
 - **Changes charts:** no
 - **Needs the owner:** —
-- **Model:** Opus — code of more than one repository
+- **Model:** Opus — code of another fork
 
 This repository is a fork of MrDix/UltraSinger, itself a fork of
 rakuri255/UltraSinger; MrDix's is the one to keep in step with (the
@@ -426,7 +427,7 @@ steps of their own, under their upstream number, each one benchmarked.
 - **Areas:** `tools/agent_board.py`, `pytest/tools/test_agent_board.py`, `CLAUDE.md`
 - **Changes charts:** no
 - **Needs the owner:** —
-- **Model:** Opus — code of more than one repository
+- **Model:** Opus — code of another fork
 
 `status` also shows how far the two forks have moved: `MrDix: 12 commits not
 in main`, `rakuri255: 2 merged pull requests since the last check`. MrDix is
@@ -444,9 +445,11 @@ new, what this fork already has, what is worth taking, with the owner's yes in
 a question dialogue, and steps for the yeses; a step for code of another
 repository gets `Model: Opus` (the owner may drop it for one step when saying
 yes). The board shows and checks the field: `status` marks such steps
-`[Opus]`, `register` takes the session's model (`--model`), and `claim`
-refuses a step marked Opus to an agent of another model. CLAUDE.md's workflow
-gets the check.
+`[Opus]`, `register` takes the session's model (`--model`, matched without
+regard to case, replaced by `register --again`), and `claim` refuses a step
+marked Opus unless the agent registered with `--model opus` (a missing model
+is refused too, and `--force` does not skip it). CLAUDE.md's workflow gets the
+check, and its register command `--model`.
 
 ### U3 · A silence split keeps the word whole (upstream #338)
 
@@ -455,7 +458,7 @@ gets the check.
 - **Areas:** `src/modules/Audio/silence_processing.py`, `pytest/modules/Audio/test_silence_processing.py`
 - **Changes charts:** yes
 - **Needs the owner:** —
-- **Model:** Opus — code of more than one repository
+- **Model:** Opus — code of another fork
 
 `remove_silence` splits a syllable at a silence into the syllable and a `~`
 piece, and always makes the piece the end of a word: a syllable in the middle
@@ -469,7 +472,7 @@ piece ends a word only when the syllable it came from did.
 - **Areas:** `src/UltraSinger.py`, `pytest/test_syllable_split.py`
 - **Changes charts:** yes
 - **Needs the owner:** —
-- **Model:** Opus — code of more than one repository
+- **Model:** Opus — code of another fork
 
 `merge_syllable_segments` merges a `~` or a syllable of the same pitch into
 the note before it by setting that note's end to its own end, which shortens
@@ -488,7 +491,7 @@ taken: here the MIDI export skips a note without length and the writer
 - **Areas:** `src/modules/Audio/key_detector.py`, `pytest/modules/Audio/test_key_detector.py`
 - **Changes charts:** yes — the key decides the notes of `quantize_to_key` and of the vocal runs, and is written in `#TAGS`
 - **Needs the owner:** —
-- **Model:** Opus — code of more than one repository
+- **Model:** Opus — code of another fork
 
 `detect_key_from_audio` reads the first 60 seconds of the denoised vocal and
 compares their chroma with binary scale templates: a song whose first minute
@@ -505,7 +508,7 @@ benchmark decides whether it is merged.
 - **Areas:** `src/modules/Pitcher/Pitcher.py`, `src/modules/Midi/midi_creator.py`, `src/UltraSinger.py`, `tools/chart_benchmark.py`, `docs/chart-benchmark.md`, `pytest/modules/Pitcher/test_pitcher.py`, `pytest/modules/Midi/test_midi_creator.py`, `pytest/tools/test_chart_benchmark.py`, `pytest/test_UltraSinger_pipeline.py`
 - **Changes charts:** yes
 - **Needs the owner:** —
-- **Model:** Opus — code of more than one repository
+- **Model:** Opus — code of another fork
 
 SwiftF0 runs from 47 to 2094 Hz; above C6 its pitches are mostly harmonics
 in screamed, distorted or breathy parts. Frames outside C2–C6 (65–1050 Hz)
@@ -575,7 +578,7 @@ file. Reviewed with `/security-review` in addition to the two reviews.
 - **Areas:** `src/UltraSinger.py`, `src/modules/Audio/metadata_reader.py`, `src/modules/musicbrainz_client.py`, `src/Settings.py`, `src/modules/options.py`, `src/gui/settings_tab.py`, `src/gui/config.py`, `src/gui/ultrasinger_runner.py`, `pytest/modules/test_options.py`, `pytest/modules/test_musicbrainz_client.py`, `README.md` (`pyproject.toml`, `uv.lock` on the owner's yes to mutagen)
 - **Changes charts:** yes — the song lookup can find other lyrics
 - **Needs the owner:** whether mutagen becomes a dependency of its own (CLAUDE.md, "Dependencies")
-- **Model:** Opus — code of more than one repository
+- **Model:** Opus — code of another fork
 
 A local file is looked up by its file name (`infos_from_audio_video_input_file`,
 "Todo: Read ID3 tags"). `modules/Audio/metadata_reader.py` already reads the

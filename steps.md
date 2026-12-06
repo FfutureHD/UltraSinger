@@ -491,17 +491,18 @@ transcription ran. No change of the dependencies.
   as U1 (merged with `--merge`; a newer `origin/main` comes in with `git
   merge`). A pull request he merges after it (as #233 may be) is not merged
   here, nor reverted: its sync is a step of its own, as U7 says.
-- It conflicts in `UltraSinger.py`, `common_print.py` and the GUI runner.
-  #232 is carried into the code as it is now, the hunks that merge cleanly
+- It conflicts in `UltraSinger.py`, `common_print.py` and the GUI runner. #232
+  is carried into the code as it is now, the hunks that merge cleanly
   included: its split of `remote_first` (a provider that replaces the
-  transcription, or one that gives text only) and its two places that ask
-  the provider in `place_lyrics` of `lyrics_placement.py`; its options and
-  their help in the option table of C7 (and in `NEWER_FLAGS` of
+  transcription, or one that gives text only) and its two places that ask the
+  provider in `place_lyrics` of `lyrics_placement.py`; its options and their
+  help in the option table of C7 (and in `NEWER_FLAGS` of
   `pytest/modules/test_options.py`), as are its changes to the help of
   `--language`, `--disable_synced_lyrics_check` and `--remote_stt_no_retry`,
-  `common_print.py` keeping this fork's side; its settings handed over as C6 does (also where it calls
-  `_remote_stt_endpoint()` without them); its tests of `run()` onto the
-  split-up code. MrDix's module and function names are kept.
+  `common_print.py` keeping this fork's side; its settings handed over as C6
+  does (also where it calls `_remote_stt_endpoint()` without them); its tests
+  of `run()` onto the split-up code. MrDix's module and function names are
+  kept.
 - Failures (R1, the owner's decision): the new provider is treated as the
   existing one. A failed answer (a timeout, an HTTP error, a blocked or empty
   answer, no quota left) is printed, and the info file says it gave no

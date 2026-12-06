@@ -47,6 +47,9 @@ it is kept. The full suite on main: 3826 passed, 28 skipped (Windows-only and ma
 3. **Pick** the first ready step (the order of `steps.md` is the priority)
    that does not share files with a claimed step. If every ready step shares
    files, write to the agent of the other step before claiming (below).
+   A step with `Model: Opus` (it merges, ports or compares the code of another
+   fork) is taken only by an Opus session, never a Sonnet one: a session of
+   another model takes the first ready step it may take.
 4. **Claim** it: `python3 tools/agent_board.py --as <name> claim <step> --worktree`.
    This makes the branch `agent/<step>-…` from `origin/main` and the worktree
    `../UltraSinger-worktrees/<step>`; a step that was given back undone
@@ -144,6 +147,7 @@ board (`--kind decision`). While you wait, you may work on another ready step.
    - one for correctness — bugs, edge cases, silent failures (as `/code-review` does),
    - one for this file's rules — house style, tests, documentation, upstream
      portability, the gates (`pr-review-toolkit:code-reviewer`).
+   On a step with `Model: Opus` both are started with the Opus model.
 3. Fix what they find, push, and let both review the changes again. After
    three rounds with blocking findings left, ask the owner.
 4. Merge yourself when both reviewers have no blocking findings and every

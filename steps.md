@@ -474,11 +474,12 @@ skip it). CLAUDE.md's workflow gets the check, and its register command
 - **Model:** Opus — code of another fork
 
 MrDix's fork has none of this fork's own work: the code of this repository's
-pull requests #1–#16 and U1's port of his #230. It waits for U2, which
-watches the pull requests offered to MrDix (the owner's decision). His repository takes no
-issues and no discussions, and all of its pull requests are his own: what is
-offered is offered as a pull request. Once for now (the owner's decision):
-whether later steps are offered too is decided when MrDix has answered.
+pull requests #1–#16 and U1's port of his #230. U7 waits for U2, which
+watches the pull requests offered to MrDix (the owner's decision). His
+repository takes no issues and no discussions, and all of its pull requests
+are his own: what is offered is offered as a pull request. Once for now (the
+owner's decision): whether later steps are offered too is decided when MrDix
+has answered.
 
 - **Up to date first.** When `mrdix/main` has commits that `main` lacks,
   nothing is offered until the owner has reviewed each of MrDix's new pull

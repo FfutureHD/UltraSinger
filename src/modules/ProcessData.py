@@ -1,3 +1,4 @@
+import re
 from dataclasses import dataclass, field
 from modules.Speech_Recognition.TranscribedData import TranscribedData
 from modules.Pitcher.pitched_data import PitchedData
@@ -32,6 +33,9 @@ class MediaInfo:
     music_key: Optional[str] = None  # (e.g., "C major", "A minor")
     video_extension: Optional[str] = None  # (e.g., "mp4", "mkv")
     audio_extension: Optional[str] = None  # (e.g., "mp3", "m4a")
+
+ANSI_CODES = re.compile(r"\x1b\[[0-9;]*m")
+
 
 @dataclass
 class Failure:
@@ -100,4 +104,5 @@ class ProcessData:
 
     def record_failure(self, step: str, error, used_instead: str) -> None:
         """Keeps a failed step; the caller prints its own line and goes on with ``used_instead``."""
-        self.failures.append(Failure(step, " ".join(str(error).split()) or type(error).__name__, used_instead))
+        self.failures.append(Failure(step, " ".join(ANSI_CODES.sub("", str(error)).split()) or type(error).__name__,
+                                     used_instead))

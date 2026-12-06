@@ -523,7 +523,7 @@ class QueueManager(QObject):
 
         # The steps that failed (the last lines of a run): the count, then one line each. First,
         # as the error text of a line may look like one of the lines below
-        m = re.search(r"(\d+) steps? failed, the chart was made without them", clean)
+        m = re.search(r"(\d+) steps? failed, the chart was made without (?:them|it)", clean)
         if m:
             info["failures"] = int(m.group(1))
             info["failure_lines"] = []

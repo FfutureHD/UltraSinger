@@ -14,6 +14,11 @@ class TestRecordFailure(unittest.TestCase):
         data.record_failure("step", ValueError("first\n  second\tthird"), "x")
         self.assertEqual(data.failures[0].error, "first second third")
 
+    def test_colour_codes_are_left_out(self):
+        data = ProcessData()
+        data.record_failure("step", ValueError("\x1b[91mError:\x1b[0m bad"), "x")
+        self.assertEqual(data.failures[0].error, "Error: bad")
+
     def test_an_error_without_text_is_named_by_its_type(self):
         data = ProcessData()
         data.record_failure("step", KeyError(), "x")

@@ -65,7 +65,7 @@ class TestPrintFailures(unittest.TestCase):
 
     def test_one_failure_is_singular(self):
         from src.modules.ProcessData import Failure
-        self.assertIn("1 step failed,", self._printed([Failure("a", "b", "c")])[0])
+        self.assertIn("1 step failed, the chart was made without it:", self._printed([Failure("a", "b", "c")])[0])
 
 
 class TestSplitSyllables(unittest.TestCase):

@@ -591,7 +591,8 @@ def _print_failures(process_data: ProcessData) -> None:
     if not failures:
         return
     print(f"{ULTRASINGER_HEAD} {gold_highlighted('Warning:')} {len(failures)} "
-          f"step{'s' if len(failures) != 1 else ''} failed, the chart was made without them:")
+          f"step{'s' if len(failures) != 1 else ''} failed, the chart was made without "
+          f"{'them' if len(failures) != 1 else 'it'}:")
     for line in failure_lines(failures):
         print(f"{ULTRASINGER_HEAD}   {line}")
 

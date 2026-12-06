@@ -244,8 +244,10 @@ class TestConversionTakesTheModelOfTheRepository(unittest.TestCase):
                 patch("modules.Pitcher.pitch_context_source.fetch_pitch_context_model",
                       side_effect=PermissionError("the cache cannot be read")), \
                 patch("modules.Pitcher.pitch_context.correct_note_pitches") as correct:
-            result = us._note_pitches_from_context(SimpleNamespace(midi_segments=[], record_failure=MagicMock()), us.settings, "lead.wav", True)
+            data = SimpleNamespace(midi_segments=[], record_failure=MagicMock())
+            result = us._note_pitches_from_context(data, us.settings, "lead.wav", True)
         correct.assert_not_called()
+        self.assertEqual(data.record_failure.call_args.args[0], "pitch context model")
         self.assertFalse(result.applied)
         self.assertEqual(result.reason, "no model could be had from the repository owner/repo/pitch_context.npz")
         self.assertIn("the pitch context model could not be fetched (PermissionError", out.getvalue())

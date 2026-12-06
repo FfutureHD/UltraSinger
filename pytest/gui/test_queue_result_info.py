@@ -63,6 +63,12 @@ class TestParseOutputLine:
         ]
         assert "language" not in item.result_info
 
+    def test_one_failure_is_counted(self, queue_manager):
+        item = _make_item()
+        queue_manager._current_item = item
+        queue_manager._parse_output_line("[UltraSinger] Warning: 1 step failed, the chart was made without it:")
+        assert item.result_info["failures"] == 1
+
     def test_no_failures_without_the_summary(self, queue_manager):
         item = _make_item()
         queue_manager._current_item = item

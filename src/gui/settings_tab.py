@@ -386,7 +386,8 @@ class ConversionSettingsForm(QWidget):
         self._lang_auto.setToolTip(
             "Detect the language from the singing: the transcription detects it, or a "
             "quick detection when the transcription is skipped. Only when found synced "
-            "lyrics let the transcription be skipped (without remote speech-to-text), "
+            "lyrics let the transcription be skipped (without remote speech-to-text, or "
+            "with the hosted multimodal model, which keeps the local transcription), "
             "the video platform's language of a video URL is used.")
         self._lang_manual = QRadioButton("Manual selection")
         self._lang_manual.setToolTip(

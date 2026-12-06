@@ -470,9 +470,9 @@ skip it). CLAUDE.md's workflow gets the check, and its register command
 
 ### U8 · MrDix's remote speech-to-text of a hosted model merged in
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** U1
-- **Areas:** `src/UltraSinger.py`, `src/Settings.py`, `src/modules/options.py`, `src/modules/lyrics_placement.py`, `src/modules/Speech_Recognition/remote_stt.py`, `src/gui/config.py`, `src/gui/queue_file.py`, `src/gui/secrets.py`, `src/gui/settings_tab.py`, `src/gui/ultrasinger_runner.py`, `pytest/test_UltraSinger_pipeline.py`, `pytest/modules/test_lyrics_placement.py`, `pytest/modules/test_options.py`, `pytest/modules/Speech_Recognition/test_remote_stt_gemini.py`, `pytest/gui/test_remote_stt_provider_widget.py`, `docs/remote-stt-design.md`, `README.md`
+- **Areas:** `src/UltraSinger.py`, `src/Settings.py`, `src/modules/options.py`, `src/modules/lyrics_placement.py`, `src/modules/Speech_Recognition/remote_stt.py`, `src/gui/config.py`, `src/gui/queue_file.py`, `src/gui/secrets.py`, `src/gui/settings_tab.py`, `src/gui/ultrasinger_runner.py`, `src/gui/queue_manager.py`, `pytest/test_UltraSinger_pipeline.py`, `pytest/modules/test_lyrics_placement.py`, `pytest/modules/test_options.py`, `pytest/modules/Speech_Recognition/test_remote_stt_gemini.py`, `pytest/gui/test_remote_stt_provider_widget.py`, `pytest/gui/test_queue_result_info.py`, `docs/remote-stt-design.md`, `README.md`
 - **Changes charts:** no — at the default settings (C1); with `--remote_stt` the charts can change, which N3 benchmarks (the owner's decision)
 - **Needs the owner:** —
 - **Model:** Opus — code of another fork

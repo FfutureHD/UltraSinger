@@ -620,12 +620,13 @@ class QueueManager(QObject):
             return
 
         # Plain lyrics, or the text of remote speech-to-text, were aligned and
-        # made the notes (also after synced lyrics failed to align)
+        # made the notes (also after synced lyrics failed to align); the text of
+        # the hosted model is placed by the words of the local transcription
         if "Plain lyrics pipeline:" in clean:
             info["pipeline"] = "plain"
             info.pop("whisper_fallback", None)
             return
-        if "Remote STT transcription aligned locally" in clean:
+        if "Remote STT transcription aligned locally" in clean or "Remote STT text aligned locally" in clean:
             info["pipeline"] = "remote"
             info.pop("whisper_fallback", None)
             return

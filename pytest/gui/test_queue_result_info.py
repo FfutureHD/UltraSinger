@@ -289,6 +289,14 @@ class TestParseOutputLine:
         queue_manager._parse_output_line("[UltraSinger] Remote STT transcription aligned locally")
         assert item.result_info["pipeline"] == "remote"
 
+    def test_remote_text_of_the_hosted_model_aligned(self, queue_manager):
+        item = _make_item()
+        queue_manager._current_item = item
+        queue_manager._parse_output_line("[UltraSinger] Plain lyrics pipeline: 150 notes from 120 words")
+        queue_manager._parse_output_line(
+            "[UltraSinger] Remote STT text aligned locally, its lines placed by the words of the local transcription")
+        assert item.result_info["pipeline"] == "remote"
+
     def test_remote_text_aligned_after_language_correction(self, queue_manager):
         item = _make_item()
         queue_manager._current_item = item

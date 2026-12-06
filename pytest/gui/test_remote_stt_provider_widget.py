@@ -167,6 +167,11 @@ class TestRemoteSttProviderSetting(unittest.TestCase):
         self.assertIn("audio leaves", tip)
         self.assertIn("local transcription still", tip)
 
+    def test_the_language_tooltip_knows_the_hosted_model(self):
+        # (as the help of --language: it keeps the local transcription, the video's language is used)
+        tip = ConversionSettingsForm({})._lang_auto.toolTip()
+        self.assertIn("with the hosted multimodal model, which keeps the local transcription", tip)
+
     def test_in_the_settings_of_one_song_too(self):
         config = ConversionSettingsForm({"remote_stt_provider": "gemini"}, per_song=True).collect_config()
         self.assertEqual(config["remote_stt_provider"], "gemini")

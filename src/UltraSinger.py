@@ -130,7 +130,7 @@ from modules.os_helper import check_file_exists, get_unused_song_output_dir
 from modules.plot import create_plots
 from modules.musicbrainz_client import search_musicbrainz
 from modules.sheet import create_sheet
-from modules.ProcessData import ProcessData, ProcessDataPaths, MediaInfo
+from modules.ProcessData import ProcessData, ProcessDataPaths, MediaInfo, failure_lines
 from modules.DeviceDetection.device_detection import (
     auto_whisper_batch_size,
     check_gpu_support,
@@ -578,9 +578,22 @@ def run(settings: Settings) -> tuple[str, Score, Score]:
     # Cleanup
     finish_cache_folder(process_data, settings)
 
+    _print_failures(process_data)
+
     # Print Support
     print_support()
     return ultrastar_file_output, simple_score, accurate_score
+
+
+def _print_failures(process_data: ProcessData) -> None:
+    """The steps that failed and the conversion went on, as the last lines of the run (the GUI counts them)."""
+    failures = process_data.failures
+    if not failures:
+        return
+    print(f"{ULTRASINGER_HEAD} {gold_highlighted('Warning:')} {len(failures)} "
+          f"step{'s' if len(failures) != 1 else ''} failed, the chart was made without them:")
+    for line in failure_lines(failures):
+        print(f"{ULTRASINGER_HEAD}   {line}")
 
 
 def _post_processing_steps() -> PostProcessingSteps:
@@ -644,6 +657,7 @@ def _stem_pitch_track(process_data: ProcessData, settings: Settings, stem_path: 
     except (OSError, ValueError, RuntimeError) as e:
         print(f"{ULTRASINGER_HEAD} Warning: no pitch track of {stem_path} ({e}); "
               "the notes are not compared with it")
+        process_data.record_failure("pitch track of a stem", e, "the notes are not compared with it")
         pitched_data = None
     process_data.stem_pitch_tracks[stem_path] = pitched_data
     return pitched_data
@@ -728,6 +742,7 @@ def _note_pitches_from_context(process_data: ProcessData, settings: Settings, no
         except Exception as e:  # noqa: BLE001 - the step is an improvement, never a requirement
             print(f"{ULTRASINGER_HEAD} {gold_highlighted('Warning:')} the pitch context model could not be "
                   f"fetched ({e!r})")
+            process_data.record_failure("pitch context model", e, "no pitch context")
             model_path = None
         if not model_path:
             reason = f"no model could be had from the {_pitch_context_model_name(settings)}"
@@ -741,6 +756,7 @@ def _note_pitches_from_context(process_data: ProcessData, settings: Settings, no
             track = _stem_pitch_track(process_data, settings, note_pitch_audio)
         except Exception as e:  # noqa: BLE001 - the step is an improvement, never a requirement
             reason = f"no pitch track of the vocal ({e!r})"
+            process_data.record_failure("pitch context", e, "the note pitches stay as they are")
             print(f"{ULTRASINGER_HEAD} {gold_highlighted('Warning:')} pitch context not applied: {reason} "
                   f"- the note pitches stay as they are")
             return PitchContextResult(False, reason=reason)
@@ -1294,6 +1310,13 @@ def _write_settings_info_file(
                     f.write(f"    Line bonus:             {accurate_score.line_bonus}\n")
                     f.write(f"    Max possible:           {accurate_score.max_score}\n")
 
+            if process_data.failures:
+                f.write("=" * 60 + "\n")
+                f.write("[Failures]\n")
+                f.write("  Steps that failed while the conversion went on (step: error -> used instead):\n")
+                for line in failure_lines(process_data.failures):
+                    f.write(f"  {line}\n")
+
         print(f"{ULTRASINGER_HEAD} Settings info written to {blue_highlighted(info_path)}")
     except OSError as e:
         print(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} Could not write settings info: {e}")
@@ -1670,6 +1693,7 @@ def _lookup_lyrics(process_data: ProcessData, settings: Settings):
         except Exception as e:  # noqa: BLE001 - the lyrics are looked up without the plugins then
             print(f"{ULTRASINGER_HEAD} {gold_highlighted('Warning:')} the plugins of the repository are not "
                   f"used ({e!r})")
+            process_data.record_failure("repository plugins", e, "the lyrics lookup without the plugins")
             plugins_dir = None
         if plugins_dir is not None:
             plugins["repository_plugins_dir"] = plugins_dir
@@ -1760,6 +1784,7 @@ def InitProcessData(settings: Settings):
                     f"{ULTRASINGER_HEAD} Warning: video platform metadata lookup "
                     f"failed: {e}"
                 )
+                process_data.record_failure("video platform metadata", e, "the title and artist of the input")
 
         (
             process_data.basename,
@@ -1872,6 +1897,7 @@ def _words_to_check_synced_lyrics(process_data, settings: Settings) -> list:
     except Exception as e:
         print(f"{ULTRASINGER_HEAD} {gold_highlighted('Warning:')} the transcription failed ({e}): "
               f"the synced lyrics keep their times")
+        process_data.record_failure("transcription to check the synced lyrics", e, "the synced lyrics keep their times")
         process_data.synced_lyrics_check = "no (the transcription failed)"
         release_gpu_memory()
         return None
@@ -1923,6 +1949,7 @@ def _lyrics_the_singing_has(process_data, heard_words: list, synced: bool) -> No
         other = find_on_second_db(process_data.media_info.artist, process_data.media_info.title, audio_s)
     except Exception as e:
         print(f"{ULTRASINGER_HEAD} The search on {SECOND_DB_NAME} failed ({e}): keeping the lyrics of LRCLIB")
+        process_data.record_failure(f"search on {SECOND_DB_NAME}", e, "the lyrics of LRCLIB")
         return
     # Synced lyrics replace synced ones; else the plain ones, or the text of the synced ones
     other_text = None
@@ -2019,6 +2046,7 @@ def _correct_onsets(process_data) -> None:
         )
     except Exception as e:
         print(f"{ULTRASINGER_HEAD} Onset correction skipped: {e}")
+        process_data.record_failure("onset correction", e, "the words keep their times")
 
 
 def _split_syllables(process_data) -> None:
@@ -2037,6 +2065,7 @@ def _fill_vocal_gaps(process_data) -> None:
         )
     except Exception as e:
         print(f"{ULTRASINGER_HEAD} Vocal gap fill skipped: {e}")
+        process_data.record_failure("vocal gap fill", e, "the words stay as they are")
 
 
 def _transcribed_data_of(midi_segments) -> list:
@@ -2090,6 +2119,7 @@ def _transcribe_remote(process_data, settings: Settings, lang_source: str) -> tu
         ), lang_source
     except Exception as e:
         print(f"{ULTRASINGER_HEAD} Remote STT failed: {e}")
+        process_data.record_failure("remote speech-to-text", e, "the local transcription")
         return None, lang_source
 
 
@@ -2187,6 +2217,7 @@ def TranscribeAudio(process_data, settings: Settings):
                 )
         except Exception as e:
             print(f"{ULTRASINGER_HEAD} Lyrics lookup correction skipped: {e}")
+            process_data.record_failure("lyrics lookup correction", e, "the transcribed words")
 
     # LLM lyric correction (optional, before punctuation removal for context)
     llm_result = None
@@ -2209,6 +2240,7 @@ def TranscribeAudio(process_data, settings: Settings):
             )
         except Exception as e:
             print(f"{ULTRASINGER_HEAD} LLM lyric correction skipped: {e}")
+            process_data.record_failure("LLM lyric correction", e, "the words as they are")
 
     # Hyphen
     # Todo: Is it really unnecessary?
@@ -2400,6 +2432,8 @@ def transcribe_audio(process_data: ProcessData, settings: Settings) -> Transcrip
             except QwenUnavailable as e:
                 # Another language, or Qwen3-ASR failed (QwenFailed: out of GPU memory, no download, ...)
                 failed = isinstance(e, QwenFailed)
+                if failed:
+                    process_data.record_failure("transcription with Qwen3-ASR", e, "Whisper")
                 choice = TranscriberChoice("whisper", reason=str(e))
             if transcription_result is not None:
                 process_data.transcriber_used = f"qwen3 ({QWEN3_MODEL})"

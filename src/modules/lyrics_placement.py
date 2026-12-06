@@ -201,6 +201,7 @@ def place_lyrics(process_data, settings, steps: PlacementSteps, detected_key, de
                     )
         except Exception as e:
             print(f"{ULTRASINGER_HEAD} Early lyrics lookup failed: {e}")
+            process_data.record_failure("early lyrics lookup", e, "the lookup after the transcription")
 
     if remote_first and not whisper_skipped:
         whisper_skipped = True
@@ -258,6 +259,7 @@ def place_lyrics(process_data, settings, steps: PlacementSteps, detected_key, de
                     process_data.transcribed_data = steps.transcribed_data_of(process_data.midi_segments)
             except Exception as e:
                 print(f"{ULTRASINGER_HEAD} Reference-first pipeline failed: {e}")
+                process_data.record_failure("reference-first pipeline", e, "the standard pipeline")
                 print(f"{ULTRASINGER_HEAD} Falling back to standard pipeline")
 
         # Remote speech-to-text replaces the local transcription. It is asked
@@ -297,6 +299,7 @@ def place_lyrics(process_data, settings, steps: PlacementSteps, detected_key, de
                     process_data.transcribed_data = steps.transcribed_data_of(process_data.midi_segments)
             except Exception as e:
                 print(f"{ULTRASINGER_HEAD} Plain lyrics alignment failed: {e}")
+                process_data.record_failure("plain lyrics alignment", e, "the standard pipeline")
                 print(f"{ULTRASINGER_HEAD} Falling back to standard pipeline")
 
         # Remote STT fallback: an external OpenAI-compatible speech-to-text
@@ -326,6 +329,7 @@ def place_lyrics(process_data, settings, steps: PlacementSteps, detected_key, de
                     print(f"{ULTRASINGER_HEAD} Remote STT unavailable — falling back to the local transcription")
             except Exception as e:
                 print(f"{ULTRASINGER_HEAD} Remote STT failed: {e}")
+                process_data.record_failure("remote speech-to-text alignment", e, "the local Whisper")
                 print(f"{ULTRASINGER_HEAD} Falling back to local Whisper")
 
         if not reference_first_used:
@@ -377,6 +381,7 @@ def place_lyrics(process_data, settings, steps: PlacementSteps, detected_key, de
                                 )
                     except Exception as e:
                         print(f"{ULTRASINGER_HEAD} Reference retry also failed: {e}")
+                        process_data.record_failure("reference pipeline retry", e, "no retry")
 
                 # The plain lyrics, else the text of remote speech-to-text, aligned
                 # again in the corrected language: the plain lyrics now with the
@@ -432,6 +437,7 @@ def place_lyrics(process_data, settings, steps: PlacementSteps, detected_key, de
                                 )
                     except Exception as e:
                         print(f"{ULTRASINGER_HEAD} Lyrics alignment retry also failed: {e}")
+                        process_data.record_failure("lyrics alignment retry", e, "no retry")
 
                 # Run the intermediate steps we skipped (not for the notes of a
                 # recovered reference pipeline: they are final, as in its first try)

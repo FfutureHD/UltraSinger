@@ -521,6 +521,18 @@ class QueueManager(QObject):
         # Strip ANSI escape codes for regex matching
         clean = re.sub(r"\x1b\[[0-9;]*m", "", line)
 
+        # The steps that failed (the last lines of a run): the count, then one line each. First,
+        # as the error text of a line may look like one of the lines below
+        m = re.search(r"(\d+) steps? failed, the chart was made without them", clean)
+        if m:
+            info["failures"] = int(m.group(1))
+            info["failure_lines"] = []
+            return
+        m = re.match(r"\[UltraSinger\]   (\S.* -> .+)$", clean)
+        if m and len(info.get("failure_lines", [])) < info.get("failures", 0):
+            info["failure_lines"].append(m.group(1))
+            return
+
         # Real game score (ptAKF via ultrastar-score)
         m = re.search(r"Game score \(ptAKF\):\s*(.+)", clean)
         if m:

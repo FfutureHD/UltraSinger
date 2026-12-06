@@ -805,6 +805,7 @@ When enabled, UltraSinger writes a `ultrasinger_parameter.info` file to the outp
 - LLM correction results and score breakdown
 - Whether a segmentation model was set and actually applied (`--segmentation_model`)
 - Whether the pitch context step ran and how many note pitches it moved (`--pitch_context`)
+- A `[Failures]` section when a step failed and the conversion went on (step, error, what was used instead). The console lists them as its last lines, and the GUI queue shows their number (⚠) next to the result. The exit code stays 0.
 
 ```commandline
 -i XYZ --write_settings_info

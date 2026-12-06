@@ -732,28 +732,31 @@ recording in MusicBrainz (`get_recordings_by_isrc`, through the throttled
 requests of `musicbrainz_client`; of several recordings the one of the
 track's length, its earliest official release by `_year_of` and
 `_is_official`; the genres need a second request with the tags). Its year
-and genre come first; an unknown ISRC (404) falls through to `find_song` as
-today, Deezer's album date last (wrong for compilations). Artist, title and cover are Deezer's;
+and genre come first and `find_song` fills what it lacks; an unknown ISRC
+(404) falls through to `find_song` as today, Deezer's album date last (wrong
+for compilations). Artist, title and cover are Deezer's;
 `download_from_video_platform` takes them as a parameter instead of reading
-them from the video's title. The run says which video it took. When nothing
-matches, an `InputError` names what was searched and asks for the audio as a
-local file; it never falls back to a video that may be another version.
-Links: with or without `www.` and a language (`deezer.com/<lang>/track/<id>`),
-query parameters dropped; short links (`link.deezer.com/s/…`) resolved —
-first checked with a real link whether they redirect or serve a page that
-carries the target — and only `deezer.com` paths accepted; the old
-`deezer.page.link` and `dzr.page.link` links (Firebase, shut down in 2025)
-end with an `InputError`, not a hang. Artist, podcast and episode links end with
-an `InputError`, album and playlist links too until N6b: the Deezer branch
-of `InitProcessData` comes before its `is_url()` branch, and `is_url()`
-keeps its meaning. Deezer answers errors with HTTP 200 and
-an `error` object (800 no data, 4 quota): the body is checked. The help of
-`-i` and the README's input section name the link. The tests replay the
-answers of the API and the search from fixtures with made-up songs; no test
-goes online. Web requests through `urllib.request`, as `llm_corrector.py`
-does: no new dependency. The matching test counts how often the right
-recording is taken on a hand-checked list of links; its count (no song
-names) goes into the pull request, nothing else of it into the repository.
+them from the video's title; without it, a unit test shows, it gives today's
+`MediaInfo` (C1 runs no video link). The run says which video it took. When
+nothing matches, an `InputError` names what was searched and asks for the
+audio as a local file; it never falls back to a video that may be another
+version. Links: with or without `www.` and a language
+(`deezer.com/<lang>/track/<id>`), query parameters dropped; short links
+(`link.deezer.com/s/…`) resolved — first checked with a real link whether
+they redirect or serve a page that carries the target — and only
+`deezer.com` paths accepted; the old `deezer.page.link` and `dzr.page.link`
+links (Firebase, shut down in 2025) end with an `InputError`, not a hang.
+Artist, podcast and episode links end with an `InputError`, album and
+playlist links too until N6b: the Deezer branch of `InitProcessData` comes
+before its `is_url()` branch, and `is_url()` keeps its meaning. Deezer
+answers errors with HTTP 200 and an `error` object (800 no data, 4 quota):
+the body is checked. The help of `-i` and the README's input section name
+the link. The tests replay the answers of the API and the search from
+fixtures with made-up songs; no test goes online. Web requests through
+`urllib.request`, as `llm_corrector.py` does: no new dependency. The
+matching test counts how often the right recording is taken on a
+hand-checked list of links; its count (no song names) goes into the pull
+request, nothing else of it into the repository.
 
 ### N6b · A Deezer playlist or album into the queue
 
@@ -767,15 +770,15 @@ Links reach the queue today only from the browser tab, which knows YouTube
 links (`_VIDEO_URL_RE`), and the drop zones take only local files. The GUI
 gets a place for links (a field "Add link", and text links dropped on the
 queue): a Deezer track link is one queue item, a public playlist or album
-link one item per track, each a track link that N6a converts. The tracks
-are read in a worker thread, page by page (`next`), within Deezer's rate
-limit (about 50 requests in 5 seconds). A track without a matching video is
-marked in the queue with N6a's message and the others go on; a private or
-deleted playlist (Deezer's `error` object) gives a message instead of items. `_run_next`
-no longer logs "No video ID … falling back to yt-dlp" for an item that is
-no YouTube video. The CLI takes one song: a playlist or album link as `-i`
-ends with an `InputError` that says to use the GUI. The README's part on
-the GUI says so.
+link one item per track, each a track link that N6a converts. The tracks are
+read in a worker thread, page by page (`next`), within Deezer's rate limit
+(about 50 requests in 5 seconds). A track without a matching video is marked
+in the queue with N6a's message and the others go on; a private or deleted
+playlist (Deezer's `error` object) gives a message instead of items.
+`_run_next` no longer logs "No video ID … falling back to yt-dlp" for an
+item that is no YouTube video. The CLI takes one song: a playlist or album
+link as `-i` ends with an `InputError` that says to use the GUI. The
+README's part on the GUI says so.
 
 ### N6c · A local file with a streaming link for its metadata
 
@@ -787,9 +790,9 @@ the GUI says so.
 
 The way on when N6a finds no video: `-i song.flac --streaming_url <link>`
 takes artist, title and cover from Deezer and the rest as N6a does, instead
-of the file's tags and name (N1's order otherwise); `--metadata_source`
-(N1) decides whether MusicBrainz is asked after it. It also takes a video
-link as `-i`, so a video chosen by hand keeps Deezer's metadata (N6d); with
+of the file's tags and name (N1's order otherwise); `--metadata_source` (N1)
+decides whether MusicBrainz is asked after it. It also takes a video link as
+`-i`, so a video chosen by hand keeps Deezer's metadata (N6d); with
 `--video_url` too, the metadata is Deezer's. With an UltraStar `.txt` as
 `-i`, the option ends with an `InputError`. The error of N6a names the
 option. In the GUI it is a setting of the one song with a tooltip (like
@@ -798,9 +801,11 @@ imported queue file never sets it (the README's rule for settings that name
 a web address). The benchmark (board #97; N6a's charts are benchmarked
 here): the CPU set's local audio with the Deezer link of each song, against
 the baseline. The links are kept in the library (`streaming-links.csv`:
-folder, link), outside the repository; `chart_benchmark.py` passes a song's
-link as `--streaming_url`, and the pages of the library and the benchmark
-say so.
+folder, link), outside the repository; `chart_benchmark.py convert` passes a
+song's link as `--streaming_url` only with a new option (`--streaming-links
+<csv>`, read by the song's folder at convert time, so a baseline's workdir
+is reused and its label runs without links), and the pages of the library
+and the benchmark say so.
 
 ### N6d · The match of a streaming link shown and chosen in the GUI
 
@@ -811,13 +816,13 @@ say so.
 - **Needs the owner:** —
 
 The GUI shows the candidates of a streaming link (title, channel, length and
-its difference from the track's; searched in a worker thread) and the user confirms one or picks another
-before the conversion starts; for a playlist (N6b), only the tracks whose
-match is not certain are asked about. The choice is kept with the queue item
-(`QueueItem`, the queue file) and goes to the CLI as
-`-i <video> --streaming_url <link>`. When no candidate fits, it asks for a
-local file at once and keeps the link for its metadata. The README's part on
-the GUI says so.
+its difference from the track's; searched in a worker thread) and the user
+confirms one or picks another before the conversion starts; for a playlist
+(N6b), only the tracks whose match is not certain are asked about. The
+choice is kept with the queue item (`QueueItem`, the queue file) and goes to
+the CLI as `-i <video> --streaming_url <link>`. When no candidate fits, it
+asks for a local file at once and keeps the link for its metadata. The
+README's part on the GUI says so.
 
 ---
 

@@ -21,7 +21,7 @@ step is claimed, worked on, reviewed and merged.
   Ask in a question dialogue (CLAUDE.md, "Asking the owner").
 
 Within a track, the order is the priority: take the first step that is
-ready. Between tracks, S comes first, then C and T, then R and N. U1 is
+ready. Between tracks, S comes first, then C, T and U, then R and N. U1 is
 listed with Track S: the baseline (S3) waits for it.
 
 ## Map
@@ -53,9 +53,13 @@ flowchart LR
   C3 --> N3
   S3 --> N3
   C4 --> N4
+  S3 --> U3
+  S3 --> U4
+  S3 --> U5
+  S3 --> U6
 ```
 
-T4 depends on nothing; it runs alone (see the step).
+T4 and U2 depend on nothing; T4 runs alone (see the step).
 
 ---
 
@@ -402,6 +406,89 @@ the old code.
 
 ---
 
+## Track U — From the other forks
+
+MrDix/UltraSinger is the fork this one syncs with (U1); rakuri255/UltraSinger
+is the original, which MrDix forked at its pull request #312 (March 2026),
+with a history of its own since. Fixes from rakuri255 are carried over as
+steps of their own, under their upstream number, each one benchmarked.
+
+### U2 · The board says when the forks are worth a look
+
+- **Status:** todo
+- **Depends on:** —
+- **Areas:** `tools/agent_board.py`, `pytest/tools/test_agent_board.py`, `CLAUDE.md`
+- **Changes charts:** no
+- **Needs the owner:** —
+
+`status` also fetches `main` of MrDix and of rakuri255, into refs of the
+board's own (no remotes in the checkout), and shows how many commits each has
+since the commit last checked: `MrDix: 12 new commits`, `rakuri255: 2 merged
+pull requests`. Past a threshold (10 commits of MrDix, any merged pull request
+of rakuri255) it says a check is due; the next free agent does the check
+before taking a step: what is new, what this fork already has, what is worth
+taking, with the owner's yes in a question dialogue, and steps for the yeses.
+A new command marks both heads as checked. The first checked heads are those
+of 2026-12-06: rakuri255 `0f3617d`, MrDix `6729071`. CLAUDE.md's workflow
+gets the check.
+
+### U3 · A silence split keeps the word whole (upstream #338)
+
+- **Status:** todo
+- **Depends on:** S3
+- **Areas:** `src/modules/Audio/silence_processing.py`, `pytest/modules/Audio/test_silence_processing.py`
+- **Changes charts:** yes
+- **Needs the owner:** —
+
+`remove_silence` splits a syllable at a silence into the syllable and a `~`
+piece, and always makes the piece the end of a word: a syllable in the middle
+of a word ends the word there, and the next syllable starts a new one. The
+piece ends a word only when the syllable it came from did.
+
+### U4 · A merge never shortens the note before it (upstream #326)
+
+- **Status:** todo
+- **Depends on:** S3
+- **Areas:** `src/UltraSinger.py`, `pytest/test_syllable_split.py`
+- **Changes charts:** yes
+- **Needs the owner:** —
+
+`merge_syllable_segments` merges a `~` or a syllable of the same pitch into
+the note before it by setting that note's end to its own end, which shortens
+the note when the merged one ends earlier. It merges only when it extends the
+note, and keeps the later end. The guards in the MIDI export and the writer,
+the rest of #326, are here already.
+
+### U5 · The key from the whole song (upstream #333)
+
+- **Status:** todo
+- **Depends on:** S3
+- **Areas:** `src/modules/Audio/key_detector.py`, `pytest/modules/Audio/test_key_detector.py`
+- **Changes charts:** yes — the key decides `quantize_to_key`
+- **Needs the owner:** —
+
+`detect_key_from_audio` reads the first 60 seconds and compares their chroma
+with binary scale templates, which cannot tell a major key from its relative
+minor. The whole song, without its silent frames, compared with the
+Krumhansl-Schmuckler profiles. The benchmark decides whether it is merged.
+
+### U6 · No pitches outside the singing range (upstream #334)
+
+- **Status:** todo
+- **Depends on:** S3
+- **Areas:** `src/modules/Pitcher/Pitcher.py`, `pytest/modules/Pitcher/test_pitcher.py`
+- **Changes charts:** yes
+- **Needs the owner:** —
+
+SwiftF0 runs from 47 to 2094 Hz; above C6 its pitches are mostly harmonics
+in screamed, distorted or breathy parts. Frames outside C2–C6 (65–1050 Hz)
+get confidence 0. The growl and unpitched-note passes may catch these parts
+already: the benchmark (the pitch numbers of loud, screamed songs above all)
+decides whether it is merged. `Segmentation/features.py` runs SwiftF0 for the
+segmentation model, which was trained on the full range: it stays as it is.
+
+---
+
 ## Track R — Robustness and safety
 
 ### R1 · Failures that are reported, not only printed
@@ -440,14 +527,19 @@ file. Reviewed with `/security-review` in addition to the two reviews.
 
 - **Status:** todo
 - **Depends on:** C1, S3
-- **Areas:** `src/UltraSinger.py`, `src/modules/Audio/metadata_reader.py`, `README.md`
+- **Areas:** `src/UltraSinger.py`, `src/modules/Audio/metadata_reader.py`, `src/Settings.py`, `src/modules/options.py`, `src/gui/settings_tab.py`, `src/gui/config.py`, `src/gui/ultrasinger_runner.py`, `README.md`
 - **Changes charts:** yes — the song lookup can find other lyrics
 - **Needs the owner:** —
 
 A local file is looked up by its file name (`infos_from_audio_video_input_file`,
 "Todo: Read ID3 tags"). `modules/Audio/metadata_reader.py` already reads the
-tags, but only the GUI uses it. Artist and title from the tags come first
-when they are there, the file name after.
+tags, but only the GUI uses it; it stays the one reader of tags. The rules of
+upstream #331: artist and title from the tags are the search terms when both
+are there, the file name otherwise; when MusicBrainz finds nothing, each tag
+there (artist, title, year, genre) is used instead. A new option
+`--metadata_source auto|tags|musicbrainz` (default `auto`; `tags` skips the
+lookup, `musicbrainz` ignores the tags for badly tagged files), in the GUI
+with a tooltip.
 
 ### N2a · Duet charts in the chart format
 
@@ -566,3 +658,11 @@ display gets a romanization.
   community charts and their songs; it is no step until the owner decides.
 - **Conversions inside the GUI process** instead of a subprocess: possible
   after C6.
+- **Ideas of rakuri255's open pull request #328** (not its code: one pull
+  request of 14,000 lines that the maintainer asked to split, with dependency
+  conflicts): a de-reverb filter after the vocal separation, MMS forced
+  alignment next to wav2vec2, and the `#GAP` checked against the onset of the
+  singing.
+- **`Ultrastar/coverter` stays as it is.** rakuri255 renamed it to
+  `converter`; MrDix, which this fork syncs with, keeps `coverter`. Revisit
+  if MrDix renames it.

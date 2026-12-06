@@ -149,15 +149,15 @@ CUDA setup of `install/` picks the cu128 wheels of torch 2.8.0.
 Done when the command has run a branch against the baseline on a few songs of
 the full set, and `docs/chart-benchmark.md` describes it.
 
-### U1 · Sync with MrDix
+### U1 · MrDix's changes merged in
 
 - **Status:** todo
 - **Depends on:** C7, R1
-- **Areas:** `src/UltraSinger.py`, `src/Settings.py`, `src/modules/options.py`, `src/modules/common_print.py`, `src/modules/ProcessData.py`, `src/modules/Confidence/`, `src/modules/Midi/midi_creator.py`, `src/modules/Pitcher/unpitched_notes.py`, `src/modules/Refinement/refine_from_vocal.py`, `src/modules/Segmentation/segmenter.py`, `src/modules/Speech_Recognition/`, `src/gui/config.py`, `src/gui/queue_file.py`, `src/gui/settings_tab.py`, `src/gui/ultrasinger_runner.py`, `tools/chart_benchmark.py`, `tools/train_chart_confidence.py`, `pytest/`, `README.md`, `docs/`, `CLAUDE.md`, `steps.md`
+- **Areas:** `src/UltraSinger.py`, `src/Settings.py`, `src/modules/options.py`, `src/modules/common_print.py`, `src/modules/ProcessData.py`, `src/modules/lyrics_placement.py`, `src/modules/post_processing.py`, `src/modules/Confidence/`, `src/modules/Midi/midi_creator.py`, `src/modules/Pitcher/unpitched_notes.py`, `src/modules/Refinement/refine_from_vocal.py`, `src/modules/Segmentation/segmenter.py`, `src/modules/Speech_Recognition/Whisper.py`, `src/modules/Speech_Recognition/phoneme_word_starts.py`, `src/modules/Speech_Recognition/qwen3_asr.py`, `src/modules/Speech_Recognition/reference_lyrics_aligner.py`, `src/gui/config.py`, `src/gui/queue_file.py`, `src/gui/settings_tab.py`, `src/gui/ultrasinger_runner.py`, `tools/chart_benchmark.py`, `tools/train_chart_confidence.py`, `pytest/modules/Confidence/`, `pytest/modules/test_options.py`, `pytest/test_UltraSinger_chart_confidence.py`, `pytest/gui/test_chart_confidence_widget.py`, `pytest/gui/test_repository_plugins_widget.py`, `pytest/gui/test_segmentation_model_widget.py`, `pytest/tools/test_chart_benchmark.py`, `pytest/tools/test_train_chart_confidence.py`, `docs/chart-confidence.md`, `docs/chart-benchmark.md`, `docs/segmentation-model.md`, `README.md`, `CLAUDE.md`
 - **Changes charts:** no
 - **Needs the owner:** —
 
-This fork is a fork of MrDix/UltraSinger, itself a fork of
+This repository is a fork of MrDix/UltraSinger, itself a fork of
 rakuri255/UltraSinger; MrDix's is the one to keep in step with (the
 owner's decision). Since the fork point (MrDix #229) MrDix has merged #230
 (chart confidence: a rating of the finished chart in a file next to it,
@@ -165,25 +165,28 @@ the chart unchanged) and #231 (more scores in the chart benchmark), with no
 change of the dependencies.
 
 - A remote `mrdix` for `https://github.com/MrDix/UltraSinger`, and
-  `mrdix/main` merged into the branch (a merge, not cherry-picks, so that
-  git knows how far the fork is synced).
-- #231 first. Then #230 carried into the code as it is now: its options in
-  the option table of C7 (and in `NEWER_FLAGS` of
+  `mrdix/main` merged into the branch in one merge (not cherry-picks, so
+  that git knows how far the fork is synced).
+- #231 (the benchmark tool) merges cleanly. #230 is carried into the code
+  as it is now, `run()` split up by C2–C4 included: its options in the
+  option table of C7 (and in `NEWER_FLAGS` of
   `pytest/modules/test_options.py`), its settings handed over as C6 does,
   its "not estimated" paths recorded with `process_data.record_failure`
   (R1). MrDix's module and function names are kept, so that later changes
   of MrDix still apply.
 - The trained confidence model (`chart_confidence.npz`) stays out of the
   repository, as all library data does.
-- `CLAUDE.md` and Track C below name MrDix as the fork to sync with, and
+- `CLAUDE.md` and Track C name MrDix as the fork to sync with, and
   `CLAUDE.md` says that a sync pull request is merged with
   `gh pr merge --merge`, not `--squash`, for the same reason, and that a
   sync branch takes the newer `origin/main` with `git merge origin/main`,
   not with a rebase (a rebase would flatten the merge of `mrdix/main` and
-  lose it the same way).
+  lose it the same way). The pull request of this step is the first one
+  merged so.
 
-Done when `mrdix/main` is an ancestor of `main`, the C1 test passes (the
-charts byte-identical), and the full suite passes.
+Done when `mrdix/main` is an ancestor of `main`, the options of #230 are in
+the option table and the help, the C1 test passes (the charts
+byte-identical), and the full suite passes.
 
 ### S3 · Baseline benchmark of main
 

@@ -12,7 +12,7 @@ import os
 import tempfile
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -195,7 +195,7 @@ class TestConversionTakesTheModelOfTheRepository(unittest.TestCase):
     def _step(fetched, **values):
         """What the pitch context step got as its model file, the calls of the fetch and the output."""
         out = io.StringIO()
-        data = SimpleNamespace(midi_segments=[])
+        data = SimpleNamespace(midi_segments=[], record_failure=MagicMock())
         with _settings(**values), contextlib.redirect_stdout(out), \
                 patch("modules.Pitcher.pitch_context_source.fetch_pitch_context_model",
                       return_value=fetched) as fetch, \
@@ -244,8 +244,10 @@ class TestConversionTakesTheModelOfTheRepository(unittest.TestCase):
                 patch("modules.Pitcher.pitch_context_source.fetch_pitch_context_model",
                       side_effect=PermissionError("the cache cannot be read")), \
                 patch("modules.Pitcher.pitch_context.correct_note_pitches") as correct:
-            result = us._note_pitches_from_context(SimpleNamespace(midi_segments=[]), us.settings, "lead.wav", True)
+            data = SimpleNamespace(midi_segments=[], record_failure=MagicMock())
+            result = us._note_pitches_from_context(data, us.settings, "lead.wav", True)
         correct.assert_not_called()
+        self.assertEqual(data.record_failure.call_args.args[0], "pitch context model")
         self.assertFalse(result.applied)
         self.assertEqual(result.reason, "no model could be had from the repository owner/repo/pitch_context.npz")
         self.assertIn("the pitch context model could not be fetched (PermissionError", out.getvalue())
@@ -254,7 +256,7 @@ class TestConversionTakesTheModelOfTheRepository(unittest.TestCase):
         out = io.StringIO()
         with _settings(segmentation_model_repo="owner/repo"), contextlib.redirect_stdout(out), \
                 patch("modules.Pitcher.pitch_context_source.fetch_pitch_context_model") as fetch:
-            result = us._note_pitches_from_context(SimpleNamespace(midi_segments=[]), us.settings, "lead.wav", False)
+            result = us._note_pitches_from_context(SimpleNamespace(midi_segments=[], record_failure=MagicMock()), us.settings, "lead.wav", False)
         self.assertFalse(result.applied)
         fetch.assert_not_called()
 
@@ -270,7 +272,8 @@ class TestConversionTakesTheModelOfTheRepository(unittest.TestCase):
 class TestConversionLoadsThePluginsOfTheRepository(unittest.TestCase):
     DATA = SimpleNamespace(lyrics_file=None, own_lyrics=None,
                            media_info=SimpleNamespace(artist="Artist", title="Song"),
-                           process_data_paths=SimpleNamespace(whisper_audio_path="audio.wav"))
+                           process_data_paths=SimpleNamespace(whisper_audio_path="audio.wav"),
+                           record_failure=MagicMock())
 
     def _lookup(self, data=None, **values):
         """The arguments of the lyrics lookup and the calls of the download of the plugins."""

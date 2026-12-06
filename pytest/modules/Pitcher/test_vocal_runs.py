@@ -433,9 +433,11 @@ class TestStemPitchTrack(unittest.TestCase):
 
     def _process_data(self):
         from types import SimpleNamespace
+        from unittest import mock
         paths = SimpleNamespace(cache_folder_path=self._folder.name)
         # The pitch data of the denoised vocal, which smears quick flips
-        return SimpleNamespace(process_data_paths=paths, pitched_data=_flip(-0.5), stem_pitch_tracks={})
+        return SimpleNamespace(process_data_paths=paths, pitched_data=_flip(-0.5), stem_pitch_tracks={},
+                               record_failure=mock.MagicMock())
 
     def test_the_stem_is_pitched_once_per_conversion(self):
         from unittest import mock
@@ -490,6 +492,8 @@ class TestStemPitchTrack(unittest.TestCase):
             self.assertIsNone(UltraSinger._stem_pitch_track(process_data, UltraSinger.settings, self.stem))
             self.assertIsNone(UltraSinger._stem_pitch_track(process_data, UltraSinger.settings, self.stem))
         pitch.assert_called_once_with(self.stem)
+        process_data.record_failure.assert_called_once()
+        self.assertEqual(process_data.record_failure.call_args.args[0], "pitch track of a stem")
 
 
 class TestThreshold(unittest.TestCase):

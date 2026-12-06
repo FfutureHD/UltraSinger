@@ -31,6 +31,20 @@ def _process_data(**values) -> ProcessData:
     return ProcessData(media_info=MediaInfo(title="Song", artist="Artist"), **values)
 
 
+class TestFailures(unittest.TestCase):
+    def test_a_failed_early_lookup_is_kept(self):
+        data = _process_data()
+        steps = _steps(lyrics_wanted=MagicMock(return_value=True),
+                       lookup_lyrics=MagicMock(side_effect=RuntimeError("no network")))
+        steps.transcribe_audio.return_value = SimpleNamespace(transcribed_data=[], detected_language="en")
+        try:
+            place_lyrics(data, _settings(), steps, "C", "major")
+        except Exception:  # noqa: BLE001 - what the doubles make of the rest is not the test's matter
+            pass  # the lookup failed first: it is what the test looks at
+        self.assertEqual([failure.step for failure in data.failures], ["early lyrics lookup"])
+        self.assertEqual(data.failures[0].error, "no network")
+
+
 class TestSource(unittest.TestCase):
     def test_the_notes_of_an_ultrastar_txt(self):
         data = _process_data(ignore_audio=True)

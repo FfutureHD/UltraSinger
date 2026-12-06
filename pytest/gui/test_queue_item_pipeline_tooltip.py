@@ -32,6 +32,25 @@ class TestPipelineInLanguageBadge(unittest.TestCase):
                 self.assertIn(f"Pipeline: {name}", self._tooltip(pipeline))
 
 
+class TestFailuresLabel(unittest.TestCase):
+    def _widget(self, **info):
+        item = QueueItem(input_source="https://example.com/video", input_type="url",
+                         title="Song Title", status="done")
+        widget = QueueItemWidget(item)
+        widget.set_result_info({"language": "en", "pipeline": "whisper", "lyrics_source": "transcribed", **info})
+        return widget
+
+    def test_hidden_without_failures(self):
+        self.assertTrue(self._widget()._failures_label.isHidden())
+
+    def test_count_and_lines_in_the_tooltip(self):
+        label = self._widget(failures=2, failure_lines=["a: b -> c", "d: e -> f"])._failures_label
+        self.assertFalse(label.isHidden())
+        self.assertEqual(label.text(), "\u26A0 2")
+        self.assertIn("2 steps failed", label.toolTip())
+        self.assertIn("a: b -> c\nd: e -> f", label.toolTip())
+
+
 class TestLyricsOfAnotherVersion(unittest.TestCase):
     """Lyrics of a version much shorter than the audio (a live one) get their own label."""
 

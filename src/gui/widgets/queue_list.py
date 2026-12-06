@@ -184,6 +184,14 @@ class QueueItemWidget(QWidget):
         )
         info_layout.addWidget(self._lyrics_label, 1)
 
+        # Steps that failed while the conversion went on (hidden when none did)
+        self._failures_label = QLabel("")
+        self._failures_label.setStyleSheet(
+            "font-size: 9px; font-weight: bold; color: #ffa726; background: transparent;"
+        )
+        self._failures_label.setVisible(False)
+        info_layout.addWidget(self._failures_label)
+
         # Info button (ℹ) — view settings used for this conversion
         self._info_btn = QPushButton("\u2139\uFE0F")  # ℹ️
         self._info_btn.setFixedSize(18, 18)
@@ -366,6 +374,16 @@ class QueueItemWidget(QWidget):
                             f"{info['audio_length_s']:.0f} s: they may miss passages")
             self._lang_badge.setToolTip(tooltip)
             self._lang_badge.setVisible(True)
+
+        failures = info.get("failures", 0)
+        if failures:
+            self._failures_label.setText(f"\u26A0 {failures}")
+            self._failures_label.setToolTip(
+                f"{failures} step{'s' if failures != 1 else ''} failed, the chart was made without "
+                + ("them:\n" if failures != 1 else "it:\n")
+                + "\n".join(info.get("failure_lines", []))
+            )
+            self._failures_label.setVisible(True)
 
         # Folder button — show whenever output_folder is known
         output_folder = info.get("output_folder", "")

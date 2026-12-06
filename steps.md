@@ -364,7 +364,7 @@ the old code.
 
 ### R1 · Failures that are reported, not only printed
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** C3, C4
 - **Areas:** `src/UltraSinger.py`, `src/modules/post_processing.py`, `src/modules/lyrics_placement.py`, `src/modules/ProcessData.py`, `src/gui/widgets/queue_list.py`
 - **Changes charts:** no

@@ -65,4 +65,6 @@ class QueueItem:
     #   lyrics_source: str     — "synced" | "plain" | "other version" | "transcribed"
     #   pipeline: str          — "reference" | "plain" | "remote" | "whisper"
     #   whisper_fallback: bool — True if reference pipeline failed
+    #   failures: int          — how many steps failed while the conversion went on
+    #   failure_lines: list    — one "step: error -> used instead" line each
     #   output_folder: str     — path to the song output folder

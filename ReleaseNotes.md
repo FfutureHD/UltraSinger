@@ -39,6 +39,7 @@ Date: 2026.07.05
   **Infrastructure & fixes**
   - CI: full pytest suite on every push/PR, with GUI tests genuinely executed (Qt runtime + ffmpeg on the runner); 850+ tests
   - MusicBrainz cover-art embedding compatible with strict players (size-capped, zero padding); routine cover-art 404s are quiet
+  - Steps that fail while a conversion goes on (a lyrics lookup, the onset correction, remote speech-to-text, ...) are listed as the last lines of the console output, in the settings info file and as a count in the GUI queue, no longer only as one printed line each
   - Metadata tags (ID3/Vorbis) for output audio; language hint from video metadata; many CLI/GUI consistency fixes and documentation overhauls
 
 # Version: 0.0.13dev16

@@ -8,7 +8,7 @@ import os
 import tempfile
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import librosa
 
@@ -914,6 +914,7 @@ class TestRejectedSyncedLyricsAreDropped(unittest.TestCase):
             media_info=SimpleNamespace(artist="Artist", title="Song Title", language="en"),
             transcribed_data=[], synced_lyrics=synced_lyrics, plain_lyrics=plain_lyrics, check_transcription=None,
             lyrics_heard=None, lyrics_instead=None, lyrics_found=None, lyrics_source=None,
+            record_failure=MagicMock(),
         )
         transcription = SimpleNamespace(detected_language="de", transcribed_data=[])
         with patch.object(us, "transcribe_audio", return_value=transcription), \

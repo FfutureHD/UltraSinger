@@ -49,6 +49,32 @@ def _make_item():
 class TestParseOutputLine:
     """Tests for QueueManager._parse_output_line."""
 
+    def test_failures_parsed_with_their_lines(self, queue_manager):
+        item = _make_item()
+        queue_manager._current_item = item
+        for line in ("[UltraSinger] Warning: 2 steps failed, the chart was made without them:",
+                     "[UltraSinger]   onset correction: boom -> the words keep their times",
+                     "[UltraSinger]   vocal gap fill: Language detected: en -> the words stay as they are"):
+            queue_manager._parse_output_line(line)
+        assert item.result_info["failures"] == 2
+        assert item.result_info["failure_lines"] == [
+            "onset correction: boom -> the words keep their times",
+            "vocal gap fill: Language detected: en -> the words stay as they are",
+        ]
+        assert "language" not in item.result_info
+
+    def test_one_failure_is_counted(self, queue_manager):
+        item = _make_item()
+        queue_manager._current_item = item
+        queue_manager._parse_output_line("[UltraSinger] Warning: 1 step failed, the chart was made without it:")
+        assert item.result_info["failures"] == 1
+
+    def test_no_failures_without_the_summary(self, queue_manager):
+        item = _make_item()
+        queue_manager._current_item = item
+        queue_manager._parse_output_line("[UltraSinger]   a: b -> c")
+        assert "failures" not in item.result_info
+
     def test_game_score_parsed(self, queue_manager):
         item = _make_item()
         queue_manager._current_item = item

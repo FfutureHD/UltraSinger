@@ -1,3 +1,4 @@
+import re
 from dataclasses import dataclass, field
 from modules.Speech_Recognition.TranscribedData import TranscribedData
 from modules.Pitcher.pitched_data import PitchedData
@@ -32,6 +33,22 @@ class MediaInfo:
     music_key: Optional[str] = None  # (e.g., "C major", "A minor")
     video_extension: Optional[str] = None  # (e.g., "mp4", "mkv")
     audio_extension: Optional[str] = None  # (e.g., "mp3", "m4a")
+
+ANSI_CODES = re.compile(r"\x1b\[[0-9;]*m")
+
+
+@dataclass
+class Failure:
+    """A step that failed while the conversion went on: what it was, why, and what was used instead."""
+    step: str
+    error: str
+    used_instead: str
+
+
+def failure_lines(failures: List[Failure]) -> List[str]:
+    """One line per failure, as the console summary and the settings info file list them."""
+    return [f"{failure.step}: {failure.error} -> {failure.used_instead}" for failure in failures]
+
 
 @dataclass
 class ProcessData:
@@ -81,3 +98,11 @@ class ProcessData:
     synced_lyrics_check: Optional[object] = None
     # The transcription made to check them (TranscriptionResult): a later full transcription reuses it
     check_transcription: Optional[object] = None
+    # The steps that failed while the conversion went on (record_failure): listed at the end of the
+    # console output and in the settings info file, counted in the GUI queue
+    failures: List[Failure] = field(default_factory=list)
+
+    def record_failure(self, step: str, error, used_instead: str) -> None:
+        """Keeps a failed step; the caller prints its own line and goes on with ``used_instead``."""
+        self.failures.append(Failure(step, " ".join(ANSI_CODES.sub("", str(error)).split()) or type(error).__name__,
+                                     used_instead))

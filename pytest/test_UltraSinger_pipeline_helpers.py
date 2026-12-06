@@ -17,6 +17,7 @@ def _process_data(words=("a", "b")):
         pitched_data="pitch",
         media_info=SimpleNamespace(bpm=120.0),
         process_data_paths=SimpleNamespace(whisper_audio_path="whisper.wav"),
+        record_failure=mock.MagicMock(),
     )
 
 
@@ -39,6 +40,32 @@ class TestCorrectOnsets(unittest.TestCase):
             UltraSinger._correct_onsets(process_data)
         self.assertIs(process_data.transcribed_data, words)
         self.assertIn("Onset correction skipped: boom", printed.call_args.args[0])
+        self.assertEqual(process_data.record_failure.call_args.args[0], "onset correction")
+
+
+class TestPrintFailures(unittest.TestCase):
+
+    def _printed(self, failures):
+        from src.modules.ProcessData import ProcessData
+        data = ProcessData(failures=failures)
+        with mock.patch("builtins.print") as printed:
+            UltraSinger._print_failures(data)
+        return [call.args[0] for call in printed.call_args_list]
+
+    def test_nothing_is_printed_without_failures(self):
+        self.assertEqual(self._printed([]), [])
+
+    def test_the_count_and_one_line_each(self):
+        from src.modules.ProcessData import Failure
+        lines = self._printed([Failure("onset correction", "boom", "the words stay"),
+                               Failure("vocal gap fill", "bad", "the words stay")])
+        self.assertIn("2 steps failed, the chart was made without them", lines[0])
+        self.assertTrue(lines[1].endswith("   onset correction: boom -> the words stay"))
+        self.assertEqual(len(lines), 3)
+
+    def test_one_failure_is_singular(self):
+        from src.modules.ProcessData import Failure
+        self.assertIn("1 step failed, the chart was made without it:", self._printed([Failure("a", "b", "c")])[0])
 
 
 class TestSplitSyllables(unittest.TestCase):
@@ -68,6 +95,7 @@ class TestFillVocalGaps(unittest.TestCase):
             UltraSinger._fill_vocal_gaps(process_data)
         self.assertIs(process_data.transcribed_data, words)
         self.assertIn("Vocal gap fill skipped: bad", printed.call_args.args[0])
+        self.assertEqual(process_data.record_failure.call_args.args[0], "vocal gap fill")
 
 
 class TestTranscribedDataOf(unittest.TestCase):

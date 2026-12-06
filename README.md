@@ -189,6 +189,7 @@ groups onto the pinned icon.
 - **Conversion Queue** — Real-time color-coded log output with stage detection (Separating Vocals → Transcribing → Pitching → …), elapsed timer, and cancel support. After conversion, each song shows an **info line** with:
   - **Language badge** — detected language code with color-coded background: green = synced lyrics (best quality), orange = plain lyrics or fallback, red = transcribed only
   - **Lyrics source** — "Synced lyrics", "Plain lyrics", or "Transcribed"
+  - **⚠ N** — steps that failed while the conversion went on; hover for each step, its error and what was used instead
   - **Info button** — view the settings used for this conversion
   - **Folder button** — open the output folder in your system file manager (hover to see the path)
   - **Re-queue button** — re-queue the song with different settings (opens per-song settings dialog; useful for correcting wrong language detection)
@@ -805,6 +806,7 @@ When enabled, UltraSinger writes a `ultrasinger_parameter.info` file to the outp
 - LLM correction results and score breakdown
 - Whether a segmentation model was set and actually applied (`--segmentation_model`)
 - Whether the pitch context step ran and how many note pitches it moved (`--pitch_context`)
+- A `[Failures]` section when a step failed and the conversion went on (step, error, what was used instead). The console lists them as its last lines, and the GUI queue shows their number (⚠) next to the result. The exit code stays 0.
 
 ```commandline
 -i XYZ --write_settings_info

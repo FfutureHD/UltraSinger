@@ -566,6 +566,31 @@ class TestFreestyleInfoLine(unittest.TestCase):
         self.assertIn("Freestyle detection:      False\n", self._info(True, freestyle_detection=False))
 
 
+class TestFailuresInfoSection(unittest.TestCase):
+    """The info file lists the steps that failed while the conversion went on."""
+
+    def _info(self, failures):
+        import os
+        import tempfile
+
+        import src.UltraSinger as us
+        with tempfile.TemporaryDirectory() as d:
+            data = PD(d)
+            for step, error, used in failures:
+                data.record_failure(step, error, used)
+            us._write_settings_info_file(data, us.settings, None, None)
+            with open(os.path.join(d, "ultrasinger_parameter.info"), encoding="utf-8") as f:
+                return f.read()
+
+    def test_no_section_without_failures(self):
+        self.assertNotIn("[Failures]", self._info([]))
+
+    def test_the_section_lists_each_failure(self):
+        info = self._info([("onset correction", "boom", "the words keep their times")])
+        self.assertIn("[Failures]\n", info)
+        self.assertIn("  onset correction: boom -> the words keep their times\n", info)
+
+
 class TestOctaveInfoLines(unittest.TestCase):
     """The info file lists both octave options and whether model notes got the consistency pass by default."""
 

@@ -149,7 +149,7 @@ def parse_steps(text: str) -> list[Step]:
             step.needs_owner = "" if value in ("", "-", "—") else value
         elif name == "model":
             # "Opus — code of another fork": the model is the first word
-            step.model = "" if value in ("", "-", "—") else value.split()[0]
+            step.model = "" if value in ("", "-", "—") else value.split()[0].strip("`")
     return steps
 
 
@@ -771,12 +771,13 @@ class Board:
         return [(line.split("\t", 1)[0], line.split("\t", 1)[1]) for line in lines if "\t" in line]
 
     def _rakuri255_commits(self, head: str, *revisions: str, merged: dict[str, str]) -> list[tuple[str, str, str]]:
-        """rakuri255's commits of ``revisions`` on his main up to ``head``, newest first, each
-        with the number of the pull request it merged ("" for one pushed to
-        main). A pull request counts once: its merge commit, its squashed
-        commit or the commit GitHub merged it with (``merged``, for one merged
-        by a rebase), not the commits of its branch; a merge of main into
-        itself (a git pull with commits of one's own) counts as nothing."""
+        """rakuri255's commits of ``revisions`` on his main up to ``head``,
+        newest first, each with the number of the pull request it merged (""
+        for one pushed to main). A pull request counts once: its merge commit,
+        its squashed commit or the commit GitHub merged it with (``merged``,
+        for one merged by a rebase), not the commits of its branch; a merge of
+        main into itself (a git pull with commits of one's own) counts as
+        nothing."""
         rows = [line.split("\t", 2) for line in _git("log", "--format=%H%x09%P%x09%s", *revisions, cwd=self.cwd).splitlines()]
         found = {row[0]: (row[1].split(), row[2]) for row in rows if len(row) == 3}
         # Main itself, from the head: the first parents, and both sides of a git pull (which puts the pull requests
@@ -940,9 +941,12 @@ class Board:
                 # Rewritten: the new history since it meets the checked one, else its last commits
                 forks.rakuri255_rewritten = True
                 base = _git("merge-base", base, forks.rakuri255_head, cwd=self.cwd, check=False)
-            revisions = [f"{base}..{forks.rakuri255_head}"] if base else ["-n", "20", forks.rakuri255_head]
+            # (the last commits: 20 of main, out of the last 200, which have those of the pull requests' branches too)
+            revisions = [f"{base}..{forks.rakuri255_head}"] if base else ["-n", "200", forks.rakuri255_head]
             forks.rakuri255_commits = self._rakuri255_commits(forks.rakuri255_head, *revisions,
                                                               merged=github.get("rakuri255_merged") or {})
+            if not base:
+                forks.rakuri255_commits = forks.rakuri255_commits[:20]
         since, seen = checked.get("github", ""), set(checked.get("commits") or [])
 
         def new(item: dict) -> bool:

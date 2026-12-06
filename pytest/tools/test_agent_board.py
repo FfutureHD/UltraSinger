@@ -120,6 +120,7 @@ def test_parse_steps_reads_every_field():
     assert a3.model == ""
     assert steps[0].depends_on == [] and steps[0].needs_owner == ""
     assert steps[-1].model == "Opus"
+    assert parse_steps("### A1 · Step\n- **Model:** `Opus`\n")[0].model == "Opus"
 
 
 def test_fields_after_a_heading_of_another_kind_belong_to_no_step():
@@ -696,7 +697,8 @@ def test_the_forks_command(repo, board, forks, capsys):
     assert "  PR #7   " in output and "  commit   " in output
     assert "  #240 Chart test (open) https://github.com/MrDix/UltraSinger/pull/240" in output
     assert "    new 2026-01-01 10:30 review by coderabbitai" in output
-    assert "A check is due: rakuri255: 1 merged pull request since the last check; news on #240 offered to MrDix." in output
+    assert ("A check is due: rakuri255: 1 merged pull request since the last check; "
+            "news on #240 offered to MrDix.") in output
     assert main(["--as", "ada", "--no-fetch", "forks", "--checked", "#1 and #7 declined"], cwd=repo) == 0
     assert main(["--as", "ada", "--no-fetch", "forks"], cwd=repo) == 0
     output = capsys.readouterr().out
@@ -849,6 +851,51 @@ def test_only_an_opus_agent_takes_and_marks_the_check(board, forks):
         board.take_forks("dora")
 
 
+def test_a_rewritten_rakuri255_without_the_checked_history_lists_its_last_20_commits_on_main(board, forks):
+    rakuri255 = forks["rakuri255"]
+    _git(rakuri255, "checkout", "-q", "--orphan", "rewritten")
+    _commit(rakuri255, "Fresh start")
+    for number in range(30):
+        # (each with a branch of two commits: they take places in the last commits, not in the list)
+        _git(rakuri255, "checkout", "-q", "-b", f"feature-{number}")
+        _commit(rakuri255, "Work")
+        _commit(rakuri255, "More work")
+        _git(rakuri255, "checkout", "-q", "rewritten")
+        _git(rakuri255, "merge", "-q", "--no-ff", "-m", f"Merge pull request #{number} from someone/feature",
+             f"feature-{number}")
+    _git(rakuri255, "branch", "-q", "-f", "main", "rewritten")
+    board.fetch_forks(now=True)
+    commits = board.forks().rakuri255_commits
+    assert [pull for _, _, pull in commits] == [str(number) for number in range(29, 9, -1)]
+
+
+def test_a_subject_with_a_tab_is_kept(board, forks):
+    _commit(forks["rakuri255"], "Fix\tthe key (#7)")
+    board.fetch_forks(now=True)
+    assert [(subject, pull) for _, subject, pull in board.forks().rakuri255_commits] == [("Fix\tthe key (#7)", "7")]
+
+
+def test_a_fetch_never_prompts_but_keeps_an_ssh_of_the_users_own(repo, board, forks, monkeypatch):
+    given = []
+    run = subprocess.run
+
+    def remembering(command, *args, **kwargs):
+        if command[:2] == ["git", "fetch"]:
+            given.append(kwargs["env"].get("GIT_SSH_COMMAND"))
+        return run(command, *args, **kwargs)
+
+    monkeypatch.setattr(agent_board.subprocess, "run", remembering)
+    monkeypatch.delenv("GIT_SSH_COMMAND", raising=False)
+    monkeypatch.delenv("GIT_SSH", raising=False)
+    board.fetch_forks(now=True)
+    monkeypatch.setenv("GIT_SSH_COMMAND", "ssh -i ~/.ssh/other")
+    board.fetch_forks(now=True)
+    monkeypatch.delenv("GIT_SSH_COMMAND")
+    _git(repo, "config", "core.sshCommand", "ssh -i ~/.ssh/other")
+    board.fetch_forks(now=True)
+    assert given == ["ssh -o BatchMode=yes"] * 2 + ["ssh -i ~/.ssh/other"] * 2 + [None] * 2
+
+
 def test_the_owner_takes_over_or_releases_a_check_of_another_agent(board, forks):
     board.register("bob", model="opus")
     board.take_forks("ada")
@@ -880,7 +927,8 @@ def test_an_origin_not_on_github_offers_nothing(repo, board, forks):
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the fake gh is a shell script")
 @pytest.mark.parametrize("out, err, code, problem", [
-    ("", "error connecting to api.github.com\ncheck your internet connection", 1, "gh: error connecting to api.github.com"),
+    ("", "error connecting to api.github.com\ncheck your internet connection", 1,
+     "gh: error connecting to api.github.com"),
     ("not json", "", 0, "gh: the answer is no JSON"),
     ('{"errors": [{"message": "Could not resolve"}], "data": null}', "", 0, "GitHub: Could not resolve"),
     (None, "", 0, "gh is not installed"),

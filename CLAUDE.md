@@ -86,7 +86,8 @@ Steps you find on the way that are not in the plan: post them on the board
 - **Shared files.** Before claiming a step whose files another claimed step
   changes, write to that agent: which functions or parts each of you will
   change and in which order you will merge. Then claim with `--overlap-ok`.
-  The one who merges second rebases and resolves the conflicts.
+  The one who merges second rebases and resolves the conflicts (a sync
+  branch merges `origin/main` instead, see "Review and merge").
 
 ## Writing code here
 
@@ -144,9 +145,9 @@ board (`--kind decision`). While you wait, you may work on another ready step.
    the pull request with `gh pr create`. A sync branch (one that merges
    `mrdix/main`) takes a newer `origin/main` with `git merge origin/main`
    instead: a rebase would flatten the merge of `mrdix/main`, and git would
-   no longer know how far this fork is synced. Its description: the step, what
-   changed, the tests run, the benchmark comparison (chart gate), and the
-   owner's yes for dependency changes.
+   no longer know how far this fork is synced. The pull request's
+   description: the step, what changed, the tests run, the benchmark
+   comparison (chart gate), and the owner's yes for dependency changes.
 2. **Two reviewer agents**, started fresh (not forks of yourself, so they do
    not share your assumptions), each given the pull request:
    - one for correctness — bugs, edge cases, silent failures (as `/code-review` does),

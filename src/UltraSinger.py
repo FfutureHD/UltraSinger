@@ -815,10 +815,11 @@ def _chart_confidence(process_data: ProcessData, settings: Settings, ultrastar_f
     ``chart_confidence.npz`` of the model repository, if one is set.
 
     Recorded as a failure (``process_data.record_failure``) when something went
-    wrong: what the model saw was lost, the model could not be had (a
-    repository without the file is none), the model file is missing or no
-    model, the estimate failed, its file could not be written. Not when the
-    settings or the song rule the rating out.
+    wrong: what the model saw was lost where the chart would be rated, the
+    download of the model or its check failed, the model file is missing or
+    no model, the estimate failed, its file could not be written. Not when the
+    settings or the song rule the rating out, nor for a repository that has no
+    model or could not be reached.
     """
     if not settings.chart_confidence:
         return None
@@ -835,7 +836,7 @@ def _chart_confidence(process_data: ProcessData, settings: Settings, ultrastar_f
             reason = "the notes are not from a segmentation model"
         elif segmentation_frames is None:
             reason = "what the segmentation model saw could not be kept"
-            failed = True
+            failed = not notes_refit and bool(settings.chart_confidence_model or repo)
         elif notes_refit:
             reason = "the notes are refit to the games' pitch detection (ptAKF refit)"
         elif not settings.chart_confidence_model and not repo:
@@ -847,7 +848,7 @@ def _chart_confidence(process_data: ProcessData, settings: Settings, ultrastar_f
             return f"not estimated - {reason}"
         model_path = settings.chart_confidence_model
         if not model_path:
-            from modules.Confidence.model import DEFAULT_MODEL_FILE, fetch_chart_confidence_model
+            from modules.Confidence.model import fetch_chart_confidence_model
 
             why: list[str] = []
             model_path = fetch_chart_confidence_model(repo, settings.segmentation_model_token, reasons=why)
@@ -856,8 +857,10 @@ def _chart_confidence(process_data: ProcessData, settings: Settings, ultrastar_f
                 if why:
                     reason += f": {why[0]}"
                 print(f"{ULTRASINGER_HEAD} Chart confidence: not estimated - {reason}")
-                # (most repositories of a segmentation model have no such file)
-                if not (why and f"no {DEFAULT_MODEL_FILE}" in why[0]):
+                # (a reason is one of the repository: it has no such file, as most
+                # have none, or it could not be reached; else the download or its
+                # check failed)
+                if not why:
                     process_data.record_failure("chart confidence model", reason, not_rated)
                 return f"not estimated - {reason}"
         if uscore_result:

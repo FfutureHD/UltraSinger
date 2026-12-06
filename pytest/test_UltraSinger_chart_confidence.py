@@ -204,21 +204,30 @@ class TestChartConfidenceFailures(unittest.TestCase):
         sung = self.process_data.pitched_data
         no_notes = "#TITLE:Test\n#ARTIST:Nobody\n#BPM:150\n#GAP:0\nE\n"
         cases = (
-            ("fcpe", Pitched(np.asarray(times) * 0.625, f0_hz, f0_conf), ON_PITCH),  # 10 ms frames
-            ("no notes", sung, no_notes),
+            ("fcpe", Pitched(np.asarray(times) * 0.625, f0_hz, f0_conf), ON_PITCH,  # 10 ms frames
+             "the pitch track of the vocal has other frames than the estimator knows"),
+            ("no notes", sung, no_notes, "the chart has no notes the estimator can rate"),
         )
-        for name, pitched, chart in cases:
+        for name, pitched, chart, reason in cases:
             with self.subTest(name):
                 self.process_data.pitched_data = pitched
                 write_chart(self.folder, chart)
                 result, _ = self._run(chart_confidence_model=str(self.model), segmentation_model="s.pt")
-                self.assertTrue(result.startswith("not estimated - "), result)
+                self.assertTrue(result.startswith(f"not estimated - {reason}"), result)
                 self.assertEqual(self.process_data.failures, [])
 
     def test_lost_frames_of_the_model(self):
         self._run(frames=None, chart_confidence_model=str(self.model), segmentation_model="s.pt")
         self.assertEqual(self.process_data.failures, [
             Failure("chart confidence", "what the segmentation model saw could not be kept", self.NOT_RATED)])
+
+    def test_lost_frames_are_no_failure_where_the_chart_would_not_be_rated(self):
+        for kwargs in ({"notes_refit": True, "chart_confidence_model": str(self.model)},
+                       {}):  # no model set
+            with self.subTest(kwargs=kwargs):
+                result, _ = self._run(frames=None, segmentation_model="s.pt", **kwargs)
+                self.assertEqual(result, "not estimated - what the segmentation model saw could not be kept")
+                self.assertEqual(self.process_data.failures, [])
 
     def test_a_local_model_file_that_is_missing_or_no_model(self):
         no_model = self.folder / "no_model.npz"
@@ -239,13 +248,13 @@ class TestChartConfidenceFailures(unittest.TestCase):
                 self.assertIn("no chart_confidence.npz", result)
         self.assertEqual(self.process_data.failures, [])
 
-    def test_a_repository_that_cannot_be_reached(self):
+    def test_a_repository_that_cannot_be_reached_is_no_failure(self):
+        # (offline: it may well have no model, as most repositories)
         with self._fetch_into_the_test_cache(), \
                 patch("modules.repository.remote_file", side_effect=urllib.error.URLError("no network")):
             result, _ = self._run(segmentation_model_repo="owner/repo")
         self.assertIn("could not be reached", result)
-        self.assertEqual(self.process_data.failures, [
-            Failure("chart confidence model", result.removeprefix("not estimated - "), self.NOT_RATED)])
+        self.assertEqual(self.process_data.failures, [])
 
     def test_a_download_that_fails(self):
         with self._fetch_into_the_test_cache(), patch("modules.repository.remote_file"), \

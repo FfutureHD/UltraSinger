@@ -90,14 +90,14 @@ or the reason why there is no estimate.
 When something went wrong, the missing estimate is also listed with the steps
 that failed (the last lines of the console, the `[Failures]` section of the
 info file, the ⚠ of the GUI queue): what the segmentation model saw was lost,
-the model could not be downloaded (the repository could not be reached, or the
-file did not pass its check), the model file of `--chart_confidence_model` is
-missing or is no chart confidence model, the estimate failed, or
-`<song> [Confidence].json` could not be written (the estimate is still told).
-A reason that the settings or the song give is no failure: notes that are not
-from a segmentation model, the ptAKF refit, no model set, a model repository
-without `chart_confidence.npz`, a pitch detection other than SwiftF0, a chart
-with nothing to rate.
+the download of the model or its check failed, the model file of
+`--chart_confidence_model` is missing or is no chart confidence model, the
+estimate failed, or `<song> [Confidence].json` could not be written (the
+estimate is still told). A reason that the settings or the song give is no
+failure: notes that are not from a segmentation model, the ptAKF refit, no
+model set, a model repository without `chart_confidence.npz` or one that could
+not be reached (offline), a pitch detection other than SwiftF0, a chart with
+nothing to rate.
 
 ---
 

@@ -13,6 +13,7 @@ from unittest.mock import MagicMock, patch
 import librosa
 
 import src.UltraSinger as us
+from modules.Confidence import pipeline_numbers
 from modules.errors import InputError, NoNotesError
 from modules.Pitcher.pitch_context import PitchContextResult
 from modules.Speech_Recognition.reference_lyrics_aligner import (
@@ -185,6 +186,37 @@ class TestRomanizedChart(unittest.TestCase):
 
     def test_no_second_chart_by_default(self):
         self._run_with().assert_not_called()
+
+
+class TestChartConfidence(unittest.TestCase):
+    """run() starts the numbers of the conversion afresh and has the finished chart rated."""
+
+    def _run_with(self, result="not estimated - x", **settings_values):
+        words = [("one ", 0.0, 0.5), ("two ", 0.6, 1.0)]
+        pitched = _pitch_track([(0.0, 0.5, "C4"), (0.6, 1.0, "D4")])
+        pipeline_numbers.note("of the conversion before", 1)
+        with patch.object(us, "_chart_confidence", return_value=result) as rate:
+            _, out, files = _run(_process_data(), pitched, _transcription(words, "en"), bpm_override=60.0,
+                                 write_settings_info=True, **settings_values)
+        return rate, out, files
+
+    def test_the_numbers_of_the_conversion_before_are_forgotten(self):
+        self._run_with()
+        self.assertNotIn("of the conversion before", pipeline_numbers.snapshot())
+
+    def test_the_finished_chart_is_rated(self):
+        rate, _, files = self._run_with()
+        process_data, settings, chart, frames, model_segmentation_used, notes_refit, uscore = rate.call_args.args
+        self.assertIs(settings, us.settings)
+        self.assertTrue(chart.endswith("song.txt"))
+        self.assertEqual((frames, model_segmentation_used, notes_refit, uscore), (None, False, False, None))
+        self.assertIn("  Chart confidence:         not estimated - x\n", files["ultrasinger_parameter.info"])
+
+    def test_the_model_file_is_named_among_the_options(self):
+        _, out, _ = self._run_with(chart_confidence_model="D:/Models/cc.npz")
+        self.assertIn("Chart confidence: cc.npz", out)
+        _, out, _ = self._run_with(chart_confidence=False, chart_confidence_model="D:/Models/cc.npz")
+        self.assertNotIn("Chart confidence: cc.npz", out)
 
 
 class TestReferenceRecoveredAfterLanguageCorrection(unittest.TestCase):

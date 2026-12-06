@@ -489,16 +489,17 @@ transcription ran. No change of the dependencies.
 
 - MrDix's `main` up to #232 (`893779d`) merged into the branch in one merge,
   as U1 (merged with `--merge`; a newer `origin/main` comes in with `git
-  merge`). A pull request he merged after it (#233) is not merged here, nor
-  reverted: its sync is a step of its own, as U7 says.
+  merge`). A pull request he merges after it (as #233 may be) is not merged
+  here, nor reverted: its sync is a step of its own, as U7 says.
 - It conflicts in `UltraSinger.py`, `common_print.py` and the GUI runner.
   #232 is carried into the code as it is now, the hunks that merge cleanly
   included: its split of `remote_first` (a provider that replaces the
   transcription, or one that gives text only) and its two places that ask
   the provider in `place_lyrics` of `lyrics_placement.py`; its options and
   their help in the option table of C7 (and in `NEWER_FLAGS` of
-  `pytest/modules/test_options.py`), `common_print.py` keeping this fork's
-  side; its settings handed over as C6 does (also where it calls
+  `pytest/modules/test_options.py`), as are its changes to the help of
+  `--language`, `--disable_synced_lyrics_check` and `--remote_stt_no_retry`,
+  `common_print.py` keeping this fork's side; its settings handed over as C6 does (also where it calls
   `_remote_stt_endpoint()` without them); its tests of `run()` onto the
   split-up code. MrDix's module and function names are kept.
 - Failures (R1, the owner's decision): the new provider is treated as the
@@ -524,12 +525,11 @@ and the full suite passes.
 
 MrDix's fork has none of this fork's own work: the code of this repository's
 pull requests #1–#16 and the ports of his #230 and #232 (U1, U8). U7 waits
-for U2, which
-watches the pull requests offered to MrDix (the owner's decision). His
-repository takes no issues and no discussions, and all of its pull requests
-are his own: what is offered is offered as a pull request. Once for now (the
-owner's decision): whether later steps are offered too is decided when MrDix
-has answered.
+for U2, which watches the pull requests offered to MrDix (the owner's
+decision). His repository takes no issues and no discussions, and all of its
+pull requests are his own: what is offered is offered as a pull request. Once
+for now (the owner's decision): whether later steps are offered too is
+decided when MrDix has answered.
 
 - **Up to date first.** When `mrdix/main` has commits that `main` lacks,
   nothing is offered until the owner has reviewed each of MrDix's new pull

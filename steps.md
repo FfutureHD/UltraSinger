@@ -364,8 +364,9 @@ The C1 test still runs one model: in every case with lyrics the phoneme
 word-start step (`phoneme_word_starts.py`) loads
 `facebook/wav2vec2-lv-60-espeak-cv-ft` (about 1.2 GB from Hugging Face, which
 it asks also when the model is cached), and the German copy depends on its
-answer; without the model in the Hugging Face cache (CI downloads it on every
-run), `de_synced_lyrics` and `en_other_outputs` fail. On Windows the
+answer; offline, or with Hugging Face out of reach, and without the model in
+its cache (CI has none and downloads it on every run), `de_synced_lyrics` and
+`en_other_outputs` fail. On Windows the
 comparison fails: the info file has backslash paths below the work folder,
 and the text files are written with Windows line ends. U7's offer of the test
 to MrDix fixes both (the owner's decision, 2026-12-07); the same changes here

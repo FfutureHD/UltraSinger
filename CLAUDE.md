@@ -194,15 +194,26 @@ board (`--kind decision`). While you wait, you may work on another ready step.
    no longer know how far this fork is synced. The pull request's
    description: the step, what changed, the tests run, the benchmark
    comparison (chart gate), and the owner's yes for dependency changes.
-2. **Two reviewer agents**, started fresh (not forks of yourself, so they do
-   not share your assumptions), each given the pull request:
-   - one for correctness — bugs, edge cases, silent failures (as `/code-review` does),
-   - one for this file's rules — house style, tests, documentation, upstream
-     portability, the gates (`pr-review-toolkit:code-reviewer`).
-   On a step with `Model: Opus` both are started with the Opus model.
-3. Fix what they find, push, and let both review the changes again. After
-   three rounds with blocking findings left, ask the owner.
-4. Merge yourself when both reviewers have no blocking findings and every
+2. **Reviewer agents**, started fresh (not forks of yourself, so they do
+   not share your assumptions), each given the pull request. Reviewers use
+   much of the usage limit that all agents share, so a pull request gets as
+   few as its kind allows, on the model its kind needs (the owner's
+   decision):
+   - A plan pull request (only `steps.md`, or only `CLAUDE.md`), on any
+     step, Opus or not: one reviewer on the Sonnet model, for its facts, the
+     owner's decisions it records, and that it fits the rest of the plan.
+   - Any other pull request: two reviewers on the Sonnet model, both on the
+     Opus model on a step with `Model: Opus` (syncs, ports, offers to
+     MrDix):
+     - one for correctness: bugs, edge cases, silent failures (as
+       `/code-review` does);
+     - one for this file's rules: house style, tests, documentation,
+       upstream portability, the gates (`pr-review-toolkit:code-reviewer`).
+3. Fix what they find and push. They review again only after a blocking
+   finding was fixed; non-blocking fixes are listed in the pull request
+   without another round. After three rounds with blocking findings left,
+   ask the owner.
+4. Merge yourself when no reviewer has a blocking finding left and every
    check of `gh pr checks` passes: `gh pr merge <number> --squash --delete-branch`;
    a sync pull request with `--merge` instead of `--squash`, for the same reason.
    Never push to `main` directly, never force-push a branch that is not yours.

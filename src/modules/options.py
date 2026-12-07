@@ -208,6 +208,22 @@ def _pitcher(opt: str, arg: str) -> str:
     return arg.lower()
 
 
+def _remote_stt_provider(opt: str, arg: str) -> str:
+    from modules.Speech_Recognition.remote_stt import PROVIDERS
+    if arg.strip().lower() not in PROVIDERS:
+        raise _error(f"Unknown remote STT provider '{arg}'. Use: {blue_highlighted(', '.join(PROVIDERS))}")
+    return arg.strip().lower()
+
+
+def _remote_stt_gemini_model(opt: str, arg: str) -> str:
+    from modules.Speech_Recognition.remote_stt import gemini_model_id
+    model_id = gemini_model_id(arg)
+    if model_id is None:
+        raise _error(f"'{arg}' is no model id for --remote_stt_gemini_model (letters, digits, '.', '_' and '-', "
+                     f"e.g. {blue_highlighted('gemini-flash-latest')})")
+    return model_id
+
+
 def _pitch_context(opt: str, arg: str) -> str:
     from modules.Pitcher.pitch_context import STRENGTH_CHOICES
     if arg.strip().lower() not in STRENGTH_CHOICES:
@@ -376,7 +392,8 @@ OPTIONS: tuple[Option, ...] = (
             "and the hyphenation. Without it the language is detected: by the\n"
             "transcription when it runs (this replaces any earlier guess), else quickly\n"
             "via Whisper tiny (~2-3s). Only when found synced lyrics let the\n"
-            "transcription be skipped (without --remote_stt), the language metadata of\n"
+            "transcription be skipped (without --remote_stt, or with --remote_stt_provider\n"
+            "gemini, which keeps the local transcription), the language metadata of\n"
             "a video URL is used instead.\n"
             "WARNING: setting this for non-matching songs will degrade\n"
             "alignment quality (e.g. --language en for German songs)."
@@ -662,7 +679,8 @@ OPTIONS: tuple[Option, ...] = (
             "song is transcribed too (also when synced lyrics were found), and its words\n"
             "check the lines: a line sung far from its time moves there, and a sung part\n"
             "the lyrics lack (incomplete lyrics) gets the transcribed words. Not with\n"
-            "--remote_stt; turning it off saves the time of the transcription."
+            "--remote_stt (it runs with --remote_stt_provider gemini, which keeps the\n"
+            "local transcription); turning it off saves the time of the transcription."
         )),
     ),
     *_section("freestyle detection",
@@ -813,7 +831,7 @@ OPTIONS: tuple[Option, ...] = (
                help=(
             "Enable LLM-based lyric correction (requires API key). It corrects the words of\n"
             "the local transcription, so it does not run when that is skipped (synced\n"
-            "lyrics found before it, --remote_stt)."
+            "lyrics found before it, --remote_stt of the OpenAI-compatible provider)."
         )),
         Option("--llm_api_base_url", "llm_api_base_url", _text,
                help=(
@@ -854,6 +872,30 @@ OPTIONS: tuple[Option, ...] = (
             "Privacy note: the song's audio is uploaded to a third-party\n"
             "service — only enable this if you accept that."
         )),
+        Option("--remote_stt_provider", "remote_stt_provider", _remote_stt_provider,
+               gui=GuiMapping("remote_stt_provider", "differs", "openai-compatible"),
+               help=(
+            "openai-compatible|gemini >> ((default) is openai-compatible)\n"
+            "openai-compatible: the \"/audio/transcriptions\" endpoint at\n"
+            "--remote_stt_api_base_url, as above.\n"
+            "gemini: a hosted multimodal model (generativelanguage.googleapis.com)\n"
+            "transcribes the sung lyrics, one sung line per line. It gives no\n"
+            "times, so the local transcription runs as without --remote_stt\n"
+            "(its words place the lines, also those of plain lyrics); the\n"
+            "remote text only replaces its text when no found lyrics could be\n"
+            "aligned (no audio is sent when they could). Has its own API key.\n"
+            "Privacy note: the song's audio (vocals) is uploaded to the provider."
+        )),
+        Option("--remote_stt_gemini_model", "remote_stt_gemini_model", _remote_stt_gemini_model,
+               gui=GuiMapping("remote_stt_gemini_model"),
+               help=(
+            "Model id for --remote_stt_provider gemini >> ((default) is gemini-flash-latest)"
+        )),
+        Option("--remote_stt_gemini_api_key", "remote_stt_gemini_api_key", _text,
+               help=(
+            "API key for --remote_stt_provider gemini, its own key (or set the\n"
+            "ULTRASINGER_REMOTE_STT_GEMINI_API_KEY env var)"
+        )),
         Option("--remote_stt_api_base_url", "remote_stt_api_base_url", _text, gui=GuiMapping("remote_stt_api_base_url"),
                help=(
             "OpenAI-compatible API base URL >> ((default) is\n"
@@ -875,7 +917,8 @@ OPTIONS: tuple[Option, ...] = (
         )),
         Option("--remote_stt_no_retry", "remote_stt_retry_on_rate_limit", const=False, gui=GuiMapping("remote_stt_retry_on_rate_limit", "off"),
                help=(
-            "Disable automatic retry on rate limit (HTTP 429). Retry is enabled by default."
+            "Disable automatic retry on rate limit (HTTP 429; with --remote_stt_provider\n"
+            "gemini also on 503 \"overloaded\"). Retry is enabled by default."
         )),
         Option("--remote_stt_retry_wait", "remote_stt_retry_wait", _whole, gui=GuiMapping("remote_stt_retry_wait", "differs", 60),
                help=(

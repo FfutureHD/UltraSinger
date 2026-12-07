@@ -127,6 +127,35 @@ class TestSource(unittest.TestCase):
         self.assertFalse(placement.whisper_skipped)
         steps.transcribe_audio.assert_called_once()
 
+    def test_the_text_of_a_provider_without_word_times_after_the_transcription(self):
+        data = _process_data()
+        steps = _steps()
+        steps.transcribe_audio.return_value = (None, None)
+        steps.notes_of_remote_text.return_value = (["note"], "answered", "manual")
+        settings = _settings(remote_stt=True, remote_stt_provider="gemini")
+        placement = place_lyrics(data, settings, steps, "C", "major")
+
+        self.assertEqual(placement.source, LyricsSource.REMOTE_STT)
+        self.assertEqual((placement.remote_stt_used, placement.remote_stt_answer), (True, "answered"))
+        self.assertFalse(placement.whisper_skipped)
+        steps.transcribe_audio.assert_called_once()
+        steps.notes_of_remote_text.assert_called_once_with(data, settings, "manual", None)
+        steps.transcribe_remote.assert_not_called()
+        self.assertEqual(data.midi_segments, ["note"])
+
+    def test_a_provider_without_word_times_is_not_asked_when_lyrics_make_the_notes(self):
+        data = _process_data()
+        found = SimpleNamespace(synced_lyrics="[00:01.00] la", plain_lyrics=None, duration=None, source="LRCLIB")
+        steps = _steps(lyrics_wanted=MagicMock(return_value=True), lookup_lyrics=MagicMock(return_value=found),
+                       lyrics_language_check=MagicMock(return_value=(True, None)))
+        steps.align_synced_lyrics.return_value = ["note"]
+        placement = place_lyrics(data, _settings(remote_stt=True, remote_stt_provider="gemini"), steps, "C", "major")
+
+        self.assertEqual(placement.source, LyricsSource.SYNCED_LYRICS)
+        self.assertIsNone(placement.remote_stt_answer)
+        steps.notes_of_remote_text.assert_not_called()
+        steps.transcribe_remote.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

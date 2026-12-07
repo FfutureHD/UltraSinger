@@ -48,6 +48,7 @@ flowchart LR
   C3 --> C6
   C4 --> C6
   C5 --> C6 --> C7
+  C1 --> C8
   C3 --> R1
   C4 --> R1
   S0 --> R2
@@ -350,6 +351,51 @@ the GUI's `build_args`. One table (option, type, default, help, setting)
 that `argparse` and `build_args` both use. Every option keeps working as it
 is written today, the deprecated `--youtube_url` and the retired freestyle
 options included.
+
+### C8 · The chart test without a model or the network, on Windows too
+
+- **Status:** todo
+- **Depends on:** C1
+- **Areas:** `pytest/test_chart_regression.py`, `pytest/fixtures/chart_regression/`
+- **Changes charts:** no
+- **Needs the owner:** —
+
+The C1 test still runs one model: in every case with lyrics the phoneme
+word-start step (`phoneme_word_starts.py`) loads
+`facebook/wav2vec2-lv-60-espeak-cv-ft` (about 1.2 GB from Hugging Face, which
+it asks also when the model is cached), and the German copy depends on its
+answer; offline, or with Hugging Face out of reach, and without the model in
+its cache (CI has none and downloads it on every run), `de_synced_lyrics` and
+`en_other_outputs` fail. On Windows the
+comparison fails: the info file has backslash paths below the work folder,
+and the text files are written with Windows line ends. U7's offer of the test
+to MrDix fixes both (the owner's decision, 2026-12-07); the same changes here
+keep the two tests alike for later syncs. (The offer's fresh Settings per
+case is not needed here: since C6 a run sets nothing in its Settings, and
+`transcriber_used` is in `ProcessData`.)
+
+- `chart_clips.py` makes the word starts the phoneme model hears earlier
+  (none for English, "Nacht" to 3.033 s for German), stored as
+  `<clip>_word_starts.json`; the test stands in for `espeak_voice` and
+  `PhonemeAligner` and answers `earlier_starts` with them; moving the notes
+  runs as it does.
+- A guard notes every attempt to go over the network (`socket.getaddrinfo`,
+  `socket.socket.connect`), and the case fails on it (the pipeline goes on
+  where a step fails, so a raised error alone would go unnoticed).
+- Text files are compared with Unix line ends, and the info file's paths
+  below the work folder with `/`, by one helper that every comparison of
+  the test reads the stored copies through (C6's test of the settings
+  handed to `run()` too); a test of the comparison with Windows line ends
+  and backslash paths, as in the offer.
+- From the reviews of the offer, so the two stay alike: the log marks the
+  way of the notes with "Plain lyrics pipeline:" and "Reference-first
+  pipeline:" (not their failure lines), and a check makes sure that every
+  stored copy is of a case.
+
+The offer's copies are not taken: they are written on MrDix's `main`, with
+his line splitting (U9). Done when the copies are unchanged, the test
+passes offline with an empty Hugging Face cache, the comparison's test
+passes, and the full suite passes.
 
 ---
 

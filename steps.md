@@ -619,9 +619,11 @@ the hand-made ones). No change of the dependencies.
   dialogue. A decline still merges `b98d0b0` and reverts #233 in the same
   pull request, as U7 says.
 
-Done when `b98d0b0` is an ancestor of `main`, the option is in the option
-table and the help, the C1 copies hold the new lines, the benchmark
-comparison is in the pull request, and the full suite passes.
+Done when `b98d0b0` is an ancestor of `main`, the benchmark comparison and
+the owner's answer are in the pull request, and the full suite passes;
+taken, the option is in the option table and the help and the C1 copies
+hold the new lines; declined, #233 is reverted and the C1 copies are
+unchanged.
 
 ### U3 · A silence split keeps the word whole (upstream #338)
 

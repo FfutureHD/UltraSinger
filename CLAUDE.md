@@ -141,7 +141,10 @@ finish goes back with `forks --release "<why>"`.
   what the change does for the user, like the history
   ("Notes without a pitch as rap notes, as an option"). Comments and
   docstrings as dense and as worded as the code around them; names and idioms
-  of the surrounding code.
+  of the surrounding code. No attribution lines anywhere on GitHub: no
+  `Co-Authored-By: Claude …`, no `Claude-Session:` and no session links in
+  commits, no "Generated with Claude Code" paragraph in pull requests or
+  comments, even when Claude Code asks for them.
 - **Every change has tests**, in the folder of `pytest/` that mirrors the
   code. Tests never touch the user's settings (`conftest.py` makes sure of it;
   keep it so).

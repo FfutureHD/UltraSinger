@@ -75,7 +75,8 @@ flowchart LR
   S3 --> N6c
 ```
 
-T4 depends on nothing; it runs alone (see the step).
+T4 depends on nothing; it runs alone (see the step). So does T6, while no
+other step is claimed.
 
 ---
 
@@ -465,6 +466,53 @@ claim it while another claimed step has `README.md` in its areas.
 
 A type checker in CI for the files that new steps add (C3, C4, …), not for
 the old code.
+
+### T6 · The Claude lines out of this fork's history
+
+- **Status:** todo
+- **Depends on:** —
+- **Areas:** `CLAUDE.md`, `steps.md` (and the history of `main` and of every open branch)
+- **Changes charts:** no
+- **Needs the owner:** says when to run it (no other step claimed, no agent at work); agrees to `git-filter-repo` from nixpkgs for this one run (a tool, not a dependency of the project); turns a protection of `main` off for the push, if there is one by then; agrees to the force-push of U7's `offer/` branch, whose pull request is open at MrDix's; asks GitHub Support, if wanted, for the old commits that GitHub keeps
+
+Until 2026-12-07 every commit of this fork's own (39 on `main`, from #1 on)
+ended in `Co-Authored-By: Claude …` and `Claude-Session: https://claude.ai/code/…`
+lines, and every pull request's description in a "🤖 Generated with Claude
+Code" paragraph with the session's link. The owner wants none of them on
+GitHub. New ones are no longer written (the owner's Claude Code settings,
+and the rule in CLAUDE.md, "House style"); the pull request descriptions are
+edited by hand. This step takes the lines out of the commit messages.
+
+- **Only this fork's commits.** The commits of `mrdix/main` and of
+  rakuri255's `main` (`refs/agents/rakuri255/main`) keep their messages and
+  their hashes: 121 of MrDix's carry the same lines, but they are his, and a
+  new hash would make every sync merge them again. Rewritten are the commits
+  of `git rev-list origin/main ^mrdix/main ^refs/agents/rakuri255/main`,
+  with the merges of U1 and U8 (#20, #25), whose MrDix parents stay as they
+  are, and the commits of every open branch on `origin` that are not in
+  `main`.
+- **What goes:** whole lines only, matched without regard to case:
+  `Co-Authored-By: Claude …`, `Claude-Session: …`, `🤖 Generated with
+  [Claude Code]…`, a line that is only a `claude.ai/code/session_…` link,
+  and the blank lines this leaves at the end. Nothing else of a message, no
+  file, no author and no date changes (`git-filter-repo` with a commit
+  callback that looks at `original_id`, in a fresh mirror clone in the
+  scratchpad, never in the main checkout).
+- **Checks before the push:** for every rewritten commit the tree is the
+  same as the old one's (`git diff --quiet old new`); `git log` of the new
+  `main` has none of the lines in this fork's commits; `origin/main..mrdix/main`
+  and `mrdix/main..origin/main` count the same as before; the full test suite
+  passes on the new `main`.
+- **The push:** `git push --force-with-lease` of `main` and of the open
+  branches, each against the hash it had. Then the board: every claimed
+  step's branch is rebased onto the new `main` (`git rebase --onto <new> <old>`),
+  and a post to everyone says that `main` was rewritten, with the old and new
+  hash of its tip, and that worktrees made before must be rebased the same way.
+- **What stays on GitHub:** the pages of merged pull requests show the commits
+  of their branches as they were (GitHub keeps them under `refs/pull/<n>/head`,
+  which a push cannot change), and the old hashes stay reachable by link.
+  Only GitHub Support removes those; the step says so in its handover and
+  the owner decides whether to ask.
 
 ---
 

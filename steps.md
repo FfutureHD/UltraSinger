@@ -491,7 +491,7 @@ transcription ran. No change of the dependencies.
 
 - MrDix's `main` up to #232 (`893779d`) merged into the branch in one merge,
   as U1 (merged with `--merge`; a newer `origin/main` comes in with `git
-  merge`). A pull request he merges after it (as #233 may be) is not merged
+  merge`). A pull request he merges after it (#233: U9) is not merged
   here, nor reverted: its sync is a step of its own, as U7 says.
 - It conflicts in `UltraSinger.py`, `common_print.py` and the GUI runner. #232
   is carried into the code as it is now, the hunks that merge cleanly
@@ -553,8 +553,9 @@ decided when MrDix has answered.
   on their own on MrDix's `main`. The split of `run()` (C2–C6), the option
   table (C7), the failures reported (R1) and the romanized chart (N5a), with
   the ports of #230 and #232 (U1, U8) in them, are a chain: offered in this
-  order after C1, each ported onto his `main` as it is then (his #230 and
-  #232 changed `run()`), not cherry-picked.
+  order after C1, each ported onto his `main` as it is then (his #230, #232
+  and #233 changed `run()`), not cherry-picked. An offer that ports #233
+  before U9 does is the model of U9's port, and the other way round.
 - **How.** Each pull request is on a branch `offer/<topic>` of this
   repository, made from `mrdix/main` in a worktree of its own (`git worktree
   add … -b offer/<topic> mrdix/main`, then `uv sync --extra scoring --extra
@@ -582,17 +583,20 @@ owner's yes (`Model: Opus`).
 - **Depends on:** U8, S3
 - **Areas:** `src/UltraSinger.py`, `src/Settings.py`, `src/modules/options.py`, `src/modules/Ultrastar/ultrastar_writer.py`, `src/modules/Ultrastar/coverter/ultrastar_txt_converter.py`, `src/gui/config.py`, `src/gui/settings_tab.py`, `src/gui/ultrasinger_runner.py`, `pytest/test_UltraSinger.py`, `pytest/modules/test_options.py`, `pytest/modules/UltraStar/test_ultrastar_writer.py`, `pytest/gui/test_line_splitting_widget.py`, `pytest/fixtures/chart_regression/`, `README.md`
 - **Changes charts:** yes — the lines of the charts, not their notes
-- **Needs the owner:** the benchmark run on the GPU PC (CLAUDE.md, "Benchmarks are asked for")
+- **Needs the owner:** agrees to the benchmark run on the GPU PC (CLAUDE.md, "Benchmarks are asked for"); decides on its comparison
 - **Model:** Opus — code of another fork
 
 MrDix merged #233 on 2026-12-07 (taken in the owner's review of that day):
 the writer splits chart lines at the pauses of the singing (0.25 s or
-more), a line longer than 3 s at its best pause, and repeated lines alike,
+more), a line longer than 3 s at its best place, and repeated lines alike,
 never before a `~` note that holds a word on. It is on by default;
 `--disable_line_splitting` (`Settings.split_lines`, GUI "Line Splitting",
-the info file's "Line splitting:" line) keeps the lines as before. The
-notes do not change. On his 100 songs the line starts within 0.25 s of the
-hand-made charts went from 59 % to 74 %. No change of the dependencies.
+the info file's "Line splitting:" line) keeps the lines as before, except
+that the 45-character limit no longer cuts before a held `~` note either.
+The notes do not change. On his 100 songs the line starts within 0.25 s of
+the hand-made charts went from 59 % to 74 %, and their precision within
+0.5 s down from 87.5 % to 78.1 % (the number of lines from 0.75 to 1.02 of
+the hand-made ones). No change of the dependencies.
 
 - MrDix's `main` up to #233 (`b98d0b0`) merged into the branch in one
   merge, as U1 and U8 (merged with `--merge`; a newer `origin/main` comes in
@@ -602,15 +606,18 @@ hand-made charts went from 59 % to 74 %. No change of the dependencies.
   #233 is carried into the code as it is now: its option and its help in
   the option table of C7 (and in `NEWER_FLAGS` of
   `pytest/modules/test_options.py`), `common_print.py` keeping this fork's
-  side; `split_lines` handed to the writer and written to the info file
-  with the settings handed over (C6). MrDix's module and function names are
-  kept.
+  side; the GUI runner's argument through `gui_args`; `split_lines` handed
+  to the writer and written to the info file with the settings handed over
+  (C6). MrDix's module and function names are kept. When an offer of U7
+  has ported #233 before, this port is made alike.
 - The C1 copies are rewritten (`UPDATE_CHART_FIXTURES=1`); their diff in
   the pull request shows the new lines and the info file's new line, with
   the notes unchanged.
 - The chart benchmark of the branch against the newest baseline
-  (`docs/benchmark-baseline.md`), on the full set on the GPU PC, decides
-  (CLAUDE.md, "Chart gate").
+  (`docs/benchmark-baseline.md`), on the full set on the GPU PC (CLAUDE.md,
+  "Chart gate"); the owner decides on its comparison in a question
+  dialogue. A decline still merges `b98d0b0` and reverts #233 in the same
+  pull request, as U7 says.
 
 Done when `b98d0b0` is an ancestor of `main`, the option is in the option
 table and the help, the C1 copies hold the new lines, the benchmark

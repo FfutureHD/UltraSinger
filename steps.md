@@ -65,6 +65,7 @@ flowchart LR
   U1 --> U8 --> U7
   U8 --> U9
   S3 --> U9
+  U8 --> U10
   S3 --> U3
   S3 --> U4
   S3 --> U5
@@ -670,6 +671,28 @@ the owner's answer are in the pull request, and the full suite passes;
 taken, the option is in the option table and the help and the C1 copies
 hold the new lines; declined, #233 is reverted and the C1 copies are
 unchanged.
+
+### U10 · The language card's text knows the hosted model
+
+- **Status:** todo
+- **Depends on:** U8
+- **Areas:** `src/gui/settings_tab.py`, `pytest/gui/test_remote_stt_provider_widget.py`
+- **Changes charts:** no
+- **Needs the owner:** —
+
+The info text under the GUI's language card says that the video platform's
+language is used only when found synced lyrics let the transcription be
+skipped "(without remote speech-to-text)". Since MrDix's #232 (U8) that is
+also so with the hosted model, which keeps the local transcription. U8 gave
+the "Auto-detect" tooltip above it the exception, worded as the help of
+`--language`, but not this text. The text gets the same words (the owner's
+decision, 2026-12-07), with a test next to the tooltip's
+(`test_the_language_tooltip_knows_the_hosted_model`). U7's first pull
+request (MrDix/UltraSinger#234) names it with the third of its fixes for
+#232.
+
+Done when the text names the exception, its test passes, and the full suite
+passes.
 
 ### U3 · A silence split keeps the word whole (upstream #338)
 

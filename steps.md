@@ -62,6 +62,8 @@ flowchart LR
   C4 --> N4
   U1 --> U2 --> U7
   U1 --> U8 --> U7
+  U8 --> U9
+  S3 --> U9
   S3 --> U3
   S3 --> U4
   S3 --> U5
@@ -422,7 +424,7 @@ the old code.
 
 ## Track U — From the other forks
 
-MrDix/UltraSinger is the fork this one syncs with (U1, U8);
+MrDix/UltraSinger is the fork this one syncs with (U1, U8, U9);
 rakuri255/UltraSinger is the original, which MrDix forked at its pull request
 #312 (March 2026), with a history of its own since. Fixes from rakuri255 are
 carried over as steps of their own, under their upstream number, each one
@@ -541,10 +543,9 @@ decided when MrDix has answered.
   bring them back. The pull requests to MrDix are built on his newest `main`.
   His #232 is synced by U8. An exception (the owner's decision): his #233
   (lines split at the pauses of the singing, on by default: it changes
-  charts) is open (2026-12-06); if it is merged before the first offer is
-  opened, the owner reviews it before the offer, the offer is built on his
-  `main` with it, and its sync is a later step of its own (Changes charts:
-  yes, after S3) that does not hold the offer up.
+  charts) was merged on 2026-12-07, before the first offer; the owner
+  reviewed it (taken), the offer is built on his `main` with it, and U9
+  syncs it after S3 without holding the offer up.
 - **What there is.** This fork's work as topics, with the agent's proposal
   of what stays out (e.g. the agent board, `steps.md`, `CLAUDE.md`,
   `shell.nix`); the owner picks what is offered and which goes first. The
@@ -574,6 +575,46 @@ list of what else there is; the handover gives its link. What follows (his
 answer, his review comments, the next pull requests) U2's check shows on the
 board; each answer that asks for work becomes a step of its own with the
 owner's yes (`Model: Opus`).
+
+### U9 · MrDix's line splitting merged in
+
+- **Status:** todo
+- **Depends on:** U8, S3
+- **Areas:** `src/UltraSinger.py`, `src/Settings.py`, `src/modules/options.py`, `src/modules/Ultrastar/ultrastar_writer.py`, `src/modules/Ultrastar/coverter/ultrastar_txt_converter.py`, `src/gui/config.py`, `src/gui/settings_tab.py`, `src/gui/ultrasinger_runner.py`, `pytest/test_UltraSinger.py`, `pytest/modules/test_options.py`, `pytest/modules/UltraStar/test_ultrastar_writer.py`, `pytest/gui/test_line_splitting_widget.py`, `pytest/fixtures/chart_regression/`, `README.md`
+- **Changes charts:** yes — the lines of the charts, not their notes
+- **Needs the owner:** the benchmark run on the GPU PC (CLAUDE.md, "Benchmarks are asked for")
+- **Model:** Opus — code of another fork
+
+MrDix merged #233 on 2026-12-07 (taken in the owner's review of that day):
+the writer splits chart lines at the pauses of the singing (0.25 s or
+more), a line longer than 3 s at its best pause, and repeated lines alike,
+never before a `~` note that holds a word on. It is on by default;
+`--disable_line_splitting` (`Settings.split_lines`, GUI "Line Splitting",
+the info file's "Line splitting:" line) keeps the lines as before. The
+notes do not change. On his 100 songs the line starts within 0.25 s of the
+hand-made charts went from 59 % to 74 %. No change of the dependencies.
+
+- MrDix's `main` up to #233 (`b98d0b0`) merged into the branch in one
+  merge, as U1 and U8 (merged with `--merge`; a newer `origin/main` comes in
+  with `git merge`). A pull request he merges after it is not merged here,
+  nor reverted.
+- It conflicts in `UltraSinger.py`, `common_print.py` and the GUI runner.
+  #233 is carried into the code as it is now: its option and its help in
+  the option table of C7 (and in `NEWER_FLAGS` of
+  `pytest/modules/test_options.py`), `common_print.py` keeping this fork's
+  side; `split_lines` handed to the writer and written to the info file
+  with the settings handed over (C6). MrDix's module and function names are
+  kept.
+- The C1 copies are rewritten (`UPDATE_CHART_FIXTURES=1`); their diff in
+  the pull request shows the new lines and the info file's new line, with
+  the notes unchanged.
+- The chart benchmark of the branch against the newest baseline
+  (`docs/benchmark-baseline.md`), on the full set on the GPU PC, decides
+  (CLAUDE.md, "Chart gate").
+
+Done when `b98d0b0` is an ancestor of `main`, the option is in the option
+table and the help, the C1 copies hold the new lines, the benchmark
+comparison is in the pull request, and the full suite passes.
 
 ### U3 · A silence split keeps the word whole (upstream #338)
 

@@ -48,6 +48,7 @@ flowchart LR
   C3 --> C6
   C4 --> C6
   C5 --> C6 --> C7
+  C1 --> C8
   C3 --> R1
   C4 --> R1
   S0 --> R2
@@ -350,6 +351,40 @@ the GUI's `build_args`. One table (option, type, default, help, setting)
 that `argparse` and `build_args` both use. Every option keeps working as it
 is written today, the deprecated `--youtube_url` and the retired freestyle
 options included.
+
+### C8 · The chart test without a model or the network, on Windows too
+
+- **Status:** todo
+- **Depends on:** C1
+- **Areas:** `pytest/test_chart_regression.py`, `pytest/fixtures/chart_regression/`
+- **Changes charts:** no
+- **Needs the owner:** —
+
+The C1 test still runs one model: in every case with lyrics the phoneme
+word-start step (`phoneme_word_starts.py`) loads
+`facebook/wav2vec2-lv-60-espeak-cv-ft` (about 1.2 GB from Hugging Face),
+and the German copy depends on its answer; offline, or with Hugging Face
+out of reach, two cases fail. On Windows the comparison fails: the info file
+has backslash paths below the work folder, and the text files are written
+with Windows line ends. U7's offer of the test to MrDix fixes both (the
+owner's decision, 2026-12-07); the same changes here keep the two tests
+alike for later syncs:
+
+- `chart_clips.py` stores the word starts the phoneme model hears earlier
+  (none for English, "Nacht" to 3.033 s for German), and the test replaces
+  `espeak_voice`, `PhonemeAligner` and `earlier_starts` with them; moving
+  the notes runs as it does.
+- A guard notes every attempt to go over the network (`socket.getaddrinfo`,
+  `socket.socket.connect`), and the case fails on it (the pipeline goes on
+  where a step fails, so a raised error alone would go unnoticed).
+- Text files are compared with Unix line ends, and the info file's paths
+  below the work folder with `/`.
+- The log marks the way of the notes with "Plain lyrics pipeline:" and
+  "Reference-first pipeline:" (not their failure lines), and a check makes
+  sure that every stored copy is of a case.
+
+Done when the copies are unchanged, the test passes offline with an empty
+Hugging Face cache, and the full suite passes.
 
 ---
 

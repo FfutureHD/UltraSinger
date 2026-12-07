@@ -565,7 +565,7 @@ and the full suite passes.
 
 ### U7 · Our changes offered to MrDix
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** U1, U2, U8
 - **Areas:** `steps.md` (its `offer/` branches are not merged into `main`)
 - **Changes charts:** no

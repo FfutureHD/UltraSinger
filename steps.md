@@ -63,9 +63,9 @@ flowchart LR
   C4 --> N4
   U1 --> U2 --> U7
   U1 --> U8 --> U7
-  U8 --> U10
   U8 --> U9
   S3 --> U9
+  U8 --> U10
   S3 --> U3
   S3 --> U4
   S3 --> U5
@@ -685,10 +685,11 @@ language is used only when found synced lyrics let the transcription be
 skipped "(without remote speech-to-text)". Since MrDix's #232 (U8) that is
 also so with the hosted model, which keeps the local transcription. U8 gave
 the "Auto-detect" tooltip above it the exception, worded as the help of
-`--language`, but not this text (the owner's decision, 2026-12-07). The text
-gets the same words, with a test next to the tooltip's
-(`test_the_language_tooltip_knows_the_hosted_model`). It is one of the
-fixes of #232 offered to MrDix in U7's first pull request.
+`--language`, but not this text. The text gets the same words (the owner's
+decision, 2026-12-07), with a test next to the tooltip's
+(`test_the_language_tooltip_knows_the_hosted_model`). U7's first pull
+request (MrDix/UltraSinger#234) names it with the third of its fixes for
+#232.
 
 Done when the text names the exception, its test passes, and the full suite
 passes.

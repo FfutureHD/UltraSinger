@@ -59,11 +59,11 @@ it is kept. The full suite on main: 3826 passed, 28 skipped (Windows-only and ma
    take. The board refuses such a step to an agent registered with another
    model or none (whatever the version: `Opus 5.5` and `claude-opus-5-5`
    are opus), `--force` or not.
-   A step that needs the owner's decision is not skipped for that (status
-   shows it as `[needs the owner: …]`): when recommending steps, judge it on
-   its merit, rank it where it belongs and say in the recommendation that it
-   needs the owner; take it when it is the right step and ask the owner when
-   its decision comes up (below, "Asking the owner").
+   A step that needs the owner's decision (status shows it as `[needs the
+   owner: …]`) is an ordinary ready step: it is picked in the order of
+   `steps.md` like any other, and the marker alone is no reason to skip or
+   demote it. Name the decision when presenting the pick, and ask the owner
+   when it comes up (below, "Asking the owner").
 4. **Claim** it: `python3 tools/agent_board.py --as <name> claim <step> --worktree`.
    This makes the branch `agent/<step>-…` from `origin/main` and the worktree
    `../UltraSinger-worktrees/<step>`; a step that was given back undone
@@ -191,7 +191,8 @@ recommendation, and post the question on the board (`--kind question`) with
 board (`--kind decision`). While you wait, you may work on another ready step.
 A step that says it needs the owner is no reason to wait before starting it:
 start it, work as far as the decision allows, and ask at the point where the
-decision is needed (for a dependency, before it is added, as above).
+decision is needed (for a dependency, before it is added, as above), with
+the question dialogue and the board entries described here.
 
 ## Review and merge
 

@@ -27,7 +27,7 @@ step is claimed, worked on, reviewed and merged.
   may be done by any model.
 
 Within a track, the order is the priority: take the first step that is
-ready. Between tracks, S comes first, then C, T and U, then R and N. U1 is
+ready. Between tracks, S comes first, then C, T and U, then R and N, then V. U1 is
 listed with Track S: the baseline (S3) waits for it.
 
 ## Map
@@ -78,6 +78,7 @@ flowchart LR
   N1 --> N6c
   S3 --> N6c
   S3 --> V1
+  U11 --> V1
 ```
 
 T4 depends on nothing; it runs alone (see the step).
@@ -1132,11 +1133,14 @@ README's part on the GUI says so.
 
 ## Track V — Models trained on the library
 
+Models trained on the owner's own song library. They derive from it: they
+stay outside the repository, like the library.
+
 ### V1 · Segmentation and pitch context models from the training pool
 
 - **Status:** todo
-- **Depends on:** S3
-- **Areas:** `docs/segmentation-model.md`, `docs/pitch-context-model.md`, `docs/benchmark-library.md`
+- **Depends on:** S3, U11
+- **Areas:** `docs/segmentation-model.md`, `docs/pitch-context-model.md`
 - **Changes charts:** no — the models are opt-in (`--segmentation_model`, `--pitch_context`); the defaults and the C1 copies stay as they are. Using them as a default would be a step of its own, with the chart gate.
 - **Needs the owner:** agrees to every session on the GPU PC (what runs, about how long, which folder; CLAUDE.md, "Benchmarks are asked for"); decides what is trained next after the benchmark
 
@@ -1146,23 +1150,23 @@ pool excludes the benchmark songs (`docs/benchmark-library.md`, "Training");
 no song is added to it in this step. The chart confidence model is not part
 of it: it trains from benchmark output, not from the pool.
 
-- When to run it: after U5, U6 and U11 are merged, so that the models are
-  trained and benchmarked against the final pipeline (and the baseline stops
-  moving under the benchmark). U5 changes the key the pitch context model
-  takes as an input, U6 the confidences and the pitch it learns to correct;
-  both are cheap to absorb, as that model trains in minutes from the extract.
-  U3 and U4 are post-processing and do not touch what either model learns
-  from. U11 (#238) makes the pipeline rely on a segmentation model and
-  touches `src/modules/Segmentation/`: before the first extract, read #238's
-  diff for a change of what `extract` writes. If it changes, a night run
-  before U11 is lost; if not, the extract may run earlier and only the
-  pitch context training and the benchmark wait.
+- When to run it: after U11, so that the segmentation model is trained and
+  benchmarked against the pipeline that relies on it (MrDix's #238 makes it
+  decide the notes without lyrics, and touches `src/modules/Segmentation/`).
+  Before the first extract, read #238's diff for a change of what `extract`
+  writes: if it changes, an extract run before U11 is lost. U3 to U6 change
+  charts, not what the models learn from (the extract runs its own SwiftF0
+  over the full range, and the pitch context model works out its scale from
+  the notes itself, not from the detected key); but each of them writes a
+  new baseline, so the benchmark below is against the newest one, whatever
+  has merged by then.
 - Before anything: the name check of `docs/benchmark-library.md` (no folder
   of `training-pool/` has the name of one of `full-set/` or `cpu-set/`).
 - `tools/train_segmentation.py extract` on the pool, on the GPU PC (about
   20-40 s per song, so 7-14 hours for the pool: one night; free GPU memory
-  checked first). If it stops, the next run says how far it got; the step
-  notes whether `extract` can be continued, and what `--limit` gives.
+  checked first). `extract` continues where it stopped when it is run again,
+  and skips the charts UltraSinger made, so fewer than 1295 songs may be
+  usable; `--limit N` takes only the first N songs, for a first trial.
 - `train_segmentation.py train`, then `train_pitch_context.py` (CPU, a few
   minutes) from the same extract.
 - The model files stay outside the repository, on the GPU PC in the folder

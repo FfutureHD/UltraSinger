@@ -77,6 +77,7 @@ flowchart LR
   N6a --> N6c --> N6d
   N1 --> N6c
   S3 --> N6c
+  S3 --> V1
 ```
 
 T4 depends on nothing; it runs alone (see the step).
@@ -1126,6 +1127,44 @@ choice is kept with the queue item (`QueueItem`, the queue file) and goes to
 the CLI as `-i <video> --streaming_url <link>`. When no candidate fits, it
 asks for a local file at once and keeps the link for its metadata. The
 README's part on the GUI says so.
+
+---
+
+## Track V — Models trained on the library
+
+### V1 · Segmentation and pitch context models from the training pool
+
+- **Status:** todo
+- **Depends on:** S3
+- **Areas:** `docs/segmentation-model.md`, `docs/pitch-context-model.md`, `docs/benchmark-library.md`
+- **Changes charts:** no — the models are opt-in (`--segmentation_model`, `--pitch_context`); the defaults and the C1 copies stay as they are. Using them as a default would be a step of its own, with the chart gate.
+- **Needs the owner:** agrees to every session on the GPU PC (what runs, about how long, which folder; CLAUDE.md, "Benchmarks are asked for"); decides what is trained next after the benchmark
+
+The two models the plan's tools can train, from the 1295-song training pool
+that is on the GPU PC (`~/UltraSinger-bench/library/training-pool/`). The
+pool excludes the benchmark songs (`docs/benchmark-library.md`, "Training");
+no song is added to it in this step. The chart confidence model is not part
+of it: it trains from benchmark output, not from the pool.
+
+- Before anything: the name check of `docs/benchmark-library.md` (no folder
+  of `training-pool/` has the name of one of `full-set/` or `cpu-set/`).
+- `tools/train_segmentation.py extract` on the pool, on the GPU PC (about
+  20-40 s per song, so 7-14 hours for the pool: one night; free GPU memory
+  checked first). If it stops, the next run says how far it got; the step
+  notes whether `extract` can be continued, and what `--limit` gives.
+- `train_segmentation.py train`, then `train_pitch_context.py` (CPU, a few
+  minutes) from the same extract.
+- The model files stay outside the repository, on the GPU PC in the folder
+  the owner names for each run. They derive from the library.
+- The benchmark of both models on the full set, against the newest baseline
+  (`docs/benchmark-baseline.md`), on the GPU PC; the overall numbers go into
+  the pull request.
+- The recipe goes into the two model pages: the sizes, the times, the
+  held-out numbers and the benchmark comparison, never song names.
+
+Done when both models are trained and benchmarked, their pages hold the
+recipe and the numbers, and the owner has the comparison to decide what to
+train next (more songs from `songs/own`, in chunks, or another model).
 
 ---
 

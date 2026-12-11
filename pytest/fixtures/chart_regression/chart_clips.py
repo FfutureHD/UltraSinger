@@ -4,8 +4,9 @@ Each clip is a short sung line made of sine tones, written by :func:`write_clip`
 (the same samples every time, so no audio file is stored). What the slow model
 stages would find in it is stored next to this file as JSON, written by
 :func:`write_fixtures` (run this file to rewrite them): the transcription,
-the pitch track, the lyrics a lyrics database answers, and the words the
-forced alignment of the synced lyrics finds. The clips and their lyrics are made up for
+the pitch track, the lyrics a lyrics database answers, the words the
+forced alignment of the synced lyrics finds, and the word starts the phoneme model of
+phoneme_word_starts hears earlier. The clips and their lyrics are made up for
 this test: no licence applies to them.
 """
 
@@ -55,6 +56,10 @@ CLIPS = {
 }
 # Notes that change within a syllable: (clip, syllable) -> (note it ends on, from second)
 GLIDES = {("en", "you"): ("E4", 7.35), ("de", "Lied"): ("D4", 6.30)}
+# The word starts the phoneme model hears earlier than the forced alignment put them, as it
+# heard them in the clips: {index of the word's first note: (the word, its new start)}. In the
+# German clip "Nacht" begins in the end of "heut".
+WORD_STARTS = {"en": {}, "de": {5: ("Nacht", 3.0331877729257637)}}
 
 
 def _words(line):
@@ -166,10 +171,20 @@ def aligned_words(clip):
     return words
 
 
+def word_starts(clip):
+    """The word starts the phoneme model hears earlier (phoneme_word_starts.earlier_starts)."""
+    return {str(index): {"word": word, "start": start} for index, (word, start) in WORD_STARTS[clip].items()}
+
+
+def stored_results(clip):
+    """What is stored of the clip: name -> data."""
+    return {"transcription": transcription(clip), "pitch": pitch_track(clip), "lyrics": lyrics(clip),
+            "aligned_words": aligned_words(clip), "word_starts": word_starts(clip)}
+
+
 def write_fixtures():
     for clip in CLIPS:
-        for name, data in (("transcription", transcription(clip)), ("pitch", pitch_track(clip)),
-                           ("lyrics", lyrics(clip)), ("aligned_words", aligned_words(clip))):
+        for name, data in stored_results(clip).items():
             with open(os.path.join(FOLDER, f"{clip}_{name}.json"), "w", encoding="utf-8") as file:
                 json.dump(data, file, ensure_ascii=False, indent=None if name == "pitch" else 1)
                 file.write("\n")

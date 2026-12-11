@@ -358,7 +358,7 @@ options included.
 
 ### C8 · The chart test without a model or the network, on Windows too
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** C1
 - **Areas:** `pytest/test_chart_regression.py`, `pytest/fixtures/chart_regression/`
 - **Changes charts:** no

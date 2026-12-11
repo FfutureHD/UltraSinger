@@ -1,0 +1,114 @@
+# Benchmark Baseline
+
+The numbers a chart-changing pull request is compared with (the chart gate of
+[CLAUDE.md](../CLAUDE.md)): [chart benchmark](chart-benchmark.md) runs of main
+with default settings on the sets of [benchmark-library.md](benchmark-library.md).
+The newest baseline comes first; older ones are kept below it. Only overall
+numbers are written down: never song names or per-song rows, which name songs
+of the owner's library.
+
+## Comparing a branch
+
+Run the branch on the GPU PC under a label of its own, against the label of the
+newest baseline, on the full set (and the CPU set for a small change):
+
+```commandline
+python tools/remote_benchmark.py run agent/my-step --label my-step --baseline main-fa2cfbe
+python tools/remote_benchmark.py run agent/my-step --label my-step --baseline main-fa2cfbe --set cpu-set --args=--force_cpu
+python tools/remote_benchmark.py run agent/my-step --label my-step --baseline main-fa2cfbe --set research-set
+```
+
+The CPU set runs on the PC in CPU mode (`--force_cpu`, as its baseline did):
+on the CPU, Whisper large-v2 held about 7 GB of memory in a run on a 12-core
+machine, which barely fits there, and a song took a median of 11 minutes on
+the PC's 32 threads (table below). The baseline is made with the default
+settings, so a branch is run with no other `--args`; a pull request that
+compares other settings says so.
+
+Once a chart-changing pull request is merged, main is run again on every set
+and its numbers go on top of this page as the new baseline, under the label
+`main-<commit>`. A change of the sets (songs or mix) is a new baseline too.
+
+## main-fa2cfbe · 2026-12-07
+
+- **Commit:** the code of c5ad4f9, the merge of MrDix's changes in U1. The
+  runs started at fa2cfbe (hence the label) and then at d4486eb; both differ
+  from c5ad4f9 only in `steps.md`. The label is `main-fa2cfbe`, on the GPU PC
+  in `runs/<set>/` of the work folder.
+- **Settings:** the defaults. On the GPU (full and research set) that is
+  Qwen3-ASR for the transcription, Mel-Band RoFormer for the vocal separation
+  and SwiftF0 for the pitch; the CPU set ran with `--force_cpu`, where the
+  transcription is Whisper large-v2 on the CPU (Qwen3-ASR needs a GPU). No
+  segmentation model is set by default, so no chart confidence is made.
+- **Machine:** the GPU PC (AMD Ryzen 9 3950X, 16 cores / 32 threads, 31 GB;
+  NVIDIA RTX 5070 Ti, 16 GB), also for the CPU set. It is in everyday use, so
+  the times are a guide, not a measurement.
+- **Sets:** as in [benchmark-library.md](benchmark-library.md). Five songs of
+  the full set and one of the CPU set had a reference that fitted the vocal
+  worse than `--min-ref-fit` (50 %); they were replaced by songs of the same
+  traits (language, voice, rap) and converted afterwards under the same commit
+  and label, under the same song IDs.
+- **Research set:** charts without words and one line per excerpt, so the
+  lyrics and the line numbers say nothing there; read its note and timing
+  numbers.
+
+Commands (from a checkout with `.git/agents/gpu.json`):
+
+```commandline
+python tools/remote_benchmark.py run main --label main-fa2cfbe
+python tools/remote_benchmark.py run main --label main-fa2cfbe --set cpu-set --args=--force_cpu
+python tools/remote_benchmark.py run main --label main-fa2cfbe --set research-set
+```
+
+| | Full set (GPU) | CPU set (CPU mode) | Research set (GPU) |
+|---|---:|---:|---:|
+| Songs | 99 | 13 | 14 |
+| In the medians (reliable reference) | 99 | 13 | 14 |
+| Unreliable reference | 0 | 0 | 0 |
+| Failed (no chart) | 0 | 0 | 0 |
+| Conversion time, total (h) | 4.17 | 2.63 | 0.56 |
+| Conversion time, median per song (s) | 138 | 662 | 91 |
+
+Medians over the songs in the medians ([metrics](chart-benchmark.md#metrics)); a
+song that has no value for a metric is left out of that metric's median. The
+conversion times are the sums and the median of the seconds each conversion
+took (the first song of a run also loads the models):
+
+| | Full set (GPU) | CPU set (CPU mode) | Research set (GPU) |
+|---|---:|---:|---:|
+| `chart_agreement_pct` | 71.3 | 69.6 | 77.35 |
+| `chart_precision_pct` | 50.3 | 41.5 | 79.95 |
+| `chart_f1_pct` | 57.4 | 50.5 | 78.1 |
+| `onset_hit_50_pct` | 41.7 | 38.6 | 37.3 |
+| `onset_hit_100_pct` | 69.1 | 66.3 | 69.7 |
+| `onset_precision_100_pct` | 74.3 | 62.1 | 81.8 |
+| `note_count_ratio` | 0.94 | 0.99 | 0.73 |
+| `median_note_ms` | 221 | 216 | 258.0 |
+| `short_notes_pct` | 31.6 | 36.4 | 25.05 |
+| `pitch_agree_pct` | 87.7 | 83.6 | 93.5 |
+| `pitch_exact_pct` | 73.9 | 68.5 | 73.4 |
+| `octave_agree_pct` | 97.6 | 96.9 | 100.0 |
+| `ref_coverage_pct` | 81.4 | 80.1 | 83.15 |
+| `extra_time_pct` | 39.4 | 50.9 | 14.75 |
+| `freestyle_charted_pct` | 77.6 | 76.35 | – |
+| `oracle_pitch_pct` | 92.5 | 89.5 | 100.0 |
+| `vocal_hits_ref_pct` | 85.8 | 83.5 | 93.5 |
+| `vocal_hits_gen_pct` | 83.2 | 80.0 | 84.25 |
+| `lyrics_agreement_pct` | 68.1 | 69.2 | – |
+| `lyrics_agree_pct` | 84.0 | 81.8 | – |
+| `lyrics_words_found_pct` | 93.9 | 92.0 | – |
+| `word_start_100_pct` | 77.9 | 69.65 | – |
+| `word_start_250_pct` | 94.0 | 93.15 | – |
+| `syllable_notes_pct` | 0.0 | 0.0 | – |
+| `syllable_extra_pct` | 0.0 | 0.0 | – |
+| `repeat_consistency_gen_pct` | 61.4 | 60.5 | 62.5 |
+| `repeat_consistency_ref_pct` | 92.7 | 93.2 | – |
+| `repeat_groups_ref` | 7 | 7 | 0.0 |
+| `notes_per_word_gen` | 1.24 | 1.21 | 1.27 |
+| `notes_per_word_ref` | 1.46 | 1.55 | – |
+| `line_count_ratio` | 0.97 | 1.03 | 5.77 |
+| `median_line_ms_gen` | 2334 | 2000 | 2077.0 |
+| `median_line_ms_ref` | 1832 | 1815 | 14125.0 |
+| `line_start_250_pct` | 63.3 | 63.9 | 100.0 |
+| `line_start_500_pct` | 70.0 | 71.4 | 100.0 |
+| `line_start_precision_500_pct` | 77.0 | 77.5 | 18.5 |

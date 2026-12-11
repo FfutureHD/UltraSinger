@@ -4,7 +4,7 @@ The [chart benchmark](chart-benchmark.md) and the chart gate of every
 chart-changing pull request compare UltraSinger's charts with **hand-made
 charts**. That needs songs whose chart fits their audio exactly. This page says
 where such songs come from, how they are laid out on disk, how a song is added
-and how the two sets are made up.
+and how the sets are made up.
 
 > **The songs stay outside the repository.** Audio, charts, the list of songs
 > and the licence list are never committed. This page names no song and no
@@ -63,6 +63,7 @@ The library lies in a folder of your choice, outside the repository:
   licences.csv                   # one row per open and research song
   cpu-set/<Artist - Title>/      # hard-linked copies of song folders of songs/
   full-set/<Artist - Title>/
+  research-set/<Artist - Title>/
   training-pool/<Artist - Title>/  # the same, for the songs that are trained on (see Training)
 ```
 
@@ -156,14 +157,18 @@ A set folder holds hard links: when a tool or an editor replaces a file of a
 song in `songs/` by a new file (a converted chart, a re-download), link the song
 into its sets and the training pool again, or the copies keep the old file.
 
-## The two sets
+## The sets
 
 | Set | Where it runs | Size | Made up of |
 |---|---|---|---|
-| **CPU set** | a machine without a GPU | 10–15 songs | mostly `own`, a few `open`, and a few `research` songs |
-| **Full set** | a machine with a GPU | about 100 songs | about 80 `own`, 20 `open`; the `research` songs (vocadito: 14 joined songs; CSD) come on top; the CPU set takes its `research` songs from there directly |
+| **CPU set** | a machine without a GPU | 10–15 songs | mostly `own`, a few `open` |
+| **Full set** | a machine with a GPU | about 100 songs | about 80 `own`, 20 `open` |
+| **Research set** | a machine with a GPU | every `research` song (today vocadito's 14 joined songs; CSD songs would join it) | `research` |
 
 The mix is a start: if a source cannot deliver its share, the others make it up.
+The `research` songs are a set of their own: their charts have no words (every
+note is `~`), so in the CPU or the full set they would pull the lyrics medians
+down. Their numbers are the note and timing metrics.
 Any change of the sets, in mix or in songs, is a new baseline
 (the baseline that chart-changing pull requests compare against): earlier
 numbers cannot be compared with it.
@@ -195,7 +200,7 @@ and its result is the list of folders in the set. Rules for the pick:
 * Within a language, spread genre, decade, singing speed (notes per second of
   the chart) and rap, and take at most three songs per artist (one in the CPU
   set). Of several editions of a song (live, remix, TV cut) take one.
-* The CPU set is chosen from the songs of the full set, except its `research` songs.
+* The CPU set is chosen from the songs of the full set.
 
 Write the list down next to the library (it names songs, so it stays out of the
 repository). `chart_benchmark.py sample <library>/full-set <work> --count 1000 --force`

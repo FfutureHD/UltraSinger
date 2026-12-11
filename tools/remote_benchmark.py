@@ -40,7 +40,7 @@ DEFAULT_SET = "full-set"
 DEFAULT_MAX_GPU_USED_PCT = 50.0
 # the PyTorch index of install/CUDA/linux_cuda_gpu.sh; torch 2.8 needs it for the RTX 50 series
 CUDA_INDEX = "cu128"
-SETS = ("cpu-set", "full-set")
+SETS = ("cpu-set", "full-set", "research-set")
 
 
 class RemoteError(Exception):

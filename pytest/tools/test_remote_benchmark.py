@@ -131,6 +131,12 @@ def test_count_must_be_positive(value):
         rb.build_parser().parse_args(["run", "main", "--count", value])
 
 
+@pytest.mark.parametrize("command", ["sample", "run main"])
+def test_the_research_set_is_a_set(command):
+    args = rb.build_parser().parse_args(command.split() + ["--set", "research-set"])
+    assert args.set == "research-set"
+
+
 @pytest.mark.parametrize("label", [".", "..", "a/b"])
 def test_dot_and_path_labels_are_refused(label):
     with pytest.raises(rb.RemoteError):

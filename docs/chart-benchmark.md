@@ -57,7 +57,7 @@ run), `library/` (the sets of [benchmark-library.md](benchmark-library.md)) and
 
 ```commandline
 # once per set: pick the songs (the sets themselves stay fixed; --resample picks again)
-python tools/remote_benchmark.py sample --set full-set
+python tools/remote_benchmark.py sample --set full-set   # cpu-set, full-set or research-set
 
 # the baseline, then a branch against it, on the first 3 songs of the set
 python tools/remote_benchmark.py run main --label baseline --count 3
@@ -79,6 +79,9 @@ python tools/remote_benchmark.py run agent/my-step --label my-step --baseline ba
 * `fetch LABEL` copies `<set>-<label>.md` and `.json` of the report to
   `../UltraSinger-benchmark-reports` (`--dest`, never inside the repository).
   The reports hold medians and anonymous song IDs, no song names and no audio.
+
+The label to compare with, and how a branch is run against it on each set,
+are in [benchmark-baseline.md](benchmark-baseline.md).
 
 The PC is somebody's everyday machine: every session is agreed with its owner
 first, and nothing is installed there beyond the work folder.

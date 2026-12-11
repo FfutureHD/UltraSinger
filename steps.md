@@ -215,15 +215,15 @@ byte-identical), and the full suite passes.
 
 ### S3 · Baseline benchmark of main
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** S1, S2, U1
-- **Areas:** `docs/benchmark-baseline.md`
+- **Areas:** `docs/benchmark-baseline.md`, `docs/benchmark-library.md`, `docs/chart-benchmark.md`, `tools/remote_benchmark.py`, `pytest/tools/test_remote_benchmark.py`, `CLAUDE.md`
 - **Changes charts:** no
-- **Needs the owner:** agrees to the runs (GPU PC, and the CPU run here)
+- **Needs the owner:** agrees to the runs (the GPU PC, for every set)
 
-Main with default settings, on the CPU set here and the full set on the GPU
-PC. `docs/benchmark-baseline.md` gets the commit and the overall numbers of
-both — never song names or per-song rows, which name songs of the owner's
+Main with default settings, on the full set and the CPU set (run in CPU mode)
+and the research set, all on the GPU PC. `docs/benchmark-baseline.md` gets the
+commit and the overall numbers of all three — never song names or per-song rows, which name songs of the owner's
 library. Every chart-changing pull request compares against the newest
 baseline and, once merged, writes the new one.
 

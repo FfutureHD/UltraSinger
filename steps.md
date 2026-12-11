@@ -60,6 +60,7 @@ flowchart LR
   C3 --> N3
   S3 --> N3
   U8 --> N3
+  U11 --> N3
   C4 --> N4
   U1 --> U2 --> U7
   U1 --> U8 --> U7
@@ -700,7 +701,7 @@ passes.
 
 - **Status:** todo
 - **Depends on:** U9, U10
-- **Areas:** `src/UltraSinger.py`, `src/Settings.py`, `src/modules/common_print.py`, `src/modules/options.py`, `src/modules/Midi/`, `src/modules/Segmentation/`, `src/modules/Refinement/ptakf_refit.py`, `src/modules/Pitcher/unpitched_notes.py`, `src/modules/Speech_Recognition/`, `src/modules/Ultrastar/`, `src/modules/musicbrainz_client.py`, `src/modules/Audio/video_platform.py`, `src/gui/`, `tools/chart_benchmark.py`, `run_gui_on_*`, `install/`, `conftest.py`, `pytest/`, `docs/`, `README.md`
+- **Areas:** `src/UltraSinger.py`, `src/Settings.py`, `src/modules/common_print.py`, `src/modules/options.py`, `src/modules/Midi/`, `src/modules/Segmentation/`, `src/modules/Refinement/ptakf_refit.py`, `src/modules/Pitcher/unpitched_notes.py`, `src/modules/Speech_Recognition/`, `src/modules/Ultrastar/`, `src/modules/musicbrainz_client.py`, `src/modules/name_matching.py`, `src/modules/os_helper.py`, `src/modules/file_lock.py`, `src/modules/lookup_budget.py`, `src/modules/song_database_limit.py`, `src/modules/song_name_memory.py`, `src/modules/Audio/video_platform.py`, `src/gui/`, `tools/chart_benchmark.py`, `run_gui_on_*`, `install/`, `conftest.py`, `pytest/`, `docs/`, `README.md`
 - **Changes charts:** yes — the words, the `~` notes and their lines (#238)
 - **Needs the owner:** agrees to the benchmark run on the GPU PC (CLAUDE.md, "Benchmarks are asked for"); decides on its comparison
 - **Model:** Opus — code of another fork
@@ -740,8 +741,9 @@ The step:
   settings handed over (C6); `common_print.py` keeps this fork's side with
   MrDix's new help. MrDix's module and function names are kept. U10's
   language-card text is kept where #235 rewords the remote speech-to-text
-  card. The remote speech-to-text preset changes what N3 benchmarks:
-  N3's text is brought up to date in the same pull request.
+  card. The remote speech-to-text preset changes what N3 benchmarks
+  (N3 comes after U11): N3's text is brought up to date in the same pull
+  request.
 - The C1 copies are rewritten (`UPDATE_CHART_FIXTURES=1`); their diff in the
   pull request shows what #238 changes.
 - The chart benchmark of the branch against the newest baseline (after U9's,
@@ -933,7 +935,7 @@ by default. Today duet parts count as backing vocals.
 ### N3 · Remote speech-to-text out of experimental
 
 - **Status:** todo
-- **Depends on:** C3, S3, U8
+- **Depends on:** C3, S3, U8, U11
 - **Areas:** `src/modules/Speech_Recognition/remote_stt.py`, `docs/remote-stt-design.md`, `README.md`
 - **Changes charts:** yes — only with `--remote_stt`
 - **Needs the owner:** an API key of each provider for the benchmark runs; decides whether it stops being experimental

@@ -60,12 +60,15 @@ flowchart LR
   C3 --> N3
   S3 --> N3
   U8 --> N3
+  U11 --> N3
   C4 --> N4
   U1 --> U2 --> U7
   U1 --> U8 --> U7
   U8 --> U9
   S3 --> U9
   U8 --> U10
+  U9 --> U11
+  U10 --> U11
   S3 --> U3
   S3 --> U4
   S3 --> U5
@@ -471,7 +474,7 @@ the old code.
 
 ## Track U — From the other forks
 
-MrDix/UltraSinger is the fork this one syncs with (U1, U8, U9);
+MrDix/UltraSinger is the fork this one syncs with (U1, U8, U9, U11);
 rakuri255/UltraSinger is the original, which MrDix forked at its pull request
 #312 (March 2026), with a history of its own since. Fixes from rakuri255 are
 carried over as steps of their own, under their upstream number, each one
@@ -694,6 +697,65 @@ request (MrDix/UltraSinger#234) names it with the third of its fixes for
 Done when the text names the exception, its test passes, and the full suite
 passes.
 
+### U11 · MrDix's sung words, song lookup and training buttons merged in
+
+- **Status:** todo
+- **Depends on:** U9, U10
+- **Areas:** `src/UltraSinger.py`, `src/Settings.py`, `src/modules/common_print.py`, `src/modules/options.py`, `src/modules/Midi/`, `src/modules/Segmentation/`, `src/modules/Refinement/ptakf_refit.py`, `src/modules/Pitcher/unpitched_notes.py`, `src/modules/Speech_Recognition/`, `src/modules/Ultrastar/`, `src/modules/musicbrainz_client.py`, `src/modules/name_matching.py`, `src/modules/os_helper.py`, `src/modules/file_lock.py`, `src/modules/lookup_budget.py`, `src/modules/song_database_limit.py`, `src/modules/song_name_memory.py`, `src/modules/Audio/video_platform.py`, `src/gui/`, `tools/chart_benchmark.py`, `run_gui_on_*`, `install/`, `conftest.py`, `pytest/`, `docs/`, `README.md`
+- **Changes charts:** yes — the words, the `~` notes and their lines (#238)
+- **Needs the owner:** agrees to the benchmark run on the GPU PC (CLAUDE.md, "Benchmarks are asked for"); decides on its comparison
+- **Model:** Opus — code of another fork
+
+MrDix merged #235 to #239 after #233 (taken in the owner's check of the
+forks, 2026-12-11), all of them without a change of the dependencies:
+
+- #238 puts the words where they are sung: with a segmentation model, notes
+  in a gap of the lyrics stay without lyrics, as `~` notes in lines of their
+  own, instead of pulling the next word onto them
+  (`--disable_notes_without_lyrics`, `Settings.notes_without_lyrics`); a `~`
+  note that repeats the pitch before it without a rest joins that note
+  (`--disable_held_note_joining`, `Settings.join_held_repeats`); the octave
+  passes keep notes of a sure pitch. Both are on by default, in the GUI too.
+- #236 and #239 make the song lookup reliable: an unanswered song database
+  is tried again, server errors over minutes, at one shared pace for all
+  UltraSinger processes (a lock file in the settings folder), the name found
+  for a video remembered by its id; a cover keeps its "(… Cover)" mark.
+- #235 gives each model a Train button, a per-song title note
+  (`--title_note`, for the folder name and `#TITLE` only), and remote
+  speech-to-text a preset of the hosted model (still off) with a help
+  button.
+- #237 starts the GUI, its conversions and trainings with the Python of the
+  `.venv` instead of `uv run`, which stays the fallback.
+
+The step:
+
+- MrDix's `main` up to #239 (`c62df42`) merged into the branch in one
+  merge, as U1, U8 and U9 (merged with `--merge`; a newer `origin/main`
+  comes in with `git merge`). A pull request he merges after it is not
+  merged here, nor reverted.
+- A trial merge on the `main` of 2026-12-11 conflicts in `UltraSinger.py`,
+  `common_print.py`, the GUI runner and two tests (the remote speech-to-text
+  widget's, the pipeline's). The new options go into the option table of C7
+  (and `NEWER_FLAGS` of `pytest/modules/test_options.py`), the GUI runner's
+  arguments through `gui_args`, the new settings into the info file with the
+  settings handed over (C6); `common_print.py` keeps this fork's side with
+  MrDix's new help. MrDix's module and function names are kept. U10's
+  language-card text is kept where #235 rewords the remote speech-to-text
+  card. The remote speech-to-text preset changes what N3 benchmarks
+  (N3 comes after U11): N3's text is brought up to date in the same pull
+  request.
+- The C1 copies are rewritten (`UPDATE_CHART_FIXTURES=1`); their diff in the
+  pull request shows what #238 changes.
+- The chart benchmark of the branch against the newest baseline (after U9's,
+  so it measures #238 alone), on the full set on the GPU PC (CLAUDE.md,
+  "Chart gate"); the owner decides on its comparison in a question
+  dialogue. A decline still merges `c62df42` and reverts #238 in the same
+  pull request (or turns its two options off by default, as the owner
+  chooses), as U7 says.
+
+Done when `c62df42` is an ancestor of `main`, the benchmark comparison and
+the owner's answer are in the pull request, and the full suite passes.
+
 ### U3 · A silence split keeps the word whole (upstream #338)
 
 - **Status:** todo
@@ -873,7 +935,7 @@ by default. Today duet parts count as backing vocals.
 ### N3 · Remote speech-to-text out of experimental
 
 - **Status:** todo
-- **Depends on:** C3, S3, U8
+- **Depends on:** C3, S3, U8, U11
 - **Areas:** `src/modules/Speech_Recognition/remote_stt.py`, `docs/remote-stt-design.md`, `README.md`
 - **Changes charts:** yes — only with `--remote_stt`
 - **Needs the owner:** an API key of each provider for the benchmark runs; decides whether it stops being experimental

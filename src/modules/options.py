@@ -943,6 +943,12 @@ OPTIONS: tuple[Option, ...] = (
             "usdx: 2 beats after the line (1 beat in a pause of 2 beats, at the next line's\n"
             "start in shorter pauses); after_last_note: right after the line's last note"
         )),
+        Option("--disable_line_splitting", "split_lines", const=False, gui=GuiMapping("disable_line_splitting"),
+               help=(
+            "Keep the lines as the lyrics (or the pauses found) give them. Enabled by\n"
+            "default: lines are split at pauses of the singing (0.25 s or more) and lines\n"
+            "longer than 3 s at their best pause, and repeated lines are split alike"
+        )),
         Option("--create_audio_chunks", "create_audio_chunks", gui=GuiMapping("create_audio_chunks"),
                help=(
             "Enable creation of audio chunks. Audio chunks are disabled by default."

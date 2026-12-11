@@ -52,7 +52,8 @@ def _same(argv: list[str]) -> None:
 
 # Options made after the legacy parser was frozen: it does not know them (they have tests of their own)
 NEWER_FLAGS = {"--romanize", "--disable_chart_confidence", "--chart_confidence_model",
-               "--remote_stt_provider", "--remote_stt_gemini_model", "--remote_stt_gemini_api_key"}
+               "--remote_stt_provider", "--remote_stt_gemini_model", "--remote_stt_gemini_api_key",
+               "--disable_line_splitting"}
 # the short ones are -a (does nothing now), -m, -v and the two of the input
 FLAGS = [flag for option in options.OPTIONS for flag in option.flags if flag != "-a" and flag not in NEWER_FLAGS]
 

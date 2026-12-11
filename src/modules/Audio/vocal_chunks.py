@@ -11,6 +11,7 @@ from modules.Speech_Recognition.TranscribedData import TranscribedData
 from modules.console_colors import ULTRASINGER_HEAD
 from modules.csv_handler import export_transcribed_data_to_csv
 from modules.os_helper import create_folder
+from modules.progress import ProgressReporter
 from modules.Ultrastar.coverter.ultrastar_converter import (
     get_end_time_from_ultrastar,
     get_start_time_from_ultrastar,
@@ -32,6 +33,7 @@ def __export_chunks_from_transcribed_data(
 
     with wave.open(audio_filename, "rb") as wave_file:
         sample_rate = wave_file.getframerate()
+        progress = ProgressReporter("Chunks", len(transcribed_data))
 
         for i, data in enumerate(transcribed_data):
             # Positions are frames: one sample of each channel
@@ -42,6 +44,7 @@ def __export_chunks_from_transcribed_data(
             __export_chunk_to_wav_file(
                 chunk, output_folder_name, i, data.word, wave_file
             )
+            progress.update(i + 1)
 
 
 def __export_chunks_from_ultrastar_data(
@@ -54,6 +57,7 @@ def __export_chunks_from_ultrastar_data(
 
     with wave.open(audio_filename, "rb") as wave_file:
         sample_rate = wave_file.getframerate()
+        progress = ProgressReporter("Chunks", len(ultrastar_data.UltrastarNoteLines))
 
         for i, note_line in enumerate(ultrastar_data.UltrastarNoteLines):
             start_time = get_start_time_from_ultrastar(ultrastar_data, i)
@@ -67,14 +71,13 @@ def __export_chunks_from_ultrastar_data(
             __export_chunk_to_wav_file(
                 chunk, folder_name, i, note_line.word, wave_file
             )
+            progress.update(i + 1)
 
 
 def __export_chunk_to_wav_file(chunk, folder_name: str, i: int, word: str, wave_file) -> None:
     """Export vocal chunks to wav file"""
 
     clean_word = re.sub("[^A-Za-z0-9]+", "", word)
-    # todo: Progress?
-    # print(f"{str(i)} {clean_word}")
     with wave.open(
             os.path.join(folder_name, f"chunk_{i}_{clean_word}.wav"), "wb"
     ) as chunk_file:

@@ -947,7 +947,7 @@ the CPU set.
 
 ### N4 · Progress in long steps
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** C4
 - **Areas:** `src/modules/Midi/midi_creator.py`, `src/modules/Ultrastar/ultrastar_parser.py`, `src/modules/Audio/vocal_chunks.py`, `src/gui/ultrasinger_runner.py`
 - **Changes charts:** no

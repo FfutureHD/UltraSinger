@@ -58,3 +58,18 @@ class TestAudioChunks:
         words = [TranscribedData(word="late", start=3.5, end=4.0)]
         vocal_chunks.create_audio_chunks_from_transcribed_data(_paths(tmp_path), words)
         assert len(_frames(tmp_path / "cache" / "audio-chunks" / "chunk_0_late.wav")) == 0
+
+    def test_chunk_exports_report_progress(self, tmp_path, capsys, monkeypatch):
+        monkeypatch.setattr("modules.progress.PROGRESS_INTERVAL_SECONDS", 0.0)
+        words = [TranscribedData(word="one", start=0.5, end=0.75), TranscribedData(word="two", start=1.0, end=1.5)]
+        vocal_chunks.create_audio_chunks_from_transcribed_data(_paths(tmp_path), words)
+        assert "Chunks 2/2 (100%)" in capsys.readouterr().out
+
+        song = tmp_path / "Artist - Title.mp3"
+        song.write_bytes(b"ID3")
+        txt = UltrastarTxtValue()
+        txt.bpm, txt.gap = "15", "500"
+        txt.UltrastarNoteLines = [UltrastarNoteLine(startBeat=0, startTime=0.5, endTime=1.5, duration=1,
+                                                    pitch=0, word="one", noteType=":")]
+        vocal_chunks.create_audio_chunks_from_ultrastar_data(_paths(tmp_path, audio_output_file_path=str(song)), txt)
+        assert "Chunks 1/1 (100%)" in capsys.readouterr().out

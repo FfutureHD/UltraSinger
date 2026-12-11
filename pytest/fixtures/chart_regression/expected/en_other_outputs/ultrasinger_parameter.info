@@ -7,6 +7,7 @@ Generated: <time>
   Output folder:            <work>/songs/Test Artist - Moonlight Song
   Format version:           1.2.0
   Line break timing:        yass
+  Line splitting:           True
   PO token used:            False
   Download rate limit:      2000 KiB/s
   Max video resolution:     1080p

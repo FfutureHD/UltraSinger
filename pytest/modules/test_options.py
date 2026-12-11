@@ -260,6 +260,9 @@ def test_retired_and_deprecated_options_stay_out_of_the_help():
     ({"remote_stt_gemini_model": "gemini-2.5-flash"}, "--remote_stt_gemini_model",
      ["--remote_stt_gemini_model", "gemini-2.5-flash"]),
     ({}, "--remote_stt_gemini_model", []),
+    ({"disable_line_splitting": True}, "--disable_line_splitting", ["--disable_line_splitting"]),
+    ({"disable_line_splitting": False}, "--disable_line_splitting", []),
+    ({}, "--disable_line_splitting", []),
 ])
 def test_gui_args(config, flag, expected):
     assert options.gui_args(config, flag) == expected

@@ -1410,6 +1410,21 @@ class TestDuetCharts(unittest.TestCase):
         self.assertTrue(lines[first + 1].startswith(": 0 "))
         self.assertGreater(int(lines[lines.index("P2") + 1].split()[1]), 0)
 
+    def test_each_part_is_split_on_its_own(self):
+        # A sings 4 s without a pause, B 2.5 s alongside: only A's line is
+        # long enough to be split, and B's notes sung meanwhile do not count
+        segments = [MidiSegment("C4", 0.5 * k, 0.5 * k + 0.5, f"a{k} ", part=1) for k in range(8)] \
+            + [MidiSegment("D4", 0.25 + 0.5 * k, 0.75 + 0.5 * k, f"b{k} ", part=2) for k in range(5)]
+        with tempfile.TemporaryDirectory() as tmp:
+            output = os.path.join(tmp, "song.txt")
+            create_ultrastar_txt(segments, output, UltrastarTxtValue(), 120.0, split_lines=True)
+            with open(output, "r", encoding="utf-8") as f:
+                lines = f.read().splitlines()
+        first, second = lines[lines.index("P1"):lines.index("P2")], lines[lines.index("P2"):]
+        self.assertEqual([line.split()[-1] for line in first if line.startswith((":", "-"))],
+                         ["a0", "a1", "a2", "a3", "56", "a4", "a5", "a6", "a7"])
+        self.assertFalse([line for line in second if line.startswith("-")])
+
 
 if __name__ == "__main__":
     unittest.main()

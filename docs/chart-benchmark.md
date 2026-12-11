@@ -80,6 +80,9 @@ python tools/remote_benchmark.py run agent/my-step --label my-step --baseline ba
   `../UltraSinger-benchmark-reports` (`--dest`, never inside the repository).
   The reports hold medians and anonymous song IDs, no song names and no audio.
 
+The label to compare with, and how a branch is run against it on each set,
+are in [benchmark-baseline.md](benchmark-baseline.md).
+
 The PC is somebody's everyday machine: every session is agreed with its owner
 first, and nothing is installed there beyond the work folder.
 

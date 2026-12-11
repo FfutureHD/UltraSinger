@@ -212,7 +212,7 @@ byte-identical), and the full suite passes.
 
 ### S3 · Baseline benchmark of main
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** S1, S2, U1
 - **Areas:** `docs/benchmark-baseline.md`
 - **Changes charts:** no

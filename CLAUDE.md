@@ -159,11 +159,11 @@ finish goes back with `forks --release "<why>"`.
 
 - **Chart gate.** A step with **Changes charts: yes** (and any change that
   turns out to change charts) needs a benchmark: the branch against the
-  newest baseline (`docs/benchmark-baseline.md`), on the full set on the GPU PC,
-  or on the CPU set here for a small change. The comparison (overall numbers
-  only) goes into the pull request. Until S3 is done such steps cannot be
-  merged. A step marked **no** must keep the charts byte-identical (the test
-  of C1, once it exists).
+  newest baseline (`docs/benchmark-baseline.md`, which has the commands), on
+  the full set on the GPU PC, or for a small change on the CPU set, which also
+  runs on the GPU PC, in CPU mode (a CPU run here needs about 7 GB of memory
+  per song). The comparison (overall numbers only) goes into the pull request.
+  A step marked **no** must keep the charts byte-identical (the test of C1).
 - **Dependencies.** Adding, removing or changing a dependency
   (`pyproject.toml`, `uv.lock`) is allowed, but ask the owner first in a
   question dialogue: what the change is, why it is wanted, its pros and cons,

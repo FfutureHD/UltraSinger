@@ -1,12 +1,13 @@
 """The charts UltraSinger writes must stay the same, byte for byte, through the refactors.
 
-``run()`` converts two synthetic clips (pytest/fixtures/chart_regression/clips.py): the slow
+``run()`` converts two synthetic clips (pytest/fixtures/chart_regression/chart_clips.py): the slow
 model stages are replaced by their stored results (the cache files of the transcription and the
 pitch detection, named as ``transcribe_audio`` and ``pitch_audio`` name them, found through
-``cache_override_path``; the separation; the forced alignment of the synced lyrics), the lyrics
-and song databases by stored answers. What it writes is compared with the copies in
-``pytest/fixtures/chart_regression/expected``. A change that is meant to change charts
-rewrites the copies: ``UPDATE_CHART_FIXTURES=1 pytest --import-mode=append pytest/test_chart_regression.py``, and the
+``cache_override_path``; the separation; the forced alignment of the synced lyrics; the phoneme model of
+the word starts), the lyrics and song databases by stored answers, and nothing goes over the
+network. What it writes is compared with the copies in ``pytest/fixtures/chart_regression/expected``.
+A change that is meant to change charts rewrites the copies:
+``UPDATE_CHART_FIXTURES=1 pytest --import-mode=append pytest/test_chart_regression.py``, and the
 diff of the copies is the review of the change."""
 
 import contextlib
@@ -15,6 +16,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import sys
 from pathlib import Path
 
@@ -22,7 +24,7 @@ import pytest
 
 import src.UltraSinger as us
 from modules.lrclib_client import LyricsInfo
-from modules.Speech_Recognition import hyphenation
+from modules.Speech_Recognition import hyphenation, phoneme_word_starts
 from modules.musicbrainz_client import SongInfo
 from modules.Pitcher.pitched_data import PitchedData
 from modules.Speech_Recognition.TranscriptionResult import TranscriptionResult
@@ -55,8 +57,8 @@ CASES = {
     "en_other_outputs": ("en", SYNCED_LYRICS, {"create_midi": True, "write_settings_info": True}),
 }
 # What the log of a run says about the way the notes were made (the stored results must be used, not models)
-WAY = {NO_LYRICS: "reusing cached transcribed data", PLAIN_LYRICS: "Plain lyrics pipeline",
-       SYNCED_LYRICS: "Reference-first pipeline"}
+WAY = {NO_LYRICS: "reusing cached transcribed data", PLAIN_LYRICS: "Plain lyrics pipeline:",
+       SYNCED_LYRICS: "Reference-first pipeline:"}
 
 
 def _stored(name):
@@ -145,6 +147,33 @@ def _convert_case(case, tmp_path, monkeypatch, handed_over=False):
     monkeypatch.setattr(hyphenation, "language_check", lambda language="en": language)
     monkeypatch.setattr(hyphenation, "__create_hyphenator", lambda lang_region: Hyphenator())
     monkeypatch.setattr(us.conversion_cache, "content_key", lambda path: CONTENT_KEY)
+    # The phoneme model of the word starts: the starts it hears are stored, the notes move as they do.
+    # A stored start that is no longer at its word is noted (the step goes on where it fails)
+    word_starts = {int(index): (move["word"], move["start"])
+                   for index, move in _stored(f"{clip}_word_starts.json").items()}
+    misplaced = []
+
+    def earlier_starts(aligner, segments, samples):
+        misplaced.extend((word, segments[index].word if index < len(segments) else None)
+                         for index, (word, start) in word_starts.items()
+                         if index >= len(segments) or segments[index].word.strip() != word)
+        return {index: start for index, (word, start) in word_starts.items()}
+
+    monkeypatch.setattr(phoneme_word_starts, "espeak_voice",
+                        lambda language: phoneme_word_starts._VOICES.get(language, language))
+    monkeypatch.setattr(phoneme_word_starts, "PhonemeAligner", lambda voice, device: None)
+    monkeypatch.setattr(phoneme_word_starts, "earlier_starts", earlier_starts)
+
+    # Nothing goes over the network. The pipeline goes on where a step fails, so an attempt is
+    # noted (and refused), not only raised
+    network = []
+
+    def no_network(*args, **kwargs):
+        network.append(args)
+        raise OSError("the chart regression test goes over no network")
+
+    monkeypatch.setattr(socket, "getaddrinfo", no_network)
+    monkeypatch.setattr(socket.socket, "connect", no_network)
     monkeypatch.setattr(us, "search_musicbrainz",
                         lambda *args, **kwargs: SongInfo(title=info["title"], artist=info["artist"], year="2024",
                                                          genres="Pop"))
@@ -165,19 +194,37 @@ def _convert_case(case, tmp_path, monkeypatch, handed_over=False):
     log = io.StringIO()
     with contextlib.redirect_stdout(log):
         us.run(run_settings)
+    assert not network, f"the run went over the network: {network}"
+    assert not misplaced, f"stored word starts are no longer at their words (word, found): {misplaced}"
     assert WAY[lyrics_kind] in log.getvalue(), f"the notes were not made the way of the case: {lyrics_kind}"
     folders = [p for p in songs.iterdir() if p.is_dir()]
     assert len(folders) == 1, folders
     return folders[0]
 
 
+def _text(name, data):
+    """A compared file as it is stored: the text files with Unix line ends (on Windows they are
+    written, and may be checked out, with Windows ones)."""
+    return data if name.endswith(".mid") else data.replace(b"\r\n", b"\n")
+
+
 def _written(folder, work_folder):
     """The files of the song folder that are compared: name -> bytes. The info file names
     the folders of the run and the time it was written: the test's work folder is written as
-    <work>, the time as <time> (the only two things the test does not compare)."""
-    written = {name: (folder / name).read_bytes() for name in sorted(os.listdir(folder)) if name.endswith(COMPARED)}
-    return {name: re.sub(rb"(?m)^Generated: .*$", b"Generated: <time>",
-                         data.replace(str(work_folder).encode(), b"<work>")) for name, data in written.items()}
+    <work> (the paths below it with /, as on Windows they have backslashes), the time as <time>
+    (the only two things the test does not compare)."""
+    written = {name: _text(name, (folder / name).read_bytes())
+               for name in sorted(os.listdir(folder)) if name.endswith(COMPARED)}
+    written = {name: re.sub(rb"(?m)^Generated: .*$", b"Generated: <time>",
+                            data.replace(str(work_folder).encode(), b"<work>")) for name, data in written.items()}
+    return {name: re.sub(rb"<work>[^\n]*", lambda path: path.group().replace(b"\\", b"/"), data)
+            for name, data in written.items()}
+
+
+def _stored_copies(case):
+    """The stored copies of a case, compared the way ``_written`` reads what a run wrote."""
+    folder = os.path.join(EXPECTED, case)
+    return {name: _text(name, Path(folder, name).read_bytes()) for name in sorted(os.listdir(folder))}
 
 
 @pytest.mark.parametrize("case", CASES)
@@ -193,24 +240,43 @@ def test_chart_is_unchanged(case, tmp_path, monkeypatch):
                 file.write(data)
         return
     assert os.path.isdir(expected), f"no stored copies of {case}: UPDATE_CHART_FIXTURES=1 writes them"
-    stored = {name: Path(expected, name).read_bytes() for name in sorted(os.listdir(expected))}
+    stored = _stored_copies(case)
     assert sorted(written) == sorted(stored), "the files written differ from the stored copies"
     for name in stored:
         assert written[name] == stored[name], (
             f"{name} differs from its stored copy in {expected} (UPDATE_CHART_FIXTURES=1 rewrites the copies)")
 
 
+def test_every_stored_copy_is_of_a_case():
+    """A case that is renamed or removed takes its copies with it."""
+    assert sorted(name for name in os.listdir(EXPECTED) if not name.startswith(".")) == sorted(CASES)
+
+
+def test_files_written_on_windows_compare_as_the_stored_copies(tmp_path):
+    """On Windows the text files are written, and may be checked out, with Windows line ends, and
+    the info file's paths below the work folder have backslashes."""
+    work, folder = tmp_path / "work", tmp_path / "song"
+    folder.mkdir()
+    (folder / "Song.txt").write_bytes(b"#TITLE:Song\r\n: 0 4 60 la\r\nE\r\n")
+    (folder / "Song.mid").write_bytes(b"MThd\r\n")
+    (folder / "ultrasinger_parameter.info").write_bytes(
+        b"Generated: 2026-12-07 10:00:00\r\n  Input file: " + str(work).encode() + b"\\songs\\Song.wav\r\n")
+    assert _written(folder, work) == {
+        "Song.mid": b"MThd\r\n",
+        "Song.txt": b"#TITLE:Song\n: 0 4 60 la\nE\n",
+        "ultrasinger_parameter.info": b"Generated: <time>\n  Input file: <work>/songs/Song.wav\n",
+    }
+    assert _text("Song.txt", b"a\r\nb\r\n") == b"a\nb\n"
+
+
 @pytest.mark.parametrize("clip", clips.CLIPS)
 def test_stored_results_are_those_of_the_clip(clip):
     """The JSON files next to ``chart_clips.py`` are what it makes (run it to rewrite them)."""
-    for name, data in (("transcription", clips.transcription(clip)), ("pitch", clips.pitch_track(clip)),
-                       ("lyrics", clips.lyrics(clip)), ("aligned_words", clips.aligned_words(clip))):
+    for name, data in clips.stored_results(clip).items():
         assert _stored(f"{clip}_{name}.json") == json.loads(json.dumps(data)), f"{clip}_{name}.json is out of date"
 
 
 def test_the_chart_comes_from_the_settings_handed_to_run(tmp_path, monkeypatch):
     """``run(settings)`` reads the settings it is given, not the module's ``settings``."""
     written = _written(_convert_case("en_transcription", tmp_path, monkeypatch, handed_over=True), tmp_path)
-    stored = {name: Path(EXPECTED, "en_transcription", name).read_bytes()
-              for name in os.listdir(os.path.join(EXPECTED, "en_transcription"))}
-    assert written == stored
+    assert written == _stored_copies("en_transcription")

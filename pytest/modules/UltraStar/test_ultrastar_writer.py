@@ -954,6 +954,17 @@ class TestRepitchedTxt(unittest.TestCase):
                      for name in ("original.txt", "new.txt")]
         self.assertEqual(beats[0], beats[1])
 
+    def test_a_duet_keeps_both_parts(self):
+        original = b"#TITLE:Title\n#BPM:300\nP1\n: 0 2 0 one\n- 3\n: 4 2 0 two\nP2\n: 2 2 0 three\n* 6 2 0 four\nE\n"
+        text = self._repitch(original, [1, 2, 3, 4])
+        self.assertEqual(text, "#TITLE:Title\n#BPM:300\nP1\n: 0 2 1 one\n- 3\n: 4 2 2 two\nP2\n"
+                               ": 2 2 3 three\n* 6 2 4 four\nE\n")
+
+    def test_relative_beats_of_a_duet_restart_in_each_part(self):
+        original = b"#RELATIVE:YES\n#BPM:300\nP1\n: 0 2 0 one\n- 4 10\n: 0 2 0 two\nP2\n: 3 2 0 three\nE\n"
+        text = self._repitch(original, [1, 2, 3])
+        self.assertEqual(text, "#BPM:300\nP1\n: 0 2 1 one\n- 4\n: 10 2 2 two\nP2\n: 3 2 3 three\nE\n")
+
     def test_relative_line_break_that_is_not_a_number(self):
         original = b"#RELATIVE:YES\n#BPM:300\n: 0 4 0 one\n- x\n: 2 4 0 two\n- 8 text\n: 1 4 0 three\nE\n"
         text = self._repitch(original, [1, 2, 3])
@@ -1004,3 +1015,40 @@ class TestRepitchedTxt(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestDuetCharts(unittest.TestCase):
+    """A duet is written as the parts P1 and P2, each with its own notes and line breaks."""
+
+    def _write(self, segments: list[MidiSegment]) -> str:
+        with tempfile.TemporaryDirectory() as tmp:
+            output = os.path.join(tmp, "song.txt")
+            create_ultrastar_txt(segments, output, UltrastarTxtValue(), 120.0)
+            with open(output, "r", encoding="utf-8") as f:
+                return f.read()
+
+    @staticmethod
+    def _segments() -> list[MidiSegment]:
+        # the singers alternate: A1 B1 A2 B2
+        return [MidiSegment("C4", 0.0, 0.5, "a1 ", part=1), MidiSegment("D4", 0.5, 1.0, "b1 ", part=2),
+                MidiSegment("E4", 1.0, 1.5, "a2 ", part=1), MidiSegment("F4", 1.5, 2.0, "b2", part=2)]
+
+    def test_a_chart_without_a_second_part_has_no_part_lines(self):
+        text = self._write([MidiSegment("C4", 0.0, 0.5, "a "), MidiSegment("D4", 0.5, 1.0, "b")])
+        self.assertNotIn("P1", text)
+        self.assertNotIn("P2", text)
+
+    def test_the_parts_are_written_one_after_the_other(self):
+        lines = self._write(self._segments()).splitlines()
+        body = lines[lines.index("P1"):]
+        self.assertEqual([line for line in body if line.startswith("P")], ["P1", "P2"])
+        self.assertEqual([line.split()[-1] for line in body[:body.index("P2")] if line.startswith(":")], ["a1", "a2"])
+        self.assertEqual([line.split()[-1] for line in body[body.index("P2"):] if line.startswith(":")], ["b1", "b2"])
+        self.assertEqual(body[-1], "E")
+
+    def test_both_parts_count_from_the_same_gap(self):
+        lines = self._write(self._segments()).splitlines()
+        first = lines.index("P1")
+        # the gap is the first note of either part: B's first note comes after it
+        self.assertTrue(lines[first + 1].startswith(": 0 "))
+        self.assertGreater(int(lines[lines.index("P2") + 1].split()[1]), 0)

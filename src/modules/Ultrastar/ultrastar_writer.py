@@ -10,7 +10,7 @@ from modules.Ultrastar.coverter.ultrastar_converter import (
     real_bpm_to_ultrastar_bpm,
     second_to_beat, )
 from modules.Ultrastar.coverter.ultrastar_midi_converter import convert_midi_note_to_ultrastar_note
-from modules.Ultrastar.ultrastar_parser import header_tag, is_note_line, is_relative_tag, read_chart_lines, \
+from modules.Ultrastar.ultrastar_parser import duet_part, header_tag, is_note_line, is_relative_tag, read_chart_lines, \
     relative_line_break
 from modules.Ultrastar.ultrastar_txt import UltrastarTxtValue, UltrastarTxtTag, UltrastarTxtNoteTypeTag, \
     FILE_ENCODING
@@ -142,10 +142,9 @@ def create_ultrastar_txt(
     ultrastar_bpm = real_bpm_to_ultrastar_bpm(real_bpm)
     multiplication = get_multiplier(ultrastar_bpm)
     ultrastar_bpm = ultrastar_bpm * multiplication
-    silence_split_duration = calculate_silent_beat_length(midi_segments)
 
     with open(ultrastar_file_output, "w", encoding=FILE_ENCODING) as file:
-        gap = midi_segments[0].start
+        gap = min(ms.start for ms in midi_segments)
 
         if version.parse(ultrastar_class.version) >= version.parse("1.0.0"):
             file.write(f"#{UltrastarTxtTag.VERSION.value}:{ultrastar_class.version}\n")
@@ -185,48 +184,64 @@ def create_ultrastar_txt(
                 file.write(f"#{UltrastarTxtTag.TAGS.value}:{ultrastar_class.tags}\n")
         file.write(f"#{UltrastarTxtTag.CREATOR.value}:{ultrastar_class.creator}\n")
 
-        # Decide after which notes a linebreak is written (LRCLIB flags or
-        # silence-based fallback, plus a maximum-line-length safety net).
-        break_indices = _compute_linebreak_indices(
-            midi_segments, silence_split_duration
-        )
-
-        # Write the singing part
-        beats = note_beats(midi_segments, gap, real_bpm, multiplication)
-        seconds_per_beat = 60 / (real_bpm * multiplication)
-
-        def break_beat(i: int) -> int:
-            # Never before the written end of the line's last note, so the
-            # line stays visible until that note is sung
-            end_beat = beats[i][0] + beats[i][1]
-            next_beat = beats[i + 1][0] if i + 1 < len(beats) else end_beat
-            return linebreak_beat(end_beat, next_beat, linebreak_timing, seconds_per_beat)
-
-        _merge_short_lines(midi_segments, break_indices, lambda i: break_beat(i) * seconds_per_beat)
-
-        for i, midi_segment in enumerate(midi_segments):
-            start_beat, duration = beats[i]
-
-            # Use note_type from LRCLIB metadata (: normal, F freestyle)
-            note_type = getattr(midi_segment, "note_type", UltrastarTxtNoteTypeTag.NORMAL.value)
-
-            # : 10 10 10 w
-            # ':'   start midi part (or 'F' for freestyle)
-            # 'n1'  start at real beat
-            # 'n2'  duration at real beat
-            # 'n3'  pitch where 0 == C4
-            # 'w'   lyric
-            line = f"{note_type} " \
-                   f"{str(start_beat)} " \
-                   f"{str(duration)} " \
-                   f"{str(convert_midi_note_to_ultrastar_note(midi_segment))} " \
-                   f"{midi_segment.word}\n"
-
-            file.write(line)
-
-            if i in break_indices:
-                file.write(f"{UltrastarTxtTag.LINEBREAK.value} {break_beat(i)}\n")
+        # A duet is written part by part, each with its own notes and line breaks
+        # ("P1", then "P2"); a chart without a second part has no "P1" line
+        parts = sorted({getattr(ms, "part", 1) for ms in midi_segments})
+        duet = parts != [1]
+        for part in parts:
+            part_segments = [ms for ms in midi_segments if getattr(ms, "part", 1) == part]
+            if duet:
+                file.write(f"P{part}\n")
+            _write_part(file, part_segments, gap, real_bpm, multiplication, linebreak_timing)
         file.write(f"{UltrastarTxtTag.FILE_END.value}")
+
+
+def _write_part(file, midi_segments: list[MidiSegment], gap: float, real_bpm: float,
+                multiplication: int, linebreak_timing: str) -> None:
+    """Writes the notes and line breaks of one part of the chart (all of it, when it is no duet)."""
+    silence_split_duration = calculate_silent_beat_length(midi_segments)
+
+    # Decide after which notes a linebreak is written (LRCLIB flags or
+    # silence-based fallback, plus a maximum-line-length safety net).
+    break_indices = _compute_linebreak_indices(
+        midi_segments, silence_split_duration
+    )
+
+    # Write the singing part
+    beats = note_beats(midi_segments, gap, real_bpm, multiplication)
+    seconds_per_beat = 60 / (real_bpm * multiplication)
+
+    def break_beat(i: int) -> int:
+        # Never before the written end of the line's last note, so the
+        # line stays visible until that note is sung
+        end_beat = beats[i][0] + beats[i][1]
+        next_beat = beats[i + 1][0] if i + 1 < len(beats) else end_beat
+        return linebreak_beat(end_beat, next_beat, linebreak_timing, seconds_per_beat)
+
+    _merge_short_lines(midi_segments, break_indices, lambda i: break_beat(i) * seconds_per_beat)
+
+    for i, midi_segment in enumerate(midi_segments):
+        start_beat, duration = beats[i]
+
+        # Use note_type from LRCLIB metadata (: normal, F freestyle)
+        note_type = getattr(midi_segment, "note_type", UltrastarTxtNoteTypeTag.NORMAL.value)
+
+        # : 10 10 10 w
+        # ':'   start midi part (or 'F' for freestyle)
+        # 'n1'  start at real beat
+        # 'n2'  duration at real beat
+        # 'n3'  pitch where 0 == C4
+        # 'w'   lyric
+        line = f"{note_type} " \
+               f"{str(start_beat)} " \
+               f"{str(duration)} " \
+               f"{str(convert_midi_note_to_ultrastar_note(midi_segment))} " \
+               f"{midi_segment.word}\n"
+
+        file.write(line)
+
+        if i in break_indices:
+            file.write(f"{UltrastarTxtTag.LINEBREAK.value} {break_beat(i)}\n")
 
 
 # Maximum visible characters per line before the safety net forces an extra
@@ -518,6 +533,8 @@ def create_repitched_txt_from_ultrastar_data(
                 line = "".join(parts)
                 # one pitch per note line, whatever its type
                 i += 1
+            elif duet_part(line):
+                line_start_beat = 0.0  # every part counts its own relative beats
             elif is_relative_tag(line):
                 relative = True
                 continue  # the beats are written absolute

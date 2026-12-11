@@ -8,6 +8,7 @@ class MidiSegment:
   end: float
   word: str
   note_type: str = ":"          # UltraStar note type: ":" normal, "F" freestyle, "*" golden, "R" rap
+  part: int = 1                 # Duet part (1 or 2): the singer of the note; a chart with a part 2 is written as a duet
   line_break_after: bool = False  # When True, writer emits a linebreak after this note
   # Set by model-based segmentation when a pitch track held confident pitch in most of
   # the note: the pitch refinement then only moves the note to ``check_midi``, the

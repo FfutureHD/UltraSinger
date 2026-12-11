@@ -426,7 +426,8 @@ class ConversionSettingsForm(QWidget):
             "Manual selection always wins. With Auto-detect the language detected from "
             "the singing is used. The video platform's language of a video URL is only "
             "used when found synced lyrics let the transcription be skipped (without "
-            "remote speech-to-text)."
+            "remote speech-to-text, or with the hosted multimodal model, which keeps "
+            "the local transcription)."
         )
 
         self._main_layout.addWidget(card)

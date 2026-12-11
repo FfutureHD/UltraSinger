@@ -1146,6 +1146,17 @@ pool excludes the benchmark songs (`docs/benchmark-library.md`, "Training");
 no song is added to it in this step. The chart confidence model is not part
 of it: it trains from benchmark output, not from the pool.
 
+- When to run it: after U5, U6 and U11 are merged, so that the models are
+  trained and benchmarked against the final pipeline (and the baseline stops
+  moving under the benchmark). U5 changes the key the pitch context model
+  takes as an input, U6 the confidences and the pitch it learns to correct;
+  both are cheap to absorb, as that model trains in minutes from the extract.
+  U3 and U4 are post-processing and do not touch what either model learns
+  from. U11 (#238) makes the pipeline rely on a segmentation model and
+  touches `src/modules/Segmentation/`: before the first extract, read #238's
+  diff for a change of what `extract` writes. If it changes, a night run
+  before U11 is lost; if not, the extract may run earlier and only the
+  pitch context training and the benchmark wait.
 - Before anything: the name check of `docs/benchmark-library.md` (no folder
   of `training-pool/` has the name of one of `full-set/` or `cpu-set/`).
 - `tools/train_segmentation.py extract` on the pool, on the GPU PC (about

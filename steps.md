@@ -27,8 +27,8 @@ step is claimed, worked on, reviewed and merged.
   may be done by any model.
 
 Within a track, the order is the priority: take the first step that is
-ready. Between tracks, S comes first, then C, T and U, then R and N, then V. U1 is
-listed with Track S: the baseline (S3) waits for it.
+ready. Between tracks, S comes first, then C, T and U, then R and N, then V.
+U1 is listed with Track S: the baseline (S3) waits for it.
 
 ## Map
 
@@ -1144,8 +1144,8 @@ stay outside the repository, like the library.
 - **Changes charts:** no — the models are opt-in (`--segmentation_model`, `--pitch_context`); the defaults and the C1 copies stay as they are. Using them as a default would be a step of its own, with the chart gate.
 - **Needs the owner:** agrees to every session on the GPU PC (what runs, about how long, which folder; CLAUDE.md, "Benchmarks are asked for"); decides what is trained next after the benchmark
 
-The two models the plan's tools can train, from the 1295-song training pool
-that is on the GPU PC (`~/UltraSinger-bench/library/training-pool/`). The
+The two models the plan's tools can train, from the training pool as it stands (about
+1300 songs) on the GPU PC (`~/UltraSinger-bench/library/training-pool/`). The
 pool excludes the benchmark songs (`docs/benchmark-library.md`, "Training");
 no song is added to it in this step. The chart confidence model is not part
 of it: it trains from benchmark output, not from the pool.
@@ -1163,11 +1163,11 @@ of it: it trains from benchmark output, not from the pool.
 - Before anything: the name check of `docs/benchmark-library.md` (no folder
   of `training-pool/` has the name of one of `full-set/` or `cpu-set/`).
 - `tools/train_segmentation.py extract` on the pool, on the GPU PC (about
-  20-40 s per song, so 7-14 hours for the pool: one night; free GPU memory
+  20-40 s per song, so 7-14 hours for the pool: a night or a little more; free GPU memory
   checked first). `extract` continues where it stopped when it is run again,
   and skips the charts UltraSinger made, so fewer than 1295 songs may be
   usable; `--limit N` takes only the first N songs, for a first trial.
-- `train_segmentation.py train`, then `train_pitch_context.py` (CPU, a few
+- `train_segmentation.py train` (about 30 minutes on the GPU for 1000 songs), then `train_pitch_context.py` (CPU, a few
   minutes) from the same extract.
 - The model files stay outside the repository, on the GPU PC in the folder
   the owner names for each run. They derive from the library.

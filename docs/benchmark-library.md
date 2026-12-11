@@ -163,7 +163,7 @@ into its sets and the training pool again, or the copies keep the old file.
 |---|---|---|---|
 | **CPU set** | a machine without a GPU | 10–15 songs | mostly `own`, a few `open` |
 | **Full set** | a machine with a GPU | about 100 songs | about 80 `own`, 20 `open` |
-| **Research set** | a machine with a GPU | every `research` song (vocadito: 14 joined songs) | `research` |
+| **Research set** | a machine with a GPU | every `research` song (today vocadito's 14 joined songs; CSD songs would join it) | `research` |
 
 The mix is a start: if a source cannot deliver its share, the others make it up.
 The `research` songs are a set of their own: their charts have no words (every

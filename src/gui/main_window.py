@@ -1006,7 +1006,7 @@ class MainWindow(QMainWindow):
                 "install\\update.bat (Windows) or install/update.sh "
                 "(Linux/macOS) - it needs Node.js 22 or newer - and restart "
                 "UltraSinger. A provider you start yourself needs the plugin's "
-                "version (see the README)."
+                "version (see docs/gui.md)."
             )
             return
         if 'Error fetching PO Token from "bgutil' not in line:

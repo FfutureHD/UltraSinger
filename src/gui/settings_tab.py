@@ -648,7 +648,7 @@ class ConversionSettingsForm(QWidget):
             "Lyrics sources of your own: Python files in this folder, each with a function "
             "find_lyrics(artist, title, duration) that returns the lyrics as text (plain or "
             "LRC) or None. They are asked for lyrics the lyrics databases do not have, or "
-            "before them with BEFORE_DATABASES = True in the file (see the README). A source "
+            "before them with BEFORE_DATABASES = True in the file (see docs/lyrics.md). A source "
             "is a program that runs with your rights: only put files there that you trust. "
             "With Repository Plugins switched on, the lyrics sources of the Model Repository "
             "(plugins/name.lyrics.py) are asked as well; a file of the same name in this folder "

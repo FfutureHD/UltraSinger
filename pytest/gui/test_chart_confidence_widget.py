@@ -2,7 +2,7 @@
 
 ConversionSettingsForm widgets -> collect_config() -> UltraSingerRunner.build_args()
 -> UltraSinger.py CLI option parsing (init_settings) -> Settings fields; then the
-help text, the README, the documentation and the queue file lists.
+help text, the CLI reference, the documentation and the queue file lists.
 """
 
 import contextlib
@@ -122,12 +122,13 @@ class TestChartConfidenceSetting(unittest.TestCase):
         self.assertIn("--chart_confidence_model  Path to a trained chart confidence model (.npz), made with", text)
 
     def test_readme_and_docs(self):
-        readme = (REPO / "README.md").read_text(encoding="utf-8")
-        self.assertIn("--disable_chart_confidence  Do not rate the finished chart.", readme)
-        self.assertIn("--chart_confidence_model  Path to a trained chart confidence model (.npz), made with", readme)
-        self.assertIn("#### Chart Confidence (`--chart_confidence_model`)", readme)
+        cli = (REPO / "docs" / "cli-reference.md").read_text(encoding="utf-8")
+        self.assertIn("--disable_chart_confidence  Do not rate the finished chart.", cli)
+        self.assertIn("--chart_confidence_model  Path to a trained chart confidence model (.npz), made with", cli)
+        readme = (REPO / "docs" / "experimental-features.md").read_text(encoding="utf-8")
+        self.assertIn("### Chart Confidence (`--chart_confidence_model`)", readme)
         self.assertIn("(#chart-confidence---chart_confidence_model)", readme)
-        self.assertIn("docs/chart-confidence.md", readme)
+        self.assertIn("(chart-confidence.md)", readme)
         self.assertIn("chart_confidence.npz", readme)
         doc = (REPO / "docs" / "chart-confidence.md").read_text(encoding="utf-8")
         for text in ("tools/train_chart_confidence.py", "--chart_confidence_model", "--disable_chart_confidence",

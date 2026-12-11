@@ -218,5 +218,6 @@ songs already resolved as `moved` or `kept` are skipped. Two useful details:
 ---
 
 *This is an experimental helper tool and is not part of the normal conversion
-pipeline. See the main [README](../README.md#-experimental-features) for the
+pipeline. See the main [README](../README.md) and
+[Experimental features](experimental-features.md#library-triage-tool) for the
 rest of UltraSinger's features.*

@@ -5,8 +5,8 @@ the whisperx import side effects.
 """
 
 # Core languages with high-quality Whisper transcription AND wav2vec2
-# forced-alignment models.  These are the languages documented in the
-# README and tested to produce good UltraStar results.
+# forced-alignment models.  These are the languages documented in
+# docs/options.md and tested to produce good UltraStar results.
 CORE_LANGUAGES = frozenset({
     "en", "fr", "de", "es", "it", "ja", "zh", "nl", "uk", "pt",
 })

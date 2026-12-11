@@ -325,5 +325,5 @@ esac
 echo "=================================================================="
 echo ""
 echo "No API keys were configured automatically. See the tips above and"
-echo "the README for how to set --remote_stt up if you want to use it"
+echo "docs/experimental-features.md for how to set --remote_stt up if you want to use it"
 echo "(GUI: Settings -> 'Remote Speech-to-Text')."

@@ -7,10 +7,10 @@ from modules.Speech_Recognition.language_constants import (
 
 
 class TestCoreLanguages:
-    """Verify the core language set matches README documentation."""
+    """Verify the core language set matches the documentation in docs/options.md."""
 
     def test_core_languages_contains_readme_list(self):
-        """README lists: en, fr, de, es, it, ja, zh, nl, uk, pt."""
+        """docs/options.md lists: en, fr, de, es, it, ja, zh, nl, uk, pt."""
         readme_languages = {"en", "fr", "de", "es", "it", "ja", "zh", "nl", "uk", "pt"}
         assert readme_languages == CORE_LANGUAGES
 

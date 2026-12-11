@@ -2,7 +2,7 @@
 
 ConversionSettingsForm widgets -> collect_config() -> UltraSingerRunner.build_args()
 -> UltraSinger.py CLI option parsing (init_settings) -> Settings fields; then the
-help text, the README, the settings info file and the queue file lists.
+help text, the CLI reference, the settings info file and the queue file lists.
 """
 
 import contextlib
@@ -180,12 +180,13 @@ class TestPitchContextCommandLine(unittest.TestCase):
         self.assertIn("--pitch_context_model   Path to a trained pitch context model (.npz).", text)
 
     def test_readme_and_docs(self):
-        readme = (REPO / "README.md").read_text(encoding="utf-8")
-        self.assertIn("--pitch_context         off|balanced|strong, default off.", readme)
-        self.assertIn("--pitch_context_model   Path to a trained pitch context model (.npz).", readme)
-        self.assertIn("#### Note Pitches from Their Musical Context (`--pitch_context`)", readme)
+        cli = (REPO / "docs" / "cli-reference.md").read_text(encoding="utf-8")
+        self.assertIn("--pitch_context         off|balanced|strong, default off.", cli)
+        self.assertIn("--pitch_context_model   Path to a trained pitch context model (.npz).", cli)
+        readme = (REPO / "docs" / "experimental-features.md").read_text(encoding="utf-8")
+        self.assertIn("### Note Pitches from Their Musical Context (`--pitch_context`)", readme)
         self.assertIn("(#note-pitches-from-their-musical-context---pitch_context)", readme)
-        self.assertIn("docs/pitch-context-model.md", readme)
+        self.assertIn("(pitch-context-model.md)", readme)
         doc = (REPO / "docs" / "pitch-context-model.md").read_text(encoding="utf-8")
         self.assertIn("tools/train_pitch_context.py", doc)
         self.assertIn("--pitch_context_model", doc)

@@ -162,7 +162,7 @@ who can write to the repository can change them.** Only switch the plugins on
 for a repository that you control, and keep its access token to yourself.
 
 For lyrics sources see "Lyrics Sources of Your Own" in the
-[README](../README.md#lyrics-sources-of-your-own).
+[Lyrics](lyrics.md#lyrics-sources-of-your-own).
 
 ---
 

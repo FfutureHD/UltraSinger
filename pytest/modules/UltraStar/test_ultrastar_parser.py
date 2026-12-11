@@ -167,10 +167,6 @@ class TestParse(unittest.TestCase):
         self.assertEqual([n.startBeat for n in chart.UltrastarNoteLines], [0, 20])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TestDuetParts(unittest.TestCase):
     def test_the_notes_know_their_part(self):
         chart = (b"#BPM:300\n#GAP:0\nP1\n: 0 2 0 a\n- 4\n: 4 2 0 b\nP2\n: 0 2 0 c\nE\n")
@@ -188,3 +184,7 @@ class TestDuetParts(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             notes = parse(_write(tmp, chart)).UltrastarNoteLines
         self.assertEqual([n.startBeat for n in notes], [0, 10, 3])
+
+
+if __name__ == "__main__":
+    unittest.main()

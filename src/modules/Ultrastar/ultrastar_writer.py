@@ -488,7 +488,7 @@ def create_repitched_txt_from_ultrastar_data(
     """Creates a repitched ultrastar txt file from the original one.
 
     ``note_numbers`` holds a pitch for every note line of the original, in
-    order. Normal and golden notes get it; freestyle and rap notes, whose pitch
+    file order (a duet: the notes of P1, then those of P2). Normal and golden notes get it; freestyle and rap notes, whose pitch
     the games do not score, keep theirs. The file is written in UTF-8, and a
     #RELATIVE:YES chart with absolute beats (the beats the parser reads), so
     that every reader of the new file, like the game score, places the notes

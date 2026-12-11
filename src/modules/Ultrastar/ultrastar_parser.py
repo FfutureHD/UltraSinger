@@ -145,8 +145,8 @@ def parse(input_file: str) -> UltrastarTxtValue:
     part = 1  # a duet chart: the notes after "P2" are the second part's
 
     for line in txt:
-        if duet_part(line):
-            part = duet_part(line)
+        if new_part := duet_part(line):
+            part = new_part
             line_start_beat = 0.0  # every part counts its own relative beats
         elif line.startswith("#"):
             tag, separator, value = line[1:].partition(":")

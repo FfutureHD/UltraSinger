@@ -1013,10 +1013,6 @@ class TestRepitchedTxt(unittest.TestCase):
                          f"#TITLE:Title\n#COVER:{cover}\n\nP1\n: 0 2 1 a\nE\n")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TestDuetCharts(unittest.TestCase):
     """A duet is written as the parts P1 and P2, each with its own notes and line breaks."""
 
@@ -1052,3 +1048,7 @@ class TestDuetCharts(unittest.TestCase):
         # the gap is the first note of either part: B's first note comes after it
         self.assertTrue(lines[first + 1].startswith(": 0 "))
         self.assertGreater(int(lines[lines.index("P2") + 1].split()[1]), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

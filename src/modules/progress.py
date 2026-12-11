@@ -14,12 +14,12 @@ class ProgressReporter:
     (``ConversionWorker._STAGE_KEYWORDS``), so they never change its stage.
     """
 
-    def __init__(self, label: str, total: int, interval: float | None = None, clock=time.monotonic):
+    def __init__(self, label: str, total: int, interval: float | None = None, clock=None):
         self.label = label
         self.total = total
         self.interval = PROGRESS_INTERVAL_SECONDS if interval is None else interval
-        self._clock = clock
-        self._last = clock()
+        self._clock = clock or time.monotonic
+        self._last = self._clock()
 
     def update(self, current: int) -> None:
         """Report ``current`` of ``total`` done, when the interval has passed since the last line."""

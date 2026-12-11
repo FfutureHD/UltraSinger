@@ -1,6 +1,9 @@
 """Tests for midi_creator.py — global and local octave correction."""
 
+import contextlib
+import io
 import unittest
+from unittest import mock
 
 import librosa
 import numpy as np
@@ -12,6 +15,7 @@ from src.modules.Midi.midi_creator import (
     correct_octave_outliers,
     correct_vocal_center,
     confidence_weighted_median_note,
+    create_midi_notes_from_pitched_data,
     create_midi_segments_from_transcribed_data,
     find_nearest_index,
 )
@@ -895,6 +899,16 @@ class TestCreateMidiSegmentsFromTranscribedData(unittest.TestCase):
     def test_empty_transcription_gives_no_notes(self):
         pitched = PitchedData([0.0, 0.016], [440.0, 440.0], [0.9, 0.9])
         self.assertEqual(create_midi_segments_from_transcribed_data([], pitched), [])
+
+
+class TestCreateMidiNotesFromPitchedData(unittest.TestCase):
+    def test_reports_progress(self):
+        pitched = PitchedData([0.0, 0.016, 0.032], [440.0, 440.0, 440.0], [0.9, 0.9, 0.9])
+        out = io.StringIO()
+        with mock.patch("modules.progress.PROGRESS_INTERVAL_SECONDS", 0.0), contextlib.redirect_stdout(out):
+            segments = create_midi_notes_from_pitched_data([0.0, 0.016], [0.016, 0.032], ["la", "la"], pitched)
+        self.assertEqual(len(segments), 2)
+        self.assertIn("Notes 2/2 (100%)", out.getvalue())
 
 
 if __name__ == "__main__":

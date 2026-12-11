@@ -55,21 +55,20 @@ def test_a_progress_line_changes_no_stage_of_the_gui(capsys):
 
 
 
-def test_the_loops_report_progress(capsys, monkeypatch, tmp_path):
-    """Each loop with a "todo: Progress?" place prints its line (interval 0, clock moving)."""
+def test_the_conversion_to_ultrastar_notes_reports_progress(capsys, monkeypatch):
     from modules.Midi.MidiSegment import MidiSegment
     from modules.Ultrastar.coverter.ultrastar_midi_converter import convert_midi_notes_to_ultrastar_notes
+
+    monkeypatch.setattr("modules.progress.PROGRESS_INTERVAL_SECONDS", 0.0)
+    convert_midi_notes_to_ultrastar_notes([MidiSegment("C4", 0.0, 0.5, "la"), MidiSegment("D4", 0.5, 1.0, "la")])
+    assert "Notes 2/2 (100%)" in capsys.readouterr().out
+
+
+def test_parsing_a_chart_reports_progress(capsys, monkeypatch, tmp_path):
     from modules.Ultrastar.ultrastar_parser import parse
 
     monkeypatch.setattr("modules.progress.PROGRESS_INTERVAL_SECONDS", 0.0)
-    ticks = iter(range(1000))
-    monkeypatch.setattr("modules.progress.time.monotonic", lambda: next(ticks))
-
-    convert_midi_notes_to_ultrastar_notes([MidiSegment("C4", 0.0, 0.5, "la"), MidiSegment("D4", 0.5, 1.0, "la")])
     chart = tmp_path / "song.txt"
     chart.write_text("#TITLE:t\n#ARTIST:a\n#BPM:120\n#GAP:0\n: 0 4 0 la\nE\n", encoding="utf-8")
     parse(str(chart))
-
-    out = capsys.readouterr().out
-    assert "Notes 2/2 (100%)" in out
-    assert "Lines " in out
+    assert "Lines 6/6 (100%)" in capsys.readouterr().out

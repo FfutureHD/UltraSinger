@@ -689,7 +689,6 @@ class TestHeardWordStartsInfoLine(unittest.TestCase):
         self.assertTrue(init_settings(["-i", "test.mp3"]).split_lines)
 
 
-
 class TestLineSplittingInfoLine(unittest.TestCase):
     """The info file tells whether the lines were split at the pauses of the singing."""
 

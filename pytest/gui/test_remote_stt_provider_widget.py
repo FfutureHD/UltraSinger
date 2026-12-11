@@ -20,7 +20,7 @@ pytest.importorskip("PySide6.QtWidgets", exc_type=ImportError)
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QLabel
 
 import src.UltraSinger as us
 from modules.errors import UsageError
@@ -171,6 +171,12 @@ class TestRemoteSttProviderSetting(unittest.TestCase):
         # (as the help of --language: it keeps the local transcription, the video's language is used)
         tip = ConversionSettingsForm({})._lang_auto.toolTip()
         self.assertIn("with the hosted multimodal model, which keeps the local transcription", tip)
+
+    def test_the_language_info_text_knows_the_hosted_model(self):
+        texts = [label.text() for label in ConversionSettingsForm({}).findChildren(QLabel)]
+        info = [text for text in texts if "Manual selection always wins" in text]
+        self.assertEqual(len(info), 1)
+        self.assertIn("with the hosted multimodal model, which keeps the local transcription", info[0])
 
     def test_in_the_settings_of_one_song_too(self):
         config = ConversionSettingsForm({"remote_stt_provider": "gemini"}, per_song=True).collect_config()

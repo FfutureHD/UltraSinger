@@ -677,7 +677,7 @@ unchanged.
 
 ### U10 · The language card's text knows the hosted model
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** U8
 - **Areas:** `src/gui/settings_tab.py`, `pytest/gui/test_remote_stt_provider_widget.py`
 - **Changes charts:** no

@@ -2,7 +2,7 @@
 
 ## 🎶 Input
 
-## Mode
+### Mode
 default (Full Automatic Mode) - Creates all, depending on command line options
 --interactive - Interactive Mode. All options are asked at runtime for easier configuration
 ```commandline

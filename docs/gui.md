@@ -3,7 +3,7 @@
 UltraSinger includes an optional graphical interface with an embedded video browser,
 full settings panel, and real-time conversion log.
 
-### GUI dependencies
+## GUI dependencies
 
 The install scripts already set up everything the GUI needs ([PySide6](https://doc.qt.io/qtforpython-6/) / Qt 6 including WebEngine for the embedded browser) — no extra step required.
 
@@ -12,7 +12,7 @@ The install scripts already set up everything the GUI needs ([PySide6](https://d
 > uv sync --extra gui --extra scoring --extra potoken
 > ```
 
-### Start the GUI
+## Start the GUI
 
 ```bash
 uv run python src/gui_main.py
@@ -24,7 +24,7 @@ Or use the platform-specific launcher scripts:
 - **Linux:** `./run_gui_on_linux.sh`
 - **macOS:** `./run_gui_on_mac.command`
 
-### Desktop shortcut (Windows)
+## Desktop shortcut (Windows)
 
 The installer offers to create Desktop and Start Menu shortcuts for the GUI
 (with the UltraSinger icon). You can also create them any time by running:
@@ -37,7 +37,7 @@ The shortcuts are taskbar-pinnable: right-click the shortcut — or the running
 UltraSinger taskbar icon — and choose *Pin to taskbar*. The running window
 groups onto the pinned icon.
 
-### Features
+## Features
 
 - **Video Browser** — Browse video platforms and send videos directly to conversion. Downloads work without an account; mainly age-restricted or members-only videos need one.
   - **Signing in is off by default:** the platform can restrict or lock accounts that are used for automated downloads. The browser then does not open the sign-in pages, it deletes the account cookies (anonymous ones stay; of the provider's country domains only your locale's one is covered), and no cookies go to yt-dlp; an exported cookie file is deleted.
@@ -66,7 +66,7 @@ groups onto the pinned icon.
 
 > **Note:** The GUI is a native desktop application (Qt). It requires a display and cannot run inside a Docker container. Use the [CLI](../README.md#run-cli) for containerized workflows.
 
-### Full-quality video downloads (PO token)
+## Full-quality video downloads (PO token)
 
 The video platform now delivers its player streams via **SABR**, where the media data and the required *Proof-of-Origin* (PO) token are sent in binary POST bodies that an embedded browser cannot read. Without a PO token, `yt-dlp` is limited to a reduced format set (typically 360p) or blocked with HTTP 403.
 

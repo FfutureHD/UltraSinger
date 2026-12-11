@@ -42,7 +42,7 @@ class TestDocsLinks(unittest.TestCase):
 
     def test_readme_points_to_every_page(self):
         readme = (REPO / "README.md").read_text(encoding="utf-8")
-        for page in (REPO / "docs").glob("*.md"):
-            if page.name in {"cli-reference.md", "options.md", "lyrics.md", "experimental-features.md",
-                             "score.md", "gpu.md", "container.md", "gui.md"}:
-                self.assertIn(f"docs/{page.name}", readme)
+        for name in ("cli-reference", "options", "lyrics", "experimental-features",
+                     "score", "gpu", "container", "gui"):
+            self.assertTrue((REPO / "docs" / f"{name}.md").exists())
+            self.assertIn(f"docs/{name}.md", readme)

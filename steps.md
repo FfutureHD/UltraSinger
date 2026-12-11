@@ -901,7 +901,7 @@ with a tooltip.
 
 ### N2a · Duet charts in the chart format
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** C1
 - **Areas:** `src/modules/Ultrastar`
 - **Changes charts:** no — no duet is made yet

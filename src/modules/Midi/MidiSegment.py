@@ -19,3 +19,4 @@ class MidiSegment:
   # sung pitch to the pitch a hand-made chart would write, leaves such a note
   # alone. The pieces a later step cuts the note into carry it along.
   pitch_refined: bool = False
+  part: int = 1                 # Duet part (1 or 2): the singer of the note; a chart with a part 2 is written as a duet

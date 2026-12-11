@@ -109,6 +109,7 @@ class UltrastarNoteLine:
     pitch: int
     word: str
     noteType: UltrastarTxtNoteTypeTag  # F, R, G, *, :
+    part: int = 1  # duet part: 1 (P1, also every note of a chart that is no duet) or 2 (P2)
 
 
 @dataclass

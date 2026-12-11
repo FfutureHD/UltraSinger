@@ -30,6 +30,16 @@ def is_note_line(line: str) -> bool:
     """Whether the line of a chart is a note: ``": 12 4 5 word"`` (also with a tab after the type)."""
     return _NOTE_LINE_RE.match(line) is not None
 
+# The start of a duet part in the body: "P1" or "P2"
+_DUET_PART_RE = re.compile(r"P\s*([12])\s*$")
+
+
+def duet_part(line: str) -> int | None:
+    """The duet part (1 or 2) a body line "P1" / "P2" starts, None for any other line."""
+    match = _DUET_PART_RE.match(line)
+    return int(match.group(1)) if match else None
+
+
 _ENCODING_TAG_RE = re.compile(rb"^#ENCODING:([^\r\n]*)", re.IGNORECASE | re.MULTILINE)
 
 
@@ -132,9 +142,13 @@ def parse(input_file: str) -> UltrastarTxtValue:
     # each line break "- <break beat> <shift>" moves on by <shift> beats
     relative = False
     line_start_beat = 0.0
+    part = 1  # a duet chart: the notes after "P2" are the second part's
 
     for line in txt:
-        if line.startswith("#"):
+        if new_part := duet_part(line):
+            part = new_part
+            line_start_beat = 0.0  # every part counts its own relative beats
+        elif line.startswith("#"):
             tag, separator, value = line[1:].partition(":")
             if not separator:
                 continue
@@ -181,6 +195,7 @@ def parse(input_file: str) -> UltrastarTxtValue:
                               startBeat=start_beat,
                               duration=float(parts[2]),
                               pitch=int(parts[3]),
+                              part=part,
                               word=parts[4] if len(parts) > 4 else "",
                             startTime=get_start_time(ultrastar_class.gap, ultrastar_class.bpm, start_beat),
                             endTime=get_end_time(ultrastar_class.gap, ultrastar_class.bpm, start_beat, float(parts[2])))

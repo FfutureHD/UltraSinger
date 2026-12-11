@@ -6,6 +6,7 @@ from modules.Ultrastar.coverter.ultrastar_converter import midi_note_to_ultrasta
     get_start_time_from_ultrastar, get_end_time_from_ultrastar
 from modules.Ultrastar.ultrastar_txt import UltrastarTxtValue
 from modules.console_colors import ULTRASINGER_HEAD
+from modules.progress import ProgressReporter
 
 
 def convert_midi_note_to_ultrastar_note(midi_segment: MidiSegment) -> int:
@@ -37,13 +38,11 @@ def convert_midi_notes_to_ultrastar_notes(midi_segments: list[MidiSegment]) -> l
     print(f"{ULTRASINGER_HEAD} Creating Ultrastar notes from midi data")
 
     ultrastar_note_numbers = []
+    progress = ProgressReporter("Notes", len(midi_segments))
     for i, midi_segment in enumerate(midi_segments):
         ultrastar_note = convert_midi_note_to_ultrastar_note(midi_segment)
         ultrastar_note_numbers.append(ultrastar_note)
-        # todo: Progress?
-        # print(
-        #    f"Note: {midi_notes[i]} midi_note: {str(note_number_librosa)} pitch: {str(pitch)}"
-        # )
+        progress.update(i + 1)
     return ultrastar_note_numbers
 
 

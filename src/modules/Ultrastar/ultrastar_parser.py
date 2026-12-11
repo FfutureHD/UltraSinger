@@ -21,6 +21,7 @@ from modules.Ultrastar.ultrastar_txt import (
     get_note_type_from_string
 )
 from modules.os_helper import get_unused_song_output_dir
+from modules.progress import ProgressReporter
 
 # A note line: its type (F : * R G), then a space or a tab
 _NOTE_LINE_RE = re.compile("[" + re.escape("".join(t.value for t in UltrastarTxtNoteTypeTag)) + "][ \t]")
@@ -144,7 +145,10 @@ def parse(input_file: str) -> UltrastarTxtValue:
     line_start_beat = 0.0
     part = 1  # a duet chart: the notes after "P2" are the second part's
 
-    for line in txt:
+    progress = ProgressReporter("Lines", len(txt))
+
+    for line_index, line in enumerate(txt):
+        progress.update(line_index + 1)
         if new_part := duet_part(line):
             part = new_part
             line_start_beat = 0.0  # every part counts its own relative beats
@@ -201,8 +205,6 @@ def parse(input_file: str) -> UltrastarTxtValue:
                             endTime=get_end_time(ultrastar_class.gap, ultrastar_class.bpm, start_beat, float(parts[2])))
 
             ultrastar_class.UltrastarNoteLines.append(ultrastar_note_line)
-
-            # todo: Progress?
         elif relative and line.startswith(UltrastarTxtTag.LINEBREAK.value):
             numbers = relative_line_break(line)
             if numbers:

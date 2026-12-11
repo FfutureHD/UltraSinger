@@ -20,6 +20,7 @@ from modules.Ultrastar.ultrastar_txt import UltrastarTxtValue
 from modules.Pitcher.pitched_data import PitchedData
 from modules.Pitcher.pitched_data_helper import get_frequencies_with_high_confidence
 from modules.Audio.key_detector import quantize_note_to_key
+from modules.progress import ProgressReporter
 
 def create_midi_instrument(midi_segments: list[MidiSegment]) -> object:
     """Converts an Ultrastar data to a midi instrument"""
@@ -144,6 +145,7 @@ def create_midi_notes_from_pitched_data(start_times: list[float], end_times: lis
     print(f"{ULTRASINGER_HEAD} Creating midi_segments")
 
     midi_segments = []
+    progress = ProgressReporter("Notes", len(start_times))
 
     for index, start_time in enumerate(start_times):
         end_time = end_times[index]
@@ -152,8 +154,7 @@ def create_midi_notes_from_pitched_data(start_times: list[float], end_times: lis
         midi_segment = create_midi_note_from_pitched_data(start_time, end_time, pitched_data, word, allowed_notes)
         midi_segments.append(midi_segment)
 
-        # todo: Progress?
-        # print(filename + " f: " + str(mean))
+        progress.update(index + 1)
     return midi_segments
 
 

@@ -19,8 +19,9 @@ python tools/remote_benchmark.py run agent/my-step --label my-step --baseline ma
 ```
 
 The CPU set runs on the PC in CPU mode (`--force_cpu`, as its baseline did):
-on the CPU, Whisper large-v2 holds about 7 GB of memory and takes half an hour
-per song on a machine with 12 cores. The baseline is made with the default
+on the CPU, Whisper large-v2 held about 7 GB of memory in a run on a 12-core
+machine, which barely fits there, and a song took a median of 11 minutes on
+the PC's 32 threads (table below). The baseline is made with the default
 settings, so a branch is run with no other `--args`; a pull request that
 compares other settings says so.
 
@@ -30,9 +31,10 @@ and its numbers go on top of this page as the new baseline, under the label
 
 ## main-fa2cfbe · 2026-12-07
 
-- **Commit:** d4486eb of main (its code is that of c5ad4f9, the merge of
-  MrDix's changes in U1; the commits after it changed only `steps.md`). Label
-  `main-fa2cfbe` on the GPU PC, in `runs/<set>/` of the work folder.
+- **Commit:** the code of c5ad4f9, the merge of MrDix's changes in U1. The
+  runs started at fa2cfbe (hence the label) and then at d4486eb; both differ
+  from c5ad4f9 only in `steps.md`. The label is `main-fa2cfbe`, on the GPU PC
+  in `runs/<set>/` of the work folder.
 - **Settings:** the defaults. On the GPU (full and research set) that is
   Qwen3-ASR for the transcription, Mel-Band RoFormer for the vocal separation
   and SwiftF0 for the pitch; the CPU set ran with `--force_cpu`, where the
@@ -67,7 +69,10 @@ python tools/remote_benchmark.py run main --label main-fa2cfbe --set research-se
 | Conversion time, total (h) | 4.17 | 2.63 | 0.56 |
 | Conversion time, median per song (s) | 138 | 662 | 91 |
 
-Medians over the songs in the medians ([metrics](chart-benchmark.md#metrics)):
+Medians over the songs in the medians ([metrics](chart-benchmark.md#metrics)); a
+song that has no value for a metric is left out of that metric's median. The
+conversion times are the sums and the median of the seconds each conversion
+took (the first song of a run also loads the models):
 
 | | Full set (GPU) | CPU set (CPU mode) | Research set (GPU) |
 |---|---:|---:|---:|

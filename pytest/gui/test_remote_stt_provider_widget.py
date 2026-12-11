@@ -3,7 +3,7 @@ hosted multimodal model) and the places a setting has to be in.
 
 ConversionSettingsForm widgets -> collect_config() -> UltraSingerRunner.build_args()
 -> UltraSinger.py CLI option parsing (init_settings) -> Settings fields; then the
-help text, the README, the design doc, the settings info file and the queue file lists.
+help text, the CLI reference, the design doc, the settings info file and the queue file lists.
 """
 
 import contextlib
@@ -234,7 +234,8 @@ class TestRemoteSttProviderCommandLine(unittest.TestCase):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             us.print_help()
-        readme = (REPO / "README.md").read_text(encoding="utf-8")
+        readme = (REPO / "docs" / "cli-reference.md").read_text(encoding="utf-8")
+        experimental = (REPO / "docs" / "experimental-features.md").read_text(encoding="utf-8")
         # (the help has a column of its own, made from the option table)
         for text in (out.getvalue(), readme):
             self.assertRegex(text, r"--remote_stt_provider +openai-compatible\|gemini >> "
@@ -247,7 +248,7 @@ class TestRemoteSttProviderCommandLine(unittest.TestCase):
         for text in (out.getvalue(), readme):
             self.assertIn("ULTRASINGER_REMOTE_STT_GEMINI_API_KEY", text)
             self.assertIn("gemini also on 503", text)
-        self.assertIn("A hosted multimodal model as the provider (`--remote_stt_provider gemini`)", readme)
+        self.assertIn("A hosted multimodal model as the provider (`--remote_stt_provider gemini`)", experimental)
         doc = (REPO / "docs" / "remote-stt-design.md").read_text(encoding="utf-8")
         self.assertIn("## 8. A Hosted Multimodal Model as the Provider", doc)
 

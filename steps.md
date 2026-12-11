@@ -446,7 +446,7 @@ same text.
 
 ### T4 · The README split into pages
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** —
 - **Areas:** `README.md`, `docs`
 - **Changes charts:** no

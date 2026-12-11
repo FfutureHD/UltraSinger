@@ -1,0 +1,241 @@
+# Options of the pipeline
+
+## 🎶 Input
+
+## Mode
+default (Full Automatic Mode) - Creates all, depending on command line options
+--interactive - Interactive Mode. All options are asked at runtime for easier configuration
+```commandline
+--interactive
+```
+### Audio / Video (full automatic)
+
+#### Local file
+
+```commandline
+-i "input/music.mp3"
+```
+
+#### Video URL
+
+```commandline
+-i https://www.youtube.com/watch?v=YwNs1Z0qRY0
+```
+
+Note that if you run into a yt-dlp error such as `Sign in to confirm you’re not a bot. This helps protect our community` ([yt-dlp issue](https://github.com/yt-dlp/yt-dlp/issues/10128)): the platform usually asks this after many downloads from one connection. Wait a while (some hours) before you download more, or use another network. Downloads do not need an account.
+
+`--cookiefile` passes the cookies of a signed-in browser to yt-dlp, for experts:
+
+* generate a cookies.txt file with [yt-dlp](https://github.com/yt-dlp/yt-dlp/wiki/Installation) `yt-dlp --cookies cookies.txt --cookies-from-browser firefox`
+* then pass the cookies.txt to UltraSinger `--cookiefile cookies.txt`
+
+Downloads with an account's cookies can get that account restricted or locked by the platform: use at most a throwaway account, never your main account.
+
+### UltraStar (re-pitch)
+
+This re-pitches the notes of an UltraStar txt file from its audio and writes the chart with the new pitches into a new song folder, as `Artist - Title.txt`. Normal and golden notes get new pitches; freestyle and rap notes keep theirs. Like a converted song, the new chart gets a [game score](score.md#-ultrastar-score-calculation). The cover, background and video files the chart names are copied along; when the cover is missing, a cover found online is saved and written into the new chart.
+
+Older hand-made charts are read as well: in CP1252 or in the encoding their `#ENCODING` tag names, and with relative beats (`#RELATIVE:YES`). The new file is always written in UTF-8 and with absolute beats.
+
+```commandline
+-i "input/ultrastar.txt"
+```
+
+### Song folder
+
+Each song gets a folder of its own in the output folder, named `Artist - Title` (`Artist - Title (1)` ... if that folder exists), and its files are named alike. When the download of a song from the video platform fails, its new folder is removed again, so that the next try does not leave `(1)`, `(2)` ... folders of partial downloads behind; a folder that holds other files stays. A name longer than 60 characters is shortened and ends with a short code made from the full name, so the paths of the song's files and of its cache folder stay within the Windows path length limit.
+
+## 🗣 Transcriber
+
+By default (`--transcriber auto`) the lyrics are transcribed by **Qwen3-ASR** when a GPU with enough free memory is available and the song is in one of its languages, otherwise by **Whisper**. `--transcriber qwen3` asks for Qwen3-ASR (with a note when Whisper has to take over), `--transcriber whisper` or a Whisper model (`--whisper large-v2`) for Whisper.
+
+A word of the transcription that holds nothing to sing is no note, as in lyrics (see *Reading the lines* under [Reference-Lyrics-First Pipeline](lyrics.md#-reference-lyrics-first-pipeline)): Whisper writes a music note (`♪`) for an instrumental part, which is left out, as are dashes; closing punctuation that stands alone, like the `?` after a space in French, joins the word before it. This also holds for a transcription reused from the cache.
+
+### Qwen3-ASR
+
+Qwen3-ASR 1.7B is an audio language model that is trained on singing as well. On 100 separated vocal tracks with hand-made charts it made 26.9 % word errors with the song's language given (27.7 % when it found the language itself), against 30.0 % for Whisper large-v2, mostly because it invents fewer words.
+
+- It needs a GPU with at least 5 GB of free memory; with less, without a GPU, or with `--force_whisper_cpu`, Whisper transcribes. The variants that would fit less memory were less accurate than Whisper on the same tracks (the 0.6B model 31.9 %, the 1.7B model quantized to 4 bit 33.4 %), so they are not used.
+- The vocal track is transcribed in pieces of about half a minute, cut at quiet points (given a whole song at once, the model leaves out repeated parts). The language comes from `--language`, else from a quick detection when that is sure, else the model finds it; the word timings come from the same forced alignment as Whisper's text.
+- It knows 30 languages, among them English, German, French, Spanish, Italian, Portuguese, Dutch, Swedish, Danish, Finnish, Polish, Czech, Russian, Chinese, Japanese and Korean; for a song in another language (for example Norwegian or Ukrainian), Whisper transcribes.
+- When Qwen3-ASR fails (for example when the first download of the model fails), Whisper transcribes, with a note.
+- The model (about 4.4 GB) is downloaded on the first use.
+
+```commandline
+-i XYZ --transcriber qwen3
+```
+
+### Whisper
+
+Keep in mind that while a larger model is more accurate, it also takes longer to transcribe.
+
+For the first test run, use the `tiny`, to be accurate use the `large-v2` model.
+
+```commandline
+-i XYZ --whisper large-v2
+```
+
+#### Whisper languages
+
+Currently provided default language models are `en, fr, de, es, it, ja, zh, nl, uk, pt`.
+If the language is not in this list, you need to find a phoneme-based ASR model from
+[🤗 huggingface model hub](https://huggingface.co). It will download automatically.
+
+Example for romanian:
+```commandline
+-i XYZ --whisper_align_model "gigant/romanian-wav2vec2"
+```
+
+Without `--language`, Whisper finds the language of the song before it transcribes, in the first 30 s of the vocal track. An instrumental intro is near silence there, and for that Whisper may name a rare language (Norwegian Nynorsk for three songs in English, on a benchmark of 100 vocal tracks). So when the language found is not one of the languages listed above, it is detected again in the first 30 s of singing, and the song is transcribed in the language found there; on the benchmark, this gave English for the three songs and changed no other song.
+
+### ✍️ Hyphenation
+
+Is on by default. Can also be deactivated if hyphenation does not produce
+anything useful. Note that the word is simply split,
+without paying attention to whether the separated word really
+starts at the place or is heard. With a
+[segmentation model](experimental-features.md#model-based-note-segmentation---segmentation_model), the syllables are placed
+on the notes the model hears, and a word on several notes shows the syllables it is spoken with.
+To disable (all words stay whole, with or without a model):
+
+```commandline
+-i XYZ --disable_hyphenation
+```
+
+## 👂 Pitcher
+
+UltraSinger supports two pitch detection backends:
+
+- **SwiftF0** (default): ONNX-based, CPU-only, fast and lightweight.
+  Detects pitch frequencies between 46.875 Hz (G1) and 2093.75 Hz (C7).
+  UltraSinger uses 60 Hz and 400 Hz as detection range.
+
+- **FCPE** (`--pitcher fcpe`): GPU-accelerated via [torchfcpe](https://github.com/CNChTu/FCPE).
+  Produces more stable pitch contours with fewer outlier jumps (40-50% fewer pitch jumps >5 ST in benchmarks).
+  Better for difficult vocals (metal, screamo, harsh vocals).
+  Best performance on CUDA, falls back to CPU if unavailable.
+
+```commandline
+-i XYZ --pitcher fcpe
+```
+
+## 👄 Separation
+
+The vocals are separated from the audio before they are passed to the models. If problems occur with this,
+you have the option to disable this function; in which case the original audio file is used instead.
+
+```commandline
+-i XYZ --disable_separation
+```
+
+## 🎵 Key Quantization
+
+By default, UltraSinger quantizes all detected notes to the detected musical key of the song. This helps to:
+* Remove pitch slides and vocal transitions between notes
+* Correct out-of-key notes from pitch detection errors
+
+If you want to keep the raw pitch detection without quantization:
+
+```commandline
+-i XYZ --disable_quantization
+```
+
+For most songs, quantization produces better results.
+
+## 🥁 BPM Override
+
+UltraSinger automatically detects the BPM of the song. If the auto-detection gives an incorrect result, you can manually override it with the `--bpm` option. The value must be a positive number.
+
+```commandline
+-i XYZ --bpm 120
+```
+
+This skips the automatic BPM detection and uses the provided value instead. Decimal values are also supported. You can find the correct BPM for most songs on sites like [songbpm.com](https://songbpm.com/) or in the song's metadata.
+
+## 🎵 Octave Shift
+
+UltraSinger includes automatic octave correction, but in rare cases the pitch detector may consistently detect the wrong octave for an entire song. If all notes sound correct in relative pitch but are shifted by one or more octaves, use the `--octave` option to manually correct them.
+
+```commandline
+-i XYZ --octave 1
+```
+
+The value is an integer: positive values shift up, negative values shift down. For example, `--octave 1` shifts all notes up by one octave, `--octave -1` shifts down. The shift is applied after automatic octave correction, so it acts as a final override.
+
+### Isolated octave-spike snap (`--octave_snap`, GUI: Settings → Post-Processing → "Octave Spike Snap")
+
+Separately from a whole-song shift, the pitch tracker occasionally lifts or drops a *single* note by an octave while its neighbours stay put — a lone note that jumps up and back down, jarring to sing and read. `--octave_snap` folds only those clear, isolated spikes back onto the melody: it acts on a note that sticks out above or below both of its immediate neighbours, sits in a stable local context, and is about an octave away. Genuine leaps, gradual movement and legitimately wide-range songs are left untouched, and because octave is scoring-irrelevant (the game folds octaves) it never changes the game score. It is a display/singability polish and does **not** fix a whole passage that is consistently an octave off (that is a separate, harder pitch-tracking problem). Disabled by default.
+
+### Octave consistency (`--octave_consistency` / `--disable_octave_consistency`, GUI: Settings → Post-Processing → "Octave Consistency")
+
+The stronger octave repair: pitch trackers scatter individual notes *and short runs* into the wrong octave — measured against professional reference charts, generated charts contained about **10× as many jarring octave-size jumps** between adjacent notes (507 vs 47 across 8 songs), which makes passages extremely confusing to sing. `--octave_consistency` keeps every note's pitch class and re-chooses only its octave via dynamic programming over the whole song, balancing melodic smoothness against fidelity to what the tracker detected. The balance is self-limiting: short wrong-octave scatter (roughly 1–3 notes) is folded onto the melody line, while a genuine octave passage of about five notes or more is cheaper to keep — so real octave jumps and wide-range songs survive (validated on the same 8 reference songs: jumps dropped to professional-chart level while octave-sensitive pitch agreement with the references stayed within 1 percentage point). The game score is unaffected because scoring folds octaves. The octave outlier pass before it moves whole phrases (notes joined by small steps) instead of every single note that is an octave or more away from the middle of the song — which pulled a correctly sung run into the low or high end of a wide-range song, or a head-voice note of a singer who sings mostly low, an octave up or down — and only a phrase whose move turns the jump into or out of it into a small step. A single note needs a jump of at least 10 semitones there, so a high note reached by a sixth and left again keeps its octave. A word-based note far from its neighbours goes to the octave nearest the middle of the song, unless that octave is more than 7 semitones from the neighbours: then to the one nearest them, so a note read two octaves too high in a high phrase goes down one octave, not two. By default `--octave_consistency` is applied to the notes of a [segmentation model](experimental-features.md#model-based-note-segmentation---segmentation_model) only: for them the outlier pass also compares a note only with the notes up to the next rest, so a part sung an octave higher or lower after a rest keeps its octave; this pass then removes the scattered wrong-octave notes. Measured on 99 benchmark songs: jumps of 10+ semitones that the reference chart does not have went down from 1.16 to 0.36 per 100 notes, while the share of notes in the same octave as the reference stayed within 0.2 points. `--octave_consistency` (GUI: "All notes") applies the pass to word-based notes as well, and `--disable_octave_consistency` (GUI: "Off") to no notes at all — it can flatten a sung leap of a note or two.
+
+## Sheet Music
+
+For Sheet Music generation you need to have `MuseScore` installed on your system.
+Or provide the path to the `MuseScore` executable.
+
+```commandline
+-i XYZ --musescore_path "C:/Program Files/MuseScore 4/bin/MuseScore4.exe"
+```
+
+## Format Version
+
+This defines the format version of the UltraStar.txt file. For more info see [Official UltraStar format specification](https://usdx.eu/format/).
+
+You can choose between different format versions. The default is `1.2.0`.
+* `0.3.0` is the first format version. Use this if you have an old UltraStar program and problems with the newer format.
+* `1.0.0` should be supported by the most UltraStar programs. Use this if you have problems with the newest format version
+* `1.1.0` is the current format version.
+* `1.2.0` is the upcoming format version. It is not finished yet.
+* `2.0.0` is the next format version. It is not finished yet.
+
+```commandline
+-i XYZ --format_version 1.2.0
+```
+
+## Line Break Timing
+
+`--linebreak_timing` (GUI: **Line Break Timing**) sets when the view changes from a line to the next one. Which words make up a line does not change.
+
+- `yass` (default), as the YASS editor does it: in a pause of 2 s or more, the sung line stays 1 s after its last note (2 s from a pause of 4 s on), so you can still see how well you hit its notes. In shorter pauses the next line appears 2 to 4 beats before it starts, or 10 beats after the line when the pause is longer than 16 beats.
+- `usdx`, as the UltraStar Deluxe editor does it: 2 beats after the line (1 beat in a pause of 2 beats, at the next line's start in shorter pauses).
+- `after_last_note`: right after the line's last note, so the next line is shown as early as possible.
+
+Whatever the timing, a line of one or two words that would be on screen for less than a second (a short call like "Oh" between two lines) joins the neighbouring line it is sung closer to, or the other one when the joined line would get longer than 45 characters. Professional charts have short lines too, but at the places where such a line is joined, they mostly have no line break at all.
+
+```commandline
+-i XYZ --linebreak_timing after_last_note
+```
+
+## Cache Folder
+
+While a song is converted, its intermediate files (separated vocals and instrumental, denoised and mono audio, transcription and pitch data; several hundred MB) are kept in a cache folder of their own, outside the song folder. A song folder in a folder that a file-sync client watches thus does not get these files uploaded while the conversion still uses them.
+
+- The cache folders are made in `%LOCALAPPDATA%\UltraSinger\cache` on Windows and in `~/.cache/ultrasinger/cache` on Linux and macOS. The log names the folder of each conversion.
+- When the conversion is done, its cache folder is deleted. With `--keep_cache` (GUI: **Keep Cache**) it is moved into the song folder as `cache` instead (`cache (1)` ... if the song folder has one already).
+- `--cache_folder <folder>` (GUI: **Cache Folder**) makes the cache folders somewhere else, for example on a drive with more free space. Choose a local folder that no file-sync client watches.
+- A conversion that is cancelled or crashes leaves its cache folder behind. Such folders are removed by a later conversion once nothing in them has changed for a day. Only folders that UltraSinger made are removed: their name ends with `.ultrasinger` and they contain a `.ultrasinger-cache` marker file (a kept cache has none).
+
+```commandline
+-i XYZ --cache_folder D:\UltraSinger\cache
+```
+
+## Settings Info File
+
+When enabled, UltraSinger writes a `ultrasinger_parameter.info` file to the output directory containing all conversion settings and a detailed pipeline trace. The `[Pipeline]` section shows exactly how the song was processed:
+
+- Which pipeline was used (Reference-Lyrics-First vs standard transcription)
+- How the language was determined (manual / video platform metadata / Whisper fast-detect / full transcription)
+- Whether the transcriber received an explicit language hint or used auto-detect
+- Language correction history (if fast-detect was wrong and the full transcription corrected it)
+- Whether the reference pipeline (synced or plain lyrics, or the remote text) was recovered after language correction
+- LRCLIB lyrics availability (synced / plain / none)
+- LLM correction results and score breakdown
+- Whether a segmentation model was set and actually applied (`--segmentation_model`)
+- Whether the pitch context step ran and how many note pitches it moved (`--pitch_context`)
+- A `[Failures]` section when a step failed and the conversion went on (step, error, what was used instead). The console lists them as its last lines, and the GUI queue shows their number (⚠) next to the result. The exit code stays 0.
+
+```commandline
+-i XYZ --write_settings_info
+```

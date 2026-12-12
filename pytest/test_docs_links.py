@@ -21,6 +21,9 @@ def _anchors(page):
             in_fence = not in_fence
         elif not in_fence and re.match(r"#{1,6} ", line):
             found.add(_anchor(line))
+        elif not in_fence:
+            # (an anchor of its own: <a id="..."></a>)
+            found.update(re.findall(r'<a id="([^"]+)">', line))
     return found
 
 

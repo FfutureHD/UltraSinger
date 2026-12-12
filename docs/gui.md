@@ -24,6 +24,14 @@ Or use the platform-specific launcher scripts:
 - **Linux:** `./run_gui_on_linux.sh`
 - **macOS:** `./run_gui_on_mac.command`
 
+The launchers start the GUI with the Python of the virtual environment (`.venv`) that the install
+script created, and the GUI runs conversions and trainings with the same Python. uv is not started
+for this, so security software that holds or reports the uv executable does not get in the way.
+Before that they check that the environment's Python starts and can load Qt with WebEngine.
+uv is only used when there is no such `.venv` yet (it then creates or completes it), when `UV_PROJECT_ENVIRONMENT` names another environment, by the install and update
+scripts, which keep the environment up to date, and by the *Update yt-dlp* button. After pulling a new version by hand, run the update script (or
+`uv sync` with all extras, see above) before starting the GUI.
+
 ## Desktop shortcut (Windows)
 
 The installer offers to create Desktop and Start Menu shortcuts for the GUI
@@ -62,7 +70,7 @@ groups onto the pinned icon.
   - Per-song settings are kept, API keys and tokens never. An imported file may come from someone else, so it does not set per-song settings that name a program, folder, web address or model, and takes the other settings only with values the per-song settings dialog offers; your own settings apply there.
   - The queue is stored in `~/.ultrasinger/queue.json`. A queue file is read up to its 1000th song. If the GUI cannot read the file, or has to leave songs or settings in it out, it first keeps a copy as `queue.json.<date>-<time>.bak`; a file it cannot read starts an empty queue. If even the copy fails, the GUI tells you and saves the queue only once the copy works: it tries again with every change and when it closes.
 - **Preferences** — Default output folder, LLM/Groq API configuration, the video platform sign-in switch and cookie management.
-- **Model training** — **Train...** next to the Segmentation Model setting trains a [segmentation model](experimental-features.md#model-based-note-segmentation---segmentation_model) on your own song library: pick the library, a work folder and the model file and follow the progress; the finished model is set for your conversions automatically. **Train Pitch Context Model** in the same window trains a [pitch context model](experimental-features.md#note-pitches-from-their-musical-context---pitch_context) from the data already extracted to the work folder and sets it as Pitch Context Model. Both models learn only from hand-made charts: charts that UltraSinger made are skipped, and a library with too few usable songs is refused (see [Which songs to train on](experimental-features.md#which-songs-to-train-on)).
+- **Model training** — **Train...** next to the Segmentation Model setting trains a [segmentation model](experimental-features.md#model-based-note-segmentation---segmentation_model) on your own song library: pick the library, a work folder and the model file and follow the progress; the finished model is set for your conversions automatically. **Train...** next to the Pitch Context Model setting opens a window of its own that trains a [pitch context model](experimental-features.md#note-pitches-from-their-musical-context---pitch_context) from the data the segmentation training extracted to the work folder and sets it as Pitch Context Model. One training runs at a time. **Train...** next to the Chart Confidence Model only explains how that model is trained (the app cannot make its training data; see [docs/chart-confidence.md](chart-confidence.md)). Both models learn only from hand-made charts: charts that UltraSinger made are skipped, and a library with too few usable songs is refused (see [Which songs to train on](experimental-features.md#which-songs-to-train-on)).
 
 > **Note:** The GUI is a native desktop application (Qt). It requires a display and cannot run inside a Docker container. Use the [CLI](../README.md#run-cli) for containerized workflows.
 

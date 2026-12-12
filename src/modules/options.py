@@ -22,6 +22,7 @@ from modules.console_colors import (
     ULTRASINGER_HEAD, blue_highlighted, gold_highlighted, red_highlighted,
 )
 from modules.errors import EarlyExit, UsageError
+from modules.os_helper import clean_title_note
 
 # Options of the earlier freestyle detection, which had thresholds to set. They
 # are still accepted, so a saved command line keeps working, and do nothing.
@@ -224,6 +225,10 @@ def _remote_stt_gemini_model(opt: str, arg: str) -> str:
     return model_id
 
 
+def _title_note(opt: str, arg: str) -> str | None:
+    return clean_title_note(arg) or None
+
+
 def _pitch_context(opt: str, arg: str) -> str:
     from modules.Pitcher.pitch_context import STRENGTH_CHOICES
     if arg.strip().lower() not in STRENGTH_CHOICES:
@@ -392,9 +397,9 @@ OPTIONS: tuple[Option, ...] = (
             "and the hyphenation. Without it the language is detected: by the\n"
             "transcription when it runs (this replaces any earlier guess), else quickly\n"
             "via Whisper tiny (~2-3s). Only when found synced lyrics let the\n"
-            "transcription be skipped (without --remote_stt, or with --remote_stt_provider\n"
-            "gemini, which keeps the local transcription), the language metadata of\n"
-            "a video URL is used instead.\n"
+            "transcription be skipped (without remote speech-to-text of the\n"
+            "OpenAI-compatible provider, which replaces the local transcription), the\n"
+            "language metadata of a video URL is used instead.\n"
             "WARNING: setting this for non-matching songs will degrade\n"
             "alignment quality (e.g. --language en for German songs)."
         )),
@@ -679,8 +684,9 @@ OPTIONS: tuple[Option, ...] = (
             "song is transcribed too (also when synced lyrics were found), and its words\n"
             "check the lines: a line sung far from its time moves there, and a sung part\n"
             "the lyrics lack (incomplete lyrics) gets the transcribed words. Not with\n"
-            "--remote_stt (it runs with --remote_stt_provider gemini, which keeps the\n"
-            "local transcription); turning it off saves the time of the transcription."
+            "--remote_stt --remote_stt_provider openai-compatible (it runs with the\n"
+            "default provider gemini, which keeps the local transcription); turning it\n"
+            "off saves the time of the transcription."
         )),
     ),
     *_section("freestyle detection",
@@ -762,7 +768,8 @@ OPTIONS: tuple[Option, ...] = (
         )),
         Option("--ptakf_refit_min_note_ms", "ptakf_refit_min_note_ms", _number, gui=GuiMapping("ptakf_refit_min_note_ms", "differs", 100.0),
                help=(
-            "Merge refit notes shorter than this when score-neutral >> ((default) is 100)"
+            "Merge refit notes shorter than this when score-neutral; one that is left and\n"
+            "hits fewer than two beats is left out (0: keep all) >> ((default) is 100)"
         )),
         Option("--ptakf_refit_fill", "ptakf_refit_fill",
                help=(
@@ -771,7 +778,7 @@ OPTIONS: tuple[Option, ...] = (
         Option("--disable_ptakf_refit_fill", "ptakf_refit_fill", const=False, gui=GuiMapping("ptakf_refit_fill", "off"),
                help=(
             "Disable charting sung regions outside all notes (ad-libs, vocalises,\n"
-            "melisma tails; enabled by default when the refit is on)"
+            "melisma tails, as freestyle \"~\" lines; enabled by default when the refit is on)"
         )),
         Option("--ptakf_refit_fill_min_ms", "ptakf_refit_fill_min_ms", _number, gui=GuiMapping("ptakf_refit_fill_min_ms", "differs", 300.0),
                help=(
@@ -861,29 +868,34 @@ OPTIONS: tuple[Option, ...] = (
     *_section("remote speech-to-text",
         Option("--remote_stt", "remote_stt",
                help=(
-            "Enable remote (cloud) speech-to-text as a Whisper alternative\n"
-            "for GPU-less machines. Sends audio to an OpenAI-compatible\n"
-            "\"/audio/transcriptions\" endpoint (requires API key) and gets\n"
-            "the text back, with rough word times that only place the\n"
-            "lines (of the text, and of LRCLIB plain lyrics): the notes\n"
-            "are still always timed locally via wav2vec2 forced alignment.\n"
-            "Tried as a fallback after LRCLIB lyrics and before local\n"
-            "Whisper. Falls open to local Whisper on any failure.\n"
+            "Enable remote (cloud) speech-to-text (disabled by default): a service\n"
+            "writes down the sung lyrics; not asked when synced lyrics align at\n"
+            "the first attempt (when it is asked, see --remote_stt_provider)\n"
+            "(requires an API key of the provider, see --remote_stt_provider).\n"
+            "The notes are always timed locally via wav2vec2 forced alignment.\n"
+            "Falls open to the local transcription on any failure.\n"
             "Privacy note: the song's audio is uploaded to a third-party\n"
             "service — only enable this if you accept that."
         )),
         Option("--remote_stt_provider", "remote_stt_provider", _remote_stt_provider,
-               gui=GuiMapping("remote_stt_provider", "differs", "openai-compatible"),
+               gui=GuiMapping("remote_stt_provider"),
                help=(
-            "openai-compatible|gemini >> ((default) is openai-compatible)\n"
-            "openai-compatible: the \"/audio/transcriptions\" endpoint at\n"
-            "--remote_stt_api_base_url, as above.\n"
+            "gemini|openai-compatible >> ((default) is gemini)\n"
             "gemini: a hosted multimodal model (generativelanguage.googleapis.com)\n"
-            "transcribes the sung lyrics, one sung line per line. It gives no\n"
-            "times, so the local transcription runs as without --remote_stt\n"
-            "(its words place the lines, also those of plain lyrics); the\n"
-            "remote text only replaces its text when no found lyrics could be\n"
-            "aligned (no audio is sent when they could). Has its own API key.\n"
+            "transcribes the sung lyrics, one sung line per line (best results\n"
+            "in our tests). It gives no times, so the local transcription runs\n"
+            "as without --remote_stt (its words place the lines, also those of\n"
+            "plain lyrics); the remote text only replaces its text when no found\n"
+            "lyrics could be aligned (no audio is sent when they could at the\n"
+            "first attempt). Key:\n"
+            "--remote_stt_gemini_api_key.\n"
+            "openai-compatible: the \"/audio/transcriptions\" endpoint at\n"
+            "--remote_stt_api_base_url (key: --remote_stt_api_key). It replaces\n"
+            "the local transcription (useful without a capable GPU) and gives\n"
+            "rough word times that only place the lines (of its text, and of\n"
+            "LRCLIB plain lyrics). Tried after LRCLIB lyrics.\n"
+            "Without this option, no key of the hosted model but a key of the\n"
+            "OpenAI-compatible endpoint, that endpoint is kept (with a note).\n"
             "Privacy note: the song's audio (vocals) is uploaded to the provider."
         )),
         Option("--remote_stt_gemini_model", "remote_stt_gemini_model", _remote_stt_gemini_model,
@@ -930,6 +942,17 @@ OPTIONS: tuple[Option, ...] = (
         )),
     ),
     *_section("output",
+        Option("--title_note", "title_note", _title_note, gui=GuiMapping("title_note"),
+               help=(
+            "Text added after the song title, e.g. \"[confidence on]\" or \"(live, 1999 tour)\":\n"
+            "only in the song folder name, its file names and the chart's #TITLE, so that\n"
+            "conversions of one song with other settings can be told apart. Every lookup\n"
+            "(song database, cover, lyrics, second lyrics database, LLM correction) and the\n"
+            "audio tags keep the title without it. Line breaks are removed. In the folder\n"
+            "and file names the note takes at most 30 characters (#TITLE keeps all of\n"
+            "it). For an UltraStar txt input the chart's title is kept as it is; when\n"
+            "converting an earlier output again, clear or change the note. Off by default"
+        )),
         Option("--format_version", "format_version", _format_version, gui=GuiMapping("format_version"),
                help=(
             "0.3.0|1.0.0|1.1.0|1.2.0 >> ((default) is 1.2.0)"
@@ -948,6 +971,20 @@ OPTIONS: tuple[Option, ...] = (
             "Keep the lines as the lyrics (or the pauses found) give them. Enabled by\n"
             "default: lines are split at pauses of the singing (0.25 s or more) and lines\n"
             "longer than 3 s at their best pause, and repeated lines are split alike"
+        )),
+        Option("--disable_notes_without_lyrics", "notes_without_lyrics", const=False,
+               gui=GuiMapping("disable_notes_without_lyrics"),
+               help=(
+            "With a segmentation model: give every note lyrics, as before. Enabled by\n"
+            "default: notes in a gap of the lyrics (an intro vocalise, an ad-lib, a backing\n"
+            "hook) stay without lyrics, as freestyle \"~\" notes in lines of their own,\n"
+            "instead of pulling the next word onto them seconds early"
+        )),
+        Option("--disable_held_note_joining", "join_held_repeats", const=False,
+               gui=GuiMapping("disable_held_note_joining"),
+               help=(
+            "Keep a \"~\" note that repeats the pitch of the note before it without a rest.\n"
+            "Enabled by default: such a note is joined to the note before"
         )),
         Option("--create_audio_chunks", "create_audio_chunks", gui=GuiMapping("create_audio_chunks"),
                help=(

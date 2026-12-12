@@ -33,6 +33,6 @@ levers, in order of preference:
    memory at a small accuracy cost — add it only if lowering the batch size
    alone is not enough.
 
-You can also offload transcription to the cloud with `--remote_stt` (frees the
+You can also offload transcription to the cloud with `--remote_stt --remote_stt_provider openai-compatible` (frees the
 GPU entirely; see [Remote Speech-to-Text](experimental-features.md#remote-speech-to-text---remote_stt)),
 use a smaller Whisper model, or force CPU with `--force_cpu`.

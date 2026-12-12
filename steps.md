@@ -477,7 +477,7 @@ the old code.
 
 - **Status:** todo
 - **Depends on:** U11
-- **Areas:** `tools/chart_benchmark.py`, `tools/remote_benchmark.py`, `src/UltraSinger.py`, `src/Settings.py`, `src/modules/options.py`, `src/modules/DeviceDetection/`, `src/modules/Speech_Recognition/qwen3_asr.py`, `src/modules/Speech_Recognition/reference_lyrics_aligner.py`, `src/modules/Segmentation/lead_vocal.py`, `pytest/`, `docs/chart-benchmark.md`, `docs/benchmark-baseline.md`, `docs/cli-reference.md`
+- **Areas:** `tools/chart_benchmark.py`, `tools/remote_benchmark.py`, `src/UltraSinger.py`, `src/Settings.py`, `src/modules/options.py`, `src/modules/DeviceDetection/`, `src/modules/Speech_Recognition/qwen3_asr.py`, `src/modules/Speech_Recognition/reference_lyrics_aligner.py`, `src/modules/Segmentation/lead_vocal.py`, `pytest/`, `docs/chart-benchmark.md`, `docs/benchmark-baseline.md`
 - **Changes charts:** no
 - **Needs the owner:** agrees to the test runs on the GPU PC (CLAUDE.md, "Benchmarks are asked for")
 
@@ -487,8 +487,8 @@ the start of the process, the song lookup, loading the models and work on one
 CPU core. `chart_benchmark.py convert --jobs N` runs N conversions at once,
 started about a minute apart so that they are at different stages;
 `remote_benchmark.py run` passes it on. `--jobs 1` (the default) converts as
-now; the owner chooses per run (the owner's decision, 2026-12-12). With 3 jobs the full
-set might take 1.5-2 h instead of 4.2 h (unmeasured).
+now; the owner chooses per run (their decision, 2026-12-12). With 3 jobs the
+full set might take 1.5-2 h instead of 4.2 h (unmeasured).
 
 - What the pipeline chooses by the free GPU memory is decided in a parallel
   run as in a serial one, else a song's chart depends on what the other jobs
@@ -514,8 +514,8 @@ set might take 1.5-2 h instead of 4.2 h (unmeasured).
 
 Done when a few songs of the full set give byte-identical charts with
 `--jobs 3` and `--jobs 1` on the GPU PC (first checked: two runs with
-`--jobs 1` give byte-identical charts, so a difference is not the GPU's own), the option is documented and tested,
-and the full suite passes.
+`--jobs 1` give byte-identical charts, so a difference is not the GPU's own), the option is
+documented and tested, and the full suite passes.
 
 ### T7 · Benchmark songs converted with the models kept loaded, as an option
 
@@ -530,11 +530,11 @@ stay loaded for the rest of the process (SwiftF0, the segmentation and the
 pitch context model); the others are freed after their stage (the vocal
 separation, Mel-Band RoFormer about 4 s to load; Qwen3-ASR about 8 s, or
 Whisper; the phoneme model; the aligner). A worker mode of
-`chart_benchmark.py convert` converts many songs in one process and keeps the
-models loaded (`remote_benchmark.py run` passes it on), perhaps 20-40 s less per song (unmeasured). It is a toggle, off
-by default: a process per song stays the default, as it is the safer one
-(the owner's decision, 2026-12-12, which is also why T6 comes first). It combines with
-T6's jobs.
+`chart_benchmark.py convert` converts many songs in one process and keeps the models loaded
+(`remote_benchmark.py run` passes it on), perhaps 20-40 s less per song
+(unmeasured). It is a toggle, off by default: a process per song stays the
+default, as it is the safer one (the owner's decision, 2026-12-12, which is
+also why T6 comes first). It combines with T6's jobs.
 
 - Everything a song leaves behind is reset before the next: above all the
   module's `settings` of `UltraSinger.py`, which `init_settings` changes in

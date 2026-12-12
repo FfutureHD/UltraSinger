@@ -483,7 +483,7 @@ class UltraSingerRunner(QObject):
             args.extend(["--language", config["language"]])
 
         # Format version
-        for flag in ("--format_version", "--linebreak_timing"):
+        for flag in ("--format_version", "--linebreak_timing", "--disable_line_splitting"):
             args.extend(gui_args(config, flag))
 
         # Vocal separation backend — only forward backend-relevant model arg

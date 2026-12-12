@@ -683,6 +683,33 @@ class TestHeardWordStartsInfoLine(unittest.TestCase):
         self.assertFalse(init_settings(["-i", "test.mp3", "--disable_heard_word_starts"]).heard_word_starts)
         self.assertTrue(init_settings(["-i", "test.mp3"]).heard_word_starts)
 
+    def test_line_splitting_cli_flag(self):
+        from src.UltraSinger import init_settings
+        self.assertFalse(init_settings(["-i", "test.mp3", "--disable_line_splitting"]).split_lines)
+        self.assertTrue(init_settings(["-i", "test.mp3"]).split_lines)
+
+
+class TestLineSplittingInfoLine(unittest.TestCase):
+    """The info file tells whether the lines were split at the pauses of the singing."""
+
+    def _info(self, enabled):
+        import os
+        import tempfile
+        from unittest.mock import patch
+
+        import src.UltraSinger as us
+        with tempfile.TemporaryDirectory() as d, \
+                patch.object(us.settings, "split_lines", enabled):
+            us._write_settings_info_file(PD(d), us.settings, None, None)
+            with open(os.path.join(d, "ultrasinger_parameter.info"), encoding="utf-8") as f:
+                return f.read()
+
+    def test_enabled(self):
+        self.assertIn("Line splitting:           True\n", self._info(True))
+
+    def test_disabled(self):
+        self.assertIn("Line splitting:           False\n", self._info(False))
+
 
 class TestDownloadLimitInfoLines(unittest.TestCase):
     """The info file names the limits of a video download."""

@@ -208,6 +208,17 @@ Whatever the timing, a line of one or two words that would be on screen for less
 -i XYZ --linebreak_timing after_last_note
 ```
 
+## Line Splitting
+
+Lines of found lyrics (and of the text of remote speech-to-text) are lines of a lyrics sheet: hand-made charts split them further, mostly where the singer takes a breath. On 100 songs with hand-made reference charts, a line of the references was about 1.6 s long, one of the lyrics about 2.5 s, and the charts had three lines for every four of the references. So the lines are split, by default:
+
+- after a word followed by a pause of 0.25 s or more (a word boundary with a pause of 0.3 to 0.5 s starts a line of the references in about 70 % of the cases, one without a pause in about 25 %);
+- a line longer than 3 s at its best place: the longest pause, a pause counting less the further it is off the middle of the line.
+
+No piece is shorter than 0.4 s, a piece of one or two words is on screen for at least a second (shorter ones would be joined again, see above; a pause a line was split at is never joined again, also when a line longer than 45 characters is cut further), and each piece is split again the same way. Lines with the same words (a repeated chorus line of at least three words) are then split alike, as most of them were, so they look the same each time (a piece of such a line may then be 0.2 s short, and a pause may stay unsplit when most of the repeats are not split there); without this, about one in three of them was split differently somewhere. The lines that the pauses make when no lyrics were found are split the same way.
+
+On the 100 songs, the share of the line starts of the references with a line start of the chart within 0.25 s rose from 59 % to 74 % with found lyrics (within 0.5 s: from 64 % to 82 %; of the line starts of the chart, 78 % instead of 88 % are within 0.5 s of one of the references), and the charts had about as many lines as the references; without lyrics, from 65 % to 70 %. The notes do not change. Turn it off with `--disable_line_splitting` (GUI: Settings → "Line Splitting").
+
 ## Cache Folder
 
 While a song is converted, its intermediate files (separated vocals and instrumental, denoised and mono audio, transcription and pitch data; several hundred MB) are kept in a cache folder of their own, outside the song folder. A song folder in a folder that a file-sync client watches thus does not get these files uploaded while the conversion still uses them.

@@ -13,9 +13,9 @@ Run the branch on the GPU PC under a label of its own, against the label of the
 newest baseline, on the full set (and the CPU set for a small change):
 
 ```commandline
-python tools/remote_benchmark.py run agent/my-step --label my-step --baseline main-fa2cfbe
-python tools/remote_benchmark.py run agent/my-step --label my-step --baseline main-fa2cfbe --set cpu-set --args=--force_cpu
-python tools/remote_benchmark.py run agent/my-step --label my-step --baseline main-fa2cfbe --set research-set
+python tools/remote_benchmark.py run agent/my-step --label my-step --baseline main-e343a84
+python tools/remote_benchmark.py run agent/my-step --label my-step --baseline main-e343a84 --set cpu-set --args=--force_cpu
+python tools/remote_benchmark.py run agent/my-step --label my-step --baseline main-e343a84 --set research-set
 ```
 
 The CPU set runs on the PC in CPU mode (`--force_cpu`, as its baseline did):
@@ -28,6 +28,94 @@ compares other settings says so.
 Once a chart-changing pull request is merged, main is run again on every set
 and its numbers go on top of this page as the new baseline, under the label
 `main-<commit>`. A change of the sets (songs or mix) is a new baseline too.
+
+## main-e343a84 · 2026-12-12
+
+- **Commit:** e343a84, the merge of MrDix's line splitting in U9 (#41). The
+  full and the CPU set are the runs of U9's branch at 8d16229, whose code
+  `main` has unchanged at e343a84 (the merge of `origin/main` brought only
+  `steps.md`), copied on the GPU PC to the label and evaluated under it (the
+  owner's decision); the research set is a run of `main` at e343a84. The
+  label is `main-e343a84`, on the GPU PC in `runs/<set>/` of the work folder.
+- **Settings:** the defaults, as for `main-fa2cfbe`: Qwen3-ASR, Mel-Band
+  RoFormer and SwiftF0 on the GPU; Whisper large-v2 with `--force_cpu` for
+  the CPU set. Line splitting is on (the new default).
+- **Machine:** the GPU PC, as for `main-fa2cfbe`. The full and the CPU set
+  ran side by side (the CPU set needs no GPU), and the full set at first
+  next to two trainings of the owner's: their times are not comparable with
+  those of `main-fa2cfbe`.
+- **Sets:** unchanged since `main-fa2cfbe`.
+- **Against `main-fa2cfbe`:** the lines changed as U9 meant (full set:
+  `line_start_250_pct` +11.7, `line_start_500_pct` +12.9,
+  `line_start_precision_500_pct` −10.0, `line_count_ratio` 0.97 to 1.24,
+  `repeat_consistency_gen_pct` +4.05: repeated lines split alike). The note
+  metrics moved by up to about 1 point on the full and the CPU set, up to 2 on
+  the research set, although U9 changes no note: the notes of most CPU-set
+  songs differ from those of the run of `main-fa2cfbe` from a step before the
+  chart is written, with byte-identical transcription and pitch. A difference
+  of that size between two runs is noise, not a change.
+
+Commands (from a checkout with `.git/agents/gpu.json`):
+
+```commandline
+python tools/remote_benchmark.py run main --label main-e343a84 --set research-set
+```
+
+The full and the CPU set were not run under this label (see Commit): U9's
+were `python tools/remote_benchmark.py run <branch> --label u9 --baseline main-fa2cfbe`,
+with `--set cpu-set --args=--force_cpu` for the CPU set.
+
+| | Full set (GPU) | CPU set (CPU mode) | Research set (GPU) |
+|---|---:|---:|---:|
+| Songs | 99 | 13 | 14 |
+| In the medians (reliable reference) | 99 | 13 | 14 |
+| Unreliable reference | 0 | 0 | 0 |
+| Failed (no chart) | 0 | 0 | 0 |
+| Conversion time, total (h) | 3.86 | 2.43 | 0.25 |
+| Conversion time, median per song (s) | 129 | 674 | 66 |
+
+Medians over the songs in the medians ([metrics](chart-benchmark.md#metrics)) and
+conversion times as for `main-fa2cfbe` (also its note on the research set,
+whose lines say nothing):
+
+| | Full set (GPU) | CPU set (CPU mode) | Research set (GPU) |
+|---|---:|---:|---:|
+| `chart_agreement_pct` | 71.5 | 70.0 | 77.35 |
+| `chart_precision_pct` | 50.5 | 41.9 | 79.25 |
+| `chart_f1_pct` | 57.6 | 50.6 | 77.8 |
+| `onset_hit_50_pct` | 42.3 | 38.6 | 37.25 |
+| `onset_hit_100_pct` | 68.9 | 66.5 | 70.3 |
+| `onset_precision_100_pct` | 74.2 | 61.2 | 82.55 |
+| `note_count_ratio` | 0.94 | 1.0 | 0.74 |
+| `median_note_ms` | 221 | 216 | 257.5 |
+| `short_notes_pct` | 31.1 | 36.7 | 27.1 |
+| `pitch_agree_pct` | 87.2 | 84.7 | 92.45 |
+| `pitch_exact_pct` | 74.1 | 69.1 | 73.7 |
+| `octave_agree_pct` | 97.9 | 96.7 | 100.0 |
+| `ref_coverage_pct` | 81.4 | 80.5 | 83.05 |
+| `extra_time_pct` | 39.3 | 50.8 | 15.25 |
+| `freestyle_charted_pct` | 77.6 | 76.35 | – |
+| `oracle_pitch_pct` | 92.5 | 89.5 | 100.0 |
+| `vocal_hits_ref_pct` | 85.8 | 83.5 | 93.5 |
+| `vocal_hits_gen_pct` | 83.0 | 79.8 | 84.1 |
+| `lyrics_agreement_pct` | 68.0 | 68.8 | – |
+| `lyrics_agree_pct` | 84.0 | 81.8 | – |
+| `lyrics_words_found_pct` | 93.9 | 92.0 | – |
+| `word_start_100_pct` | 77.1 | 69.65 | – |
+| `word_start_250_pct` | 94.3 | 93.15 | – |
+| `syllable_notes_pct` | 0.0 | 0.0 | – |
+| `syllable_extra_pct` | 0.0 | 0.0 | – |
+| `repeat_consistency_gen_pct` | 65.45 | 66.3 | 60.6 |
+| `repeat_consistency_ref_pct` | 92.7 | 93.2 | – |
+| `repeat_groups_ref` | 7 | 7 | 0.0 |
+| `notes_per_word_gen` | 1.24 | 1.22 | 1.27 |
+| `notes_per_word_ref` | 1.46 | 1.55 | – |
+| `line_count_ratio` | 1.24 | 1.27 | 6.9 |
+| `median_line_ms_gen` | 1678 | 1671 | 1715.5 |
+| `median_line_ms_ref` | 1832 | 1815 | 14125.0 |
+| `line_start_250_pct` | 75.0 | 77.8 | 100.0 |
+| `line_start_500_pct` | 82.9 | 82.9 | 100.0 |
+| `line_start_precision_500_pct` | 67.0 | 69.7 | 15.7 |
 
 ## main-fa2cfbe · 2026-12-07
 

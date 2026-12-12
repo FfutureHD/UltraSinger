@@ -49,11 +49,11 @@ and its numbers go on top of this page as the new baseline, under the label
   `line_start_250_pct` +11.7, `line_start_500_pct` +12.9,
   `line_start_precision_500_pct` −10.0, `line_count_ratio` 0.97 to 1.24,
   `repeat_consistency_gen_pct` +4.05: repeated lines split alike). The note
-  metrics moved by up to about 1 point on the full and the CPU set, up to 2
-  on the research set, although U9 changes no note: the notes of most CPU-set songs differ from those of the run of
-  `main-fa2cfbe` from a step before the chart is written, with byte-identical
-  transcription and pitch. A difference of that size between two runs is
-  noise, not a change.
+  metrics moved by up to about 1 point on the full and the CPU set, up to 2 on
+  the research set, although U9 changes no note: the notes of most CPU-set
+  songs differ from those of the run of `main-fa2cfbe` from a step before the
+  chart is written, with byte-identical transcription and pitch. A difference
+  of that size between two runs is noise, not a change.
 
 Commands (from a checkout with `.git/agents/gpu.json`):
 

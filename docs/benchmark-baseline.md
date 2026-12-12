@@ -47,9 +47,10 @@ and its numbers go on top of this page as the new baseline, under the label
 - **Sets:** unchanged since `main-fa2cfbe`.
 - **Against `main-fa2cfbe`:** the lines changed as U9 meant (full set:
   `line_start_250_pct` +11.7, `line_start_500_pct` +12.9,
-  `line_start_precision_500_pct` −10.0, `line_count_ratio` 0.97 to 1.24).
-  The note metrics moved by up to about 1 point although U9 changes no
-  note: the notes of most CPU-set songs differ from those of the run of
+  `line_start_precision_500_pct` −10.0, `line_count_ratio` 0.97 to 1.24,
+  `repeat_consistency_gen_pct` +4.05: repeated lines split alike). The note
+  metrics moved by up to about 1 point on the full and the CPU set, up to 2
+  on the research set, although U9 changes no note: the notes of most CPU-set songs differ from those of the run of
   `main-fa2cfbe` from a step before the chart is written, with byte-identical
   transcription and pitch. A difference of that size between two runs is
   noise, not a change.
@@ -60,6 +61,10 @@ Commands (from a checkout with `.git/agents/gpu.json`):
 python tools/remote_benchmark.py run main --label main-e343a84 --set research-set
 ```
 
+The full and the CPU set were not run under this label (see Commit): U9's
+were `python tools/remote_benchmark.py run <branch> --label u9 --baseline main-fa2cfbe`,
+with `--set cpu-set --args=--force_cpu` for the CPU set.
+
 | | Full set (GPU) | CPU set (CPU mode) | Research set (GPU) |
 |---|---:|---:|---:|
 | Songs | 99 | 13 | 14 |
@@ -67,10 +72,11 @@ python tools/remote_benchmark.py run main --label main-e343a84 --set research-se
 | Unreliable reference | 0 | 0 | 0 |
 | Failed (no chart) | 0 | 0 | 0 |
 | Conversion time, total (h) | 3.86 | 2.43 | 0.25 |
-| Conversion time, median per song (s) | 149 | 674 | 66 |
+| Conversion time, median per song (s) | 129 | 674 | 66 |
 
-Medians over the songs in the medians ([metrics](chart-benchmark.md#metrics)), as
-for `main-fa2cfbe`:
+Medians over the songs in the medians ([metrics](chart-benchmark.md#metrics)) and
+conversion times as for `main-fa2cfbe` (also its note on the research set,
+whose lines say nothing):
 
 | | Full set (GPU) | CPU set (CPU mode) | Research set (GPU) |
 |---|---:|---:|---:|

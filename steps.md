@@ -487,7 +487,7 @@ the start of the process, the song lookup, loading the models and work on one
 CPU core. `chart_benchmark.py convert --jobs N` runs N conversions at once,
 started about a minute apart so that they are at different stages;
 `remote_benchmark.py run` passes it on. `--jobs 1` (the default) converts as
-now; the owner chooses per run (asked for on 2026-12-12). With 3 jobs the full
+now; the owner chooses per run (the owner's decision, 2026-12-12). With 3 jobs the full
 set might take 1.5-2 h instead of 4.2 h (unmeasured).
 
 - What the pipeline chooses by the free GPU memory is fixed in a parallel
@@ -510,7 +510,7 @@ and the full suite passes.
 
 - **Status:** todo
 - **Depends on:** T6
-- **Areas:** `tools/chart_benchmark.py`, `src/UltraSinger.py`, `src/modules/Audio/`, `src/modules/Speech_Recognition/`, `pytest/`, `docs/chart-benchmark.md`
+- **Areas:** `tools/chart_benchmark.py`, `src/UltraSinger.py`, `src/Settings.py`, `src/modules/Audio/`, `src/modules/Speech_Recognition/`, `src/modules/Segmentation/`, `pytest/`, `docs/chart-benchmark.md`
 - **Changes charts:** no
 - **Needs the owner:** agrees to the test runs on the GPU PC (CLAUDE.md, "Benchmarks are asked for")
 
@@ -520,7 +520,7 @@ model), and the pipeline frees each model after its stage. A worker mode of
 `chart_benchmark.py convert` converts many songs in one process and keeps the
 models loaded, perhaps 20-40 s less per song (unmeasured). It is a toggle, off
 by default: a process per song stays the default, as it is the safer one
-(the owner, 2026-12-12; T6 comes first for that reason). It combines with
+(the owner's decision, 2026-12-12, which is also why T6 comes first). It combines with
 T6's jobs.
 
 - Everything a song leaves behind is reset before the next: the settings

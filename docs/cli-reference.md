@@ -46,9 +46,9 @@ _Not all options working now!_
                             and the hyphenation. Without it the language is detected: by the
                             transcription when it runs (this replaces any earlier guess), else quickly
                             via Whisper tiny (~2-3s). Only when found synced lyrics let the
-                            transcription be skipped (without --remote_stt, or with --remote_stt_provider
-                            gemini, which keeps the local transcription), the language metadata of
-                            a video URL is used instead.
+                            transcription be skipped (without remote speech-to-text of the
+                            OpenAI-compatible provider, which replaces the local transcription), the
+                            language metadata of a video URL is used instead.
                             WARNING: setting this for non-matching songs will degrade
                             alignment quality (e.g. --language en for German songs).
     --whisper_batch_size    Segments processed in parallel. 'auto' (default) scales to GPU VRAM: 16 (~8GB and larger) / 8 (5-7GB) / 4 (smaller). Lower manually if still low on GPU mem: slower, but transcription is UNCHANGED (the safe lever)
@@ -154,8 +154,9 @@ _Not all options working now!_
                             song is transcribed too (also when synced lyrics were found), and its words
                             check the lines: a line sung far from its time moves there, and a sung part
                             the lyrics lack (incomplete lyrics) gets the transcribed words. Not with
-                            --remote_stt (it runs with --remote_stt_provider gemini, which keeps the
-                            local transcription); turning it off saves the time of the transcription.
+                            --remote_stt --remote_stt_provider openai-compatible (it runs with the
+                            default provider gemini, which keeps the local transcription); turning it
+                            off saves the time of the transcription.
 
     [freestyle detection]
     --disable_freestyle_detection   Chart every note with a pitch. Enabled by default: notes that are sung
@@ -193,10 +194,11 @@ _Not all options working now!_
     --ptakf_refit               (legacy) Explicitly enable the ptAKF chart refit (now the default)
     --disable_ptakf_refit       Disable the ptAKF chart refit (rebuilds note boundaries and pitches from
                                 the game's own pitch detector; enabled by default)
-    --ptakf_refit_min_note_ms   Merge refit notes shorter than this when score-neutral >> ((default) is 100)
+    --ptakf_refit_min_note_ms   Merge refit notes shorter than this when score-neutral; one that is left and
+                                hits fewer than two beats is left out (0: keep all) >> ((default) is 100)
     --ptakf_refit_fill          (legacy) Explicitly enable refit fill (now the default)
     --disable_ptakf_refit_fill  Disable charting sung regions outside all notes (ad-libs, vocalises,
-                                melisma tails; enabled by default when the refit is on)
+                                melisma tails, as freestyle "~" lines; enabled by default when the refit is on)
     --ptakf_refit_fill_min_ms   Minimum uncharted voiced run length before it is filled >> ((default) is 300)
     --disable_score             Skip the score calculation (internal + game score) at the end of the
                                 conversion. Scoring is enabled by default
@@ -243,13 +245,16 @@ _Not all options working now!_
     --llm_retry_max         Maximum retries per text chunk >> ((default) is 3)
 
     [remote speech-to-text]
-    --remote_stt                 Enable remote (cloud) speech-to-text as a Whisper alternative
-                                  for GPU-less machines (disabled by default). Its rough word
-                                  times only place the lines -- the notes are timed locally.
-    --remote_stt_provider        openai-compatible|gemini >> ((default) is openai-compatible)
+    --remote_stt                 Enable remote (cloud) speech-to-text (disabled by default): a service
+                                  writes down the sung lyrics; not asked when synced lyrics align at
+                                  the first attempt.
+                                  The notes are always timed locally.
+    --remote_stt_provider        gemini|openai-compatible >> ((default) is gemini)
                                   gemini: a hosted multimodal model transcribes the sung lyrics
                                   (text only, its lines placed by the words of the local
                                   transcription, which then still runs; its own API key)
+                                  openai-compatible: an "/audio/transcriptions" endpoint that
+                                  replaces the local transcription (useful without a capable GPU)
     --remote_stt_gemini_model    Model id for --remote_stt_provider gemini >> ((default) is gemini-flash-latest)
     --remote_stt_gemini_api_key  API key for --remote_stt_provider gemini, its own key (or set the
                                   ULTRASINGER_REMOTE_STT_GEMINI_API_KEY env var)
@@ -265,6 +270,14 @@ _Not all options working now!_
     --remote_stt_retry_max       Maximum retries >> ((default) is 3)
 
     [output]
+    --title_note            Text added after the song title, e.g. "[confidence on]" or "(live, 1999 tour)":
+                            only in the song folder name, its file names and the chart's #TITLE, so that
+                            conversions of one song with other settings can be told apart. Every lookup
+                            (song database, cover, lyrics, second lyrics database, LLM correction) and the
+                            audio tags keep the title without it. Line breaks are removed. In the folder
+                            and file names the note takes at most 30 characters (#TITLE keeps all of
+                            it). For an UltraStar txt input the chart's title is kept as it is; when
+                            converting an earlier output again, clear or change the note. Off by default
     --format_version        0.3.0|1.0.0|1.1.0|1.2.0 >> ((default) is 1.2.0)
     --linebreak_timing      yass|usdx|after_last_note: when the view changes to the next line >> ((default) is yass)
                             yass: in a pause of 2 s or more the sung line stays 1-2 s after its last note,
@@ -275,6 +288,12 @@ _Not all options working now!_
     --disable_line_splitting  Keep the lines as the lyrics (or the pauses found) give them. Enabled by
                             default: lines are split at pauses of the singing (0.25 s or more) and lines
                             longer than 3 s at their best pause, and repeated lines are split alike
+    --disable_notes_without_lyrics  With a segmentation model: give every note lyrics, as before. Enabled by
+                            default: notes in a gap of the lyrics (an intro vocalise, an ad-lib, a backing
+                            hook) stay without lyrics, as freestyle "~" notes in lines of their own,
+                            instead of pulling the next word onto them seconds early
+    --disable_held_note_joining  Keep a "~" note that repeats the pitch of the note before it without a rest.
+                            Enabled by default: such a note is joined to the note before
     --disable_karaoke       Disable creation of karaoke txt file. Karaoke is enabled by default.
     --create_audio_chunks   Enable creation of audio chunks. Disabled by default.
     --disable_midi          Disable MIDI file creation. MIDI is created by default.

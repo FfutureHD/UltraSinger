@@ -11,10 +11,13 @@ from PySide6.QtCore import QObject, QThread, Signal
 
 from modules.options import gui_args
 
-from .config import LIMIT_SETTINGS, limit_setting, octave_consistency_choice
+from .config import (
+    LIMIT_SETTINGS, clean_title_note, limit_setting, octave_consistency_choice, remote_stt_provider_choice,
+)
 from .cookie_file import copy_cookie_file, remove_cookie_file
 from .own_lyrics import own_lyrics_path, write_own_lyrics
 from .uv_locator import find_uv
+from .venv_python import venv_python, with_venv
 
 logger = logging.getLogger(__name__)
 
@@ -60,12 +63,31 @@ def redact_secrets(cmd: list[str]) -> list[str]:
 
 
 def _build_command(project_root: Path) -> list[str]:
-    """Determine the best way to invoke UltraSinger."""
+    """Determine the best way to invoke UltraSinger.
+
+    The Python of the project's ``.venv`` first (see ``venv_python``), then
+    ``uv run`` (which creates the environment if there is none yet), then the
+    Python running the GUI.
+    """
     entry = project_root / "src" / "UltraSinger.py"
+    python = venv_python(project_root)
+    if python is not None:
+        return [str(python), str(entry)]
     uv = find_uv()
     if uv:
         return [uv, "run", "python", str(entry)]
     return [sys.executable, str(entry)]
+
+
+def child_env(project_root: Path) -> dict[str, str]:
+    """Environment for a tool run by the GUI: the GUI's own, unbuffered, and with the
+    project's ``.venv`` activated when the tool runs with its Python."""
+    env = os.environ.copy()
+    env["PYTHONUNBUFFERED"] = "1"
+    python = venv_python(project_root)
+    if python is not None:
+        with_venv(env, python)
+    return env
 
 
 def _with_private_cookie_copy(args: list[str]) -> tuple[list[str], Path | None]:
@@ -138,8 +160,7 @@ class ConversionWorker(QObject):
             # process is immediately visible in the GUI — without this,
             # Python block-buffers piped stdout and the user sees nothing
             # until the buffer fills (e.g. silence after demucs 100%).
-            env = os.environ.copy()
-            env["PYTHONUNBUFFERED"] = "1"
+            env = child_env(project_root)
             # Apply the GUI's current proxy settings to the child's env.
             # This is deliberately re-applied here (not just relying on the
             # app's own os.environ, set once at startup) so that proxy
@@ -413,7 +434,7 @@ class UltraSingerRunner(QObject):
                 env[LLM_KEY_ENV] = api_key
         # Only the key of the chosen provider: it goes to that provider's host
         if config.get("remote_stt"):
-            if config.get("remote_stt_provider") == "gemini":
+            if remote_stt_provider_choice(config.get("remote_stt_provider")) == "gemini":
                 if config.get("remote_stt_gemini_api_key"):
                     env[REMOTE_STT_GEMINI_KEY_ENV] = config["remote_stt_gemini_api_key"]
             elif config.get("remote_stt_api_key"):
@@ -531,6 +552,8 @@ class UltraSingerRunner(QObject):
                 logger.warning("Own lyrics not written: %s", exc)
                 lyrics_path = own_lyrics_path(lyrics_text)
             args.extend(["--lyrics_file", str(lyrics_path)])
+        # The note after the song's title (per-song setting): folder name and #TITLE only
+        args.extend(gui_args({"title_note": clean_title_note(config.get("title_note"))}, "--title_note"))
         for flag in ("--disable_reference_lyrics", "--disable_synced_lyrics_check"):
             args.extend(gui_args(config, flag))
         # Freestyle detection (enabled by default; the toggle sends the disable)
@@ -539,6 +562,7 @@ class UltraSingerRunner(QObject):
         elif config.get("unpitched_as_rap"):
             args.append("--unpitched_as_rap")
         for flag in ("--disable_onset_correction", "--disable_phoneme_word_starts", "--disable_heard_word_starts",
+                     "--disable_notes_without_lyrics", "--disable_held_note_joining",
                      "--disable_denoise_track_noise", "--disable_hyphenation", "--disable_karaoke",
                      "--disable_midi", "--no_metadata_tags"):
             args.extend(gui_args(config, flag))
@@ -626,8 +650,11 @@ class UltraSingerRunner(QObject):
         # Remote speech-to-text (Whisper alternative)
         if config.get("remote_stt"):
             args.append("--remote_stt")
-            if config.get("remote_stt_provider") == "gemini":
-                args.extend(gui_args(config, "--remote_stt_provider"))
+            # Always named (the settings and the command line may differ in their default),
+            # as the settings show it and build_env sends its key
+            provider = remote_stt_provider_choice(config.get("remote_stt_provider"))
+            args.extend(gui_args({"remote_stt_provider": provider}, "--remote_stt_provider"))
+            if provider == "gemini":
                 args.extend(gui_args(config, "--remote_stt_gemini_model"))
             args.extend(gui_args(config, "--remote_stt_api_base_url"))
             # The API key goes through the environment (build_env)

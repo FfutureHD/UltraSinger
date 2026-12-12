@@ -20,3 +20,7 @@ class MidiSegment:
   # alone. The pieces a later step cuts the note into carry it along.
   pitch_refined: bool = False
   part: int = 1                 # Duet part (1 or 2): the singer of the note; a chart with a part 2 is written as a duet
+  # A note that carries no lyrics (a freestyle "~" note of the lyrics placement or
+  # a fill note of the ptAKF refit): the writer gives each run of them a line of
+  # its own and no step counts it as a hold of the syllable before it.
+  no_lyrics: bool = False

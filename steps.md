@@ -840,7 +840,7 @@ the owner's answer are in the pull request, and the full suite passes.
 
 - **Status:** todo
 - **Depends on:** U11
-- **Areas:** `src/modules/Ultrastar/ultrastar_writer.py`, `pytest/modules/UltraStar/test_ultrastar_writer.py`, `pytest/fixtures/chart_regression/`, `docs/options.md`
+- **Areas:** `src/modules/Ultrastar/ultrastar_writer.py`, `pytest/modules/UltraStar/test_ultrastar_writer.py`, `pytest/test_chart_regression.py`, `pytest/fixtures/chart_regression/`, `docs/options.md`
 - **Changes charts:** yes — the lines of the charts, not their notes
 - **Needs the owner:** agrees to every benchmark run on the GPU PC (CLAUDE.md, "Benchmarks are asked for"); decides on the comparison, and whether the result is offered to MrDix
 
@@ -853,9 +853,10 @@ hand-made charts). The owner keeps it and wants the precision won back
 (2026-12-12).
 
 - The thresholds of `_split_lines_at_pauses` are tried on the full set
-  against the newest baseline: `_SPLIT_PAUSE_S` (0.25 s), `_SPLIT_LONG_LINE_S`
-  (3 s), `_SPLIT_MIN_PIECE_S` (0.4 s) and `_SPLIT_MIDDLE_WEIGHT_S`, a few
-  values each; the aim is `line_start_precision_500_pct` near 77 again,
+  against the newest baseline (U9's own runs, with a precision of 67.0,
+  unless a later step wrote a newer one): `_SPLIT_PAUSE_S` (0.25 s),
+  `_SPLIT_LONG_LINE_S` (3 s), `_SPLIT_MIN_PIECE_S` (0.4 s) and
+  `_SPLIT_MIDDLE_WEIGHT_S` (0.4 s), a few values each; the aim is `line_start_precision_500_pct` near 77 again,
   most of the gain of `line_start_500_pct` kept, and `line_count_ratio` near
   1. A run takes about 4 h (less with T6's jobs, when it is done), so the
   values are chosen with the owner before each run.
@@ -867,7 +868,9 @@ hand-made charts). The owner keeps it and wants the precision won back
   fork's changes, with the comparison of his 100 songs where he can run it.
 
 Done when the owner has chosen values (or kept MrDix's) on the numbers, the
-C1 copies and the docs match them, and the full suite passes.
+C1 copies and the docs match them (the "Line Splitting" section of
+`docs/options.md` with the new thresholds and this fork's numbers, MrDix's
+100-song figures named as his), and the full suite passes.
 
 ### U3 · A silence split keeps the word whole (upstream #338)
 

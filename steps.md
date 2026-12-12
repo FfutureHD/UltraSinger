@@ -79,6 +79,7 @@ flowchart LR
   S3 --> N6c
   S3 --> V1
   U11 --> V1
+  U11 --> T6 --> T7
 ```
 
 T4 depends on nothing; it runs alone (see the step).
@@ -471,6 +472,66 @@ claim it while another claimed step has `README.md` in its areas.
 
 A type checker in CI for the files that new steps add (C3, C4, …), not for
 the old code.
+
+### T6 · Benchmark songs converted in parallel, as an option
+
+- **Status:** todo
+- **Depends on:** U11
+- **Areas:** `tools/chart_benchmark.py`, `tools/remote_benchmark.py`, `pytest/tools/`, `docs/chart-benchmark.md`, `docs/benchmark-baseline.md`
+- **Changes charts:** no
+- **Needs the owner:** agrees to the test runs on the GPU PC (CLAUDE.md, "Benchmarks are asked for")
+
+A benchmark converts one song after the other, each in a process of its own,
+and the GPU is busy for about 35-45 s of the 150 s a song takes: the rest is
+the start of the process, the song lookup, loading the models and work on one
+CPU core. `chart_benchmark.py convert --jobs N` runs N conversions at once,
+started about a minute apart so that they are at different stages;
+`remote_benchmark.py run` passes it on. `--jobs 1` (the default) converts as
+now; the owner chooses per run (asked for on 2026-12-12). With 3 jobs the full
+set might take 1.5-2 h instead of 4.2 h (unmeasured).
+
+- What the pipeline chooses by the free GPU memory is fixed in a parallel
+  run: `--transcriber auto` takes Qwen3-ASR only with 5 GB or more free, else
+  Whisper, and Whisper's batch size scales with it. Otherwise a song's chart
+  would depend on what the other jobs hold.
+- A job starts only when the RAM (about 4.2 GB per conversion) and the GPU
+  memory allow it; the GPU is the owner's everyday GPU.
+- After U11: MrDix's #239 makes all UltraSinger processes share one pace for
+  the song lookup. Without it N jobs ask MusicBrainz N times as often, and a
+  refused lookup changes the name the lyrics are searched by.
+- Per-song conversion times do not compare between a parallel run and a
+  serial one: the report says how many jobs ran and gives the total time.
+
+Done when a few songs of the full set give byte-identical charts with
+`--jobs 3` and `--jobs 1` on the GPU PC, the option is documented and tested,
+and the full suite passes.
+
+### T7 · Benchmark songs converted with the models kept loaded, as an option
+
+- **Status:** todo
+- **Depends on:** T6
+- **Areas:** `tools/chart_benchmark.py`, `src/UltraSinger.py`, `src/modules/Audio/`, `src/modules/Speech_Recognition/`, `pytest/`, `docs/chart-benchmark.md`
+- **Changes charts:** no
+- **Needs the owner:** agrees to the test runs on the GPU PC (CLAUDE.md, "Benchmarks are asked for")
+
+Each song's process imports PyTorch again and loads every model again
+(Mel-Band RoFormer about 4 s, Qwen3-ASR about 8 s, SwiftF0, the phoneme
+model), and the pipeline frees each model after its stage. A worker mode of
+`chart_benchmark.py convert` converts many songs in one process and keeps the
+models loaded, perhaps 20-40 s less per song (unmeasured). It is a toggle, off
+by default: a process per song stays the default, as it is the safer one
+(the owner, 2026-12-12; T6 comes first for that reason). It combines with
+T6's jobs.
+
+- Everything a song leaves behind is reset before the next: the settings
+  object, the caches of the modules (e.g. `ptakf_refit`'s `lru_cache`).
+- A song that crashes or times out does not end the run: the worker is
+  started again.
+- The models kept loaded stay within a GPU memory budget.
+
+Done when a few songs of the full set give byte-identical charts with the
+worker and with a process per song, the C1 test passes through the worker
+too, the option is documented and tested, and the full suite passes.
 
 ---
 

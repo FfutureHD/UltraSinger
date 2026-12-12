@@ -708,7 +708,7 @@ owner's yes (`Model: Opus`).
 
 ### U9 · MrDix's line splitting merged in
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** U8, S3
 - **Areas:** `src/UltraSinger.py`, `src/Settings.py`, `src/modules/options.py`, `src/modules/Ultrastar/ultrastar_writer.py`, `src/modules/Ultrastar/coverter/ultrastar_txt_converter.py`, `src/gui/config.py`, `src/gui/settings_tab.py`, `src/gui/ultrasinger_runner.py`, `pytest/test_UltraSinger.py`, `pytest/modules/test_options.py`, `pytest/modules/UltraStar/test_ultrastar_writer.py`, `pytest/gui/test_line_splitting_widget.py`, `pytest/fixtures/chart_regression/`, `README.md`
 - **Changes charts:** yes — the lines of the charts, not their notes

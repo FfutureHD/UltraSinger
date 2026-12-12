@@ -1468,6 +1468,20 @@ class TestDuetCharts(unittest.TestCase):
                          ["a0", "a1", "a2", "a3", "56", "a4", "a5", "a6", "a7"])
         self.assertFalse([line for line in second if line.startswith("-")])
 
+    def test_each_part_gives_its_notes_without_lyrics_lines_of_their_own(self):
+        # B holds a run of notes without lyrics while A sings on without a pause:
+        # the run gets lines of its own in B's part, A's line is not cut by it
+        segments = [MidiSegment("C4", 0.3 * k, 0.3 * k + 0.3, f"a{k} ", part=1) for k in range(6)] \
+            + [MidiSegment("D4", 0.0, 0.3, "b0 ", part=2),
+               MidiSegment("E4", 0.6, 0.9, "~ ", "F", no_lyrics=True, part=2),
+               MidiSegment("E4", 0.9, 1.2, "~ ", "F", no_lyrics=True, part=2),
+               MidiSegment("D4", 1.5, 1.8, "b1 ", part=2)]
+        lines = self._write(segments).splitlines()
+        first, second = lines[lines.index("P1"):lines.index("P2")], lines[lines.index("P2"):]
+        self.assertFalse([line for line in first if line.startswith("-")])
+        self.assertEqual([line.split()[0] for line in second if line.startswith((":", "F", "-"))],
+                         [":", "-", "F", "F", "-", ":"])
+
 
 if __name__ == "__main__":
     unittest.main()

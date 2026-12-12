@@ -1058,8 +1058,12 @@ by default. Today duet parts count as backing vocals.
 
 The design document still says "draft". Compare what is built with it, close
 the gaps, and benchmark remote speech-to-text, with both providers (the
-OpenAI-compatible one and U8's hosted model), against local transcription on
-the CPU set.
+hosted model, the default since U11 and the GUI's preset, and the
+OpenAI-compatible one, which a key of its own alone still keeps), against
+local transcription on the CPU set. The benchmark also checks what the
+help button of the GUI's Remote Speech-to-Text card says (the hosted model
+gives the "best results in our tests"); when the numbers disagree, the help
+text is corrected.
 
 ### N4 · Progress in long steps
 

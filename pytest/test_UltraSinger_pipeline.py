@@ -1287,7 +1287,6 @@ class TestCoverOfLiveVideoUrl(unittest.TestCase):
             with patch.object(us.settings, "input_file_path", source), \
                     patch.object(us.settings, "output_folder_path", folder), \
                     patch.object(us.settings, "ignore_audio", False), \
-                    patch.object(us.settings, "input_file_is_ultrastar_txt", False), \
                     patch.object(us.settings, "video_url", video_url), \
                     patch("modules.Audio.video_platform.get_video_info",
                           **({"side_effect": info} if isinstance(info, Exception) else {"return_value": info})), \

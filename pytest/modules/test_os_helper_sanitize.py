@@ -169,7 +169,7 @@ class TestRememberedNameOfLocalFile:
             source.write_bytes(b"ID3")
             monkeypatch.setattr(us.settings, "input_file_path", str(source))
             _, folder, _, media_info = us.infos_from_audio_video_input_file(
-                "Song Title", "Some Artist", video_title="Song Title - Some Artist", duration=200.0,
+                us.settings, "Song Title", "Some Artist", video_title="Song Title - Some Artist", duration=200.0,
                 video_id="vid1")
             names.append((media_info.artist, media_info.title, media_info.year))
         assert names == [("Some Artist", "Song Title", "1999")] * 2

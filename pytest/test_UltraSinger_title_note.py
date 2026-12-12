@@ -79,7 +79,7 @@ class TestFileInput:
         monkeypatch.setattr(us.settings, "input_file_path", str(source))
         monkeypatch.setattr(us.settings, "output_folder_path", str(tmp_path / "out"))
         monkeypatch.setattr(us.settings, "title_note", NOTE)
-        basename, folder, audio_path, media_info = us.infos_from_audio_video_input_file()
+        basename, folder, audio_path, media_info = us.infos_from_audio_video_input_file(us.settings)
         assert basename == "Artist - Title [confidence on]"
         assert os.path.basename(folder) == "Artist - Title [confidence on]"
         assert audio_path == os.path.join(folder, "Artist - Title [confidence on].mp3")
@@ -118,7 +118,7 @@ class TestVideoInput:
         monkeypatch.setattr(us.settings, "title_note", NOTE)
         download = MagicMock(return_value=("b", "f", "a", MediaInfo(title="Title", artist="Artist")))
         monkeypatch.setattr(us, "download_from_video_platform", download)
-        us.InitProcessData()
+        us.InitProcessData(us.settings)
         assert download.call_args.kwargs["title_note"] == NOTE
 
 
@@ -195,13 +195,12 @@ class TestChartTitle:
         process_data = ProcessData()
         process_data.basename = "Artist - Title [confidence on]"
         process_data.media_info = self._media()
-        us.CreateUltraStarTxt(process_data)
+        us.CreateUltraStarTxt(process_data, us.settings)
         assert writer.call_args.kwargs["title_note"] == NOTE
         assert writer.call_args.args[3].title == "Title"
 
     def test_the_repitch_passes_the_noted_title(self, monkeypatch, tmp_path):
         monkeypatch.setattr(us.settings, "title_note", NOTE)
-        monkeypatch.setattr(us.settings, "ignore_audio", True)
         monkeypatch.setattr(us.settings, "create_karaoke", False)
         monkeypatch.setattr(us.settings, "use_separated_vocal", False)
         monkeypatch.setattr(us.settings, "write_metadata_tags", False)
@@ -214,7 +213,8 @@ class TestChartTitle:
         chart = UltrastarTxtValue()
         chart.title = "Title"
         process_data.parsed_file = chart
-        us.CreateUltraStarTxt(process_data)
+        process_data.ignore_audio = True
+        us.CreateUltraStarTxt(process_data, us.settings)
         assert writer.call_args.kwargs["title"] == "Title [confidence on]"
 
 
@@ -227,19 +227,19 @@ class TestLookupsKeepTheCleanTitle:
         process_data.process_data_paths.whisper_audio_path = "x.wav"
         monkeypatch.setattr(us, "audio_length", lambda path: 200.0)
         with patch("modules.lyrics_sources.find_song_lyrics", return_value=None) as find:
-            us._lookup_lyrics(process_data)
+            us._lookup_lyrics(process_data, us.settings)
         assert find.call_args.args[:2] == ("Artist", "Title")
 
 
 class TestInfoFile:
     def test_the_note_is_in_the_info_file(self, monkeypatch, tmp_path):
         monkeypatch.setattr(us.settings, "title_note", NOTE)
-        us._write_settings_info_file(str(tmp_path), None, None)
+        us._write_settings_info_file(ProcessData(output_folder_path=str(tmp_path)), us.settings, None, None)
         text = (tmp_path / "ultrasinger_parameter.info").read_text(encoding="utf-8")
         assert "Title note:               [confidence on]" in text
 
     def test_no_line_without_a_note(self, tmp_path):
-        us._write_settings_info_file(str(tmp_path), None, None)
+        us._write_settings_info_file(ProcessData(output_folder_path=str(tmp_path)), us.settings, None, None)
         assert "Title note" not in (tmp_path / "ultrasinger_parameter.info").read_text(encoding="utf-8")
 
 
@@ -327,7 +327,7 @@ class TestMetadataTagsOfATxtInput:
         audio = tmp_path / "song.mp3"
         audio.write_bytes(b"ID3")
         (tmp_path / "chart cover.jpg").write_bytes(b"jpg")
-        monkeypatch.setattr(us.settings, "output_folder_path", str(tmp_path))
+        song_folder = str(tmp_path)
         process_data = ProcessData()
         process_data.basename = "Artist - Title [confidence on]"
         process_data.media_info = MediaInfo(title="Title", artist="Artist", audio_extension="mp3")
@@ -338,7 +338,8 @@ class TestMetadataTagsOfATxtInput:
         tagged = []
         monkeypatch.setattr("modules.Audio.metadata_writer.write_metadata_to_audio",
                             lambda path, **kwargs: tagged.append((path, kwargs)) or True)
-        us._write_metadata_tags(process_data)
+        process_data.output_folder_path = song_folder
+        us._write_metadata_tags(process_data, us.settings)
         assert [path for path, _ in tagged] == [str(audio)]
         assert tagged[0][1]["title"] == "Title"
         assert tagged[0][1]["cover_image_path"] == str(tmp_path / "chart cover.jpg")
@@ -349,7 +350,7 @@ class TestMetadataTagsOfATxtInput:
         outside.write_bytes(b"ID3")
         folder = tmp_path / "out"
         folder.mkdir()
-        monkeypatch.setattr(us.settings, "output_folder_path", str(folder))
+        song_folder = str(folder)
         process_data = ProcessData()
         process_data.basename = "Artist - Title"
         process_data.media_info = MediaInfo(title="Title", artist="Artist", audio_extension="mp3")
@@ -357,7 +358,8 @@ class TestMetadataTagsOfATxtInput:
         tagged = []
         monkeypatch.setattr("modules.Audio.metadata_writer.write_metadata_to_audio",
                             lambda path, **kwargs: tagged.append(path) or True)
-        us._write_metadata_tags(process_data)
+        process_data.output_folder_path = song_folder
+        us._write_metadata_tags(process_data, us.settings)
         assert tagged == []
 
     @pytest.mark.parametrize("cover", ["../private.jpg", "sub/../../private.jpg", "."])
@@ -367,7 +369,7 @@ class TestMetadataTagsOfATxtInput:
         folder.mkdir()
         audio = folder / "song.mp3"
         audio.write_bytes(b"ID3")
-        monkeypatch.setattr(us.settings, "output_folder_path", str(folder))
+        song_folder = str(folder)
         process_data = ProcessData()
         process_data.basename = "Artist - Title [x]"
         process_data.media_info = MediaInfo(title="Title", artist="Artist", audio_extension="mp3")
@@ -378,7 +380,8 @@ class TestMetadataTagsOfATxtInput:
         tagged = []
         monkeypatch.setattr("modules.Audio.metadata_writer.write_metadata_to_audio",
                             lambda path, **kwargs: tagged.append(kwargs) or True)
-        us._write_metadata_tags(process_data)
+        process_data.output_folder_path = song_folder
+        us._write_metadata_tags(process_data, us.settings)
         assert len(tagged) == 1
         assert all("private" not in str(value) for value in tagged[0].values())
         assert tagged[0].get("cover_image_path") is None
@@ -389,7 +392,7 @@ class TestMetadataTagsOfATxtInput:
         (folder / "covers" / "front.jpg").write_bytes(b"jpg")
         audio = folder / "song.mp3"
         audio.write_bytes(b"ID3")
-        monkeypatch.setattr(us.settings, "output_folder_path", str(folder))
+        song_folder = str(folder)
         process_data = ProcessData()
         process_data.basename = "Artist - Title [x]"
         process_data.media_info = MediaInfo(title="Title", artist="Artist", audio_extension="mp3")
@@ -400,7 +403,8 @@ class TestMetadataTagsOfATxtInput:
         tagged = []
         monkeypatch.setattr("modules.Audio.metadata_writer.write_metadata_to_audio",
                             lambda path, **kwargs: tagged.append(kwargs) or True)
-        us._write_metadata_tags(process_data)
+        process_data.output_folder_path = song_folder
+        us._write_metadata_tags(process_data, us.settings)
         assert os.path.samefile(tagged[0]["cover_image_path"], folder / "covers" / "front.jpg")
 
 

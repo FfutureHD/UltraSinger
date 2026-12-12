@@ -53,7 +53,8 @@ def _same(argv: list[str]) -> None:
 # Options made after the legacy parser was frozen: it does not know them (they have tests of their own)
 NEWER_FLAGS = {"--romanize", "--disable_chart_confidence", "--chart_confidence_model",
                "--remote_stt_provider", "--remote_stt_gemini_model", "--remote_stt_gemini_api_key",
-               "--disable_line_splitting"}
+               "--disable_line_splitting", "--title_note", "--disable_notes_without_lyrics",
+               "--disable_held_note_joining"}
 # the short ones are -a (does nothing now), -m, -v and the two of the input
 FLAGS = [flag for option in options.OPTIONS for flag in option.flags if flag != "-a" and flag not in NEWER_FLAGS]
 
@@ -105,10 +106,12 @@ def test_chart_confidence_is_on_by_default_and_takes_a_model_file():
 def test_remote_stt_provider_and_its_model():
     _outcome(init_settings, ["-i", "a.mp3"])
     assert (cli_settings.remote_stt_provider, cli_settings.remote_stt_gemini_model) == (
-        "openai-compatible", "gemini-flash-latest")
+        "gemini", "gemini-flash-latest")
+    assert not cli_settings.remote_stt_provider_given
     _outcome(init_settings, ["-i", "a.mp3", "--remote_stt_provider", " Gemini ",
                              "--remote_stt_gemini_model", "models/gemini-2.5-flash"])
     assert (cli_settings.remote_stt_provider, cli_settings.remote_stt_gemini_model) == ("gemini", "gemini-2.5-flash")
+    assert cli_settings.remote_stt_provider_given
     # (an empty model id is the default one)
     _outcome(init_settings, ["-i", "a.mp3", "--remote_stt_gemini_model", ""])
     assert cli_settings.remote_stt_gemini_model == "gemini-flash-latest"
@@ -116,6 +119,21 @@ def test_remote_stt_provider_and_its_model():
         with pytest.raises(UsageError):
             init_settings(["-i", "a.mp3", *argv])
     _outcome(init_settings, ["-i", "a.mp3"])  # the settings are the defaults again
+
+
+def test_notes_without_lyrics_and_joined_holds_are_on_by_default():
+    _outcome(init_settings, ["-i", "a.mp3"])
+    assert (cli_settings.notes_without_lyrics, cli_settings.join_held_repeats) == (True, True)
+    _outcome(init_settings, ["-i", "a.mp3", "--disable_notes_without_lyrics", "--disable_held_note_joining"])
+    assert (cli_settings.notes_without_lyrics, cli_settings.join_held_repeats) == (False, False)
+    _outcome(init_settings, ["-i", "a.mp3"])  # the settings are the defaults again
+
+
+def test_the_title_note_is_cleaned_and_empty_is_none():
+    _outcome(init_settings, ["-i", "a.mp3", "--title_note", "  [live\n 1999]  "])
+    assert cli_settings.title_note == "[live 1999]"
+    _outcome(init_settings, ["-i", "a.mp3", "--title_note", "  "])
+    assert cli_settings.title_note is None
 
 
 @pytest.mark.parametrize("prefix", sorted(_unique_prefixes()))
@@ -255,7 +273,8 @@ def test_retired_and_deprecated_options_stay_out_of_the_help():
     ({"disable_chart_confidence": True}, "--disable_chart_confidence", ["--disable_chart_confidence"]),
     ({"disable_chart_confidence": False}, "--disable_chart_confidence", []),
     ({"remote_stt_provider": "gemini"}, "--remote_stt_provider", ["--remote_stt_provider", "gemini"]),
-    ({"remote_stt_provider": "openai-compatible"}, "--remote_stt_provider", []),
+    ({"remote_stt_provider": "openai-compatible"}, "--remote_stt_provider",
+     ["--remote_stt_provider", "openai-compatible"]),
     ({}, "--remote_stt_provider", []),
     ({"remote_stt_gemini_model": "gemini-2.5-flash"}, "--remote_stt_gemini_model",
      ["--remote_stt_gemini_model", "gemini-2.5-flash"]),
@@ -263,6 +282,15 @@ def test_retired_and_deprecated_options_stay_out_of_the_help():
     ({"disable_line_splitting": True}, "--disable_line_splitting", ["--disable_line_splitting"]),
     ({"disable_line_splitting": False}, "--disable_line_splitting", []),
     ({}, "--disable_line_splitting", []),
+    ({"title_note": "[confidence on]"}, "--title_note", ["--title_note", "[confidence on]"]),
+    ({"title_note": ""}, "--title_note", []),
+    ({}, "--title_note", []),
+    ({"disable_notes_without_lyrics": True}, "--disable_notes_without_lyrics", ["--disable_notes_without_lyrics"]),
+    ({"disable_notes_without_lyrics": False}, "--disable_notes_without_lyrics", []),
+    ({}, "--disable_notes_without_lyrics", []),
+    ({"disable_held_note_joining": True}, "--disable_held_note_joining", ["--disable_held_note_joining"]),
+    ({"disable_held_note_joining": False}, "--disable_held_note_joining", []),
+    ({}, "--disable_held_note_joining", []),
 ])
 def test_gui_args(config, flag, expected):
     assert options.gui_args(config, flag) == expected

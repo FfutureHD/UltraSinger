@@ -88,7 +88,7 @@ class TestMissingKey:
         process_data.process_data_paths.whisper_audio_path = "x.wav"
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            result, _ = us._transcribe_remote(process_data, "given")
+            result, _ = us._transcribe_remote(process_data, us.settings, "given")
         assert result is None
         assert "no API key configured for gemini" in out.getvalue()
         assert "--remote_stt_gemini_api_key" in out.getvalue()
@@ -110,7 +110,7 @@ class TestEndpointKeptForItsKey:
     def _option_line(self) -> str:
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            us._print_remote_stt_option()
+            us._print_remote_stt_option(us.settings)
         return out.getvalue()
 
     def test_only_the_endpoint_key_keeps_the_endpoint(self):
@@ -256,7 +256,10 @@ class TestWhenAudioIsSent:
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             print_help()
-        readme = (Path(__file__).resolve().parents[2] / "README.md").read_text(encoding="utf-8")
+        docs = Path(__file__).resolve().parents[2] / "docs"
+        # (the help's text in the command line reference, the provider's in the experimental features)
+        readme = "\n".join((docs / name).read_text(encoding="utf-8")
+                           for name in ("cli-reference.md", "experimental-features.md"))
         for text in (out.getvalue(), readme):
             assert "when no found lyrics make the notes" not in text
             assert "never asked when synced lyrics make" not in text

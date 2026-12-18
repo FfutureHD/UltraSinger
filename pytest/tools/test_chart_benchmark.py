@@ -759,6 +759,86 @@ class TestConvertSong:
         assert len(calls) == 1  # second call resumed from result.json
 
 
+class TestNamesFrom:
+    """convert --names-from: each song is named as another label's run named it."""
+
+    def _work(self, tmp_path, headers=("#ARTIST:Some Artist", "#TITLE:Some Title", "#YEAR:1999",
+                                         "#GENRE:Pop, Rock"), result_extra=None):
+        work = tmp_path / "work"
+        media = tmp_path / "lib" / "Artist - Title.mp3"
+        media.parent.mkdir(parents=True)
+        media.write_bytes(b"x")
+        (work / "runs" / "base" / "song_001").mkdir(parents=True)
+        (work / "songs.json").write_text(json.dumps([{"id": "song_001", "media": str(media),
+                                                      "audio": str(media)}]), encoding="utf-8")
+        chart = work / "runs" / "base" / "song_001" / "out" / "A - T.txt"
+        chart.parent.mkdir(parents=True)
+        chart.write_text("\n".join([*headers, "#BPM:120", ": 0 1 60 la", "E"]), encoding="utf-8")
+        result = {"returncode": 0, "txt": str(chart), **(result_extra or {})}
+        (work / "runs" / "base" / "song_001" / "result.json").write_text(json.dumps(result), encoding="utf-8")
+        return work
+
+    def _convert(self, monkeypatch, work, *argv):
+        seen = []
+
+        def fake_convert(song, run_dir, extra_args, python, keep_audio, timeout, names_from, name_args):
+            seen.append((extra_args, names_from, name_args))
+            return {"returncode": 0, "seconds": 0, "txt": None}
+        monkeypatch.setattr(cb, "convert_song", fake_convert)
+        cb.main(["convert", str(work), "--label", "branch", *argv])
+        return seen
+
+    def test_the_name_of_the_chart(self, tmp_path):
+        work = self._work(tmp_path)
+        assert cb.song_name_args(work / "runs" / "base" / "song_001") == [
+            "--song_artist", "Some Artist", "--song_title", "Some Title", "--song_year", "1999",
+            "--song_genre", "Pop, Rock"]
+
+    def test_without_year_and_genres(self, tmp_path):
+        work = self._work(tmp_path, headers=("#TITLE:Some Title", "#ARTIST:A - B"))
+        assert cb.song_name_args(work / "runs" / "base" / "song_001") == [
+            "--song_artist", "A - B", "--song_title", "Some Title"]
+
+    def test_no_chart_no_name(self, tmp_path):
+        work = self._work(tmp_path)
+        assert cb.song_name_args(work / "runs" / "base" / "song_002") is None
+        no_title = self._work(tmp_path / "other", headers=("#ARTIST:Some Artist",))
+        assert cb.song_name_args(no_title / "runs" / "base" / "song_001") is None
+
+    def test_convert_hands_the_name_over(self, tmp_path, monkeypatch):
+        seen = self._convert(monkeypatch, self._work(tmp_path), "--names-from", "base")
+        assert seen == [([], "base", ["--song_artist", "Some Artist", "--song_title", "Some Title",
+                                      "--song_year", "1999", "--song_genre", "Pop, Rock"])]
+
+    def test_without_it_the_song_is_looked_up(self, tmp_path, monkeypatch):
+        assert self._convert(monkeypatch, self._work(tmp_path)) == [([], None, None)]
+
+    @pytest.mark.parametrize("argv, message", [
+        (["--names-from", "branch"], "its own label"),
+        (["--names-from", "missing"], "no runs of that label"),
+        (["--names-from", "base", "--args", "--title_note x"], "--title_note"),
+    ])
+    def test_refused(self, tmp_path, monkeypatch, argv, message):
+        with pytest.raises(SystemExit, match=message):
+            self._convert(monkeypatch, self._work(tmp_path), *argv)
+
+    def test_a_label_made_with_a_title_note_is_refused(self, tmp_path, monkeypatch):
+        work = self._work(tmp_path, result_extra={"args": ["--title_note", "[x]"]})
+        with pytest.raises(SystemExit, match="made with --title_note"):
+            self._convert(monkeypatch, work, "--names-from", "base")
+
+    def test_the_result_records_the_arguments_and_the_label(self, tmp_path, monkeypatch):
+        def fake_run(cmd, **kwargs):
+            return cb.subprocess.CompletedProcess(cmd, 0, "ok", "")
+        monkeypatch.setattr(cb.subprocess, "run", fake_run)
+        song = {"id": "song_001", "media": str(tmp_path / "a.mp3"), "audio": str(tmp_path / "a.mp3")}
+        (tmp_path / "a.mp3").write_bytes(b"x")
+        res = cb.convert_song(song, tmp_path / "run", ["--x"], "python", names_from="base",
+                              name_args=["--song_artist", "A", "--song_title", "T"])
+        assert res["args"] == ["--x"] and res["names_from"] == "base"
+        res = cb.convert_song(song, tmp_path / "run2", [], "python", names_from="base", name_args=None)
+        assert res["names_from"] is None  # no chart in base: looked up
+
 class TestInputName:
     def _song(self, tmp_path, headers):
         txt = tmp_path / "ref.txt"

@@ -342,6 +342,26 @@ OPTIONS: tuple[Option, ...] = (
             "Not needed when -i is already a video URL.\n"
             "(--youtube_url is accepted as a deprecated alias.)"
         )),
+        Option("--song_artist", "song_artist", _or_none,
+               help=(
+            "The song's artist, with --song_title: the song is named as given instead of\n"
+            "being looked up in the song database (MusicBrainz), and gets no cover from it.\n"
+            "For a local audio or video file only, not with --video_url or --title_note.\n"
+            "The chart benchmark names a song so as the run it is compared with did"
+        )),
+        Option("--song_title", "song_title", _or_none,
+               help=(
+            "The song's title, with --song_artist (see there)"
+        )),
+        Option("--song_year", "song_year", _or_none,
+               help=(
+            "The song's year, with --song_artist and --song_title (written as #YEAR)"
+        )),
+        Option("--song_genre", "song_genre", _or_none,
+               help=(
+            "The song's genres, comma-separated, with --song_artist and --song_title\n"
+            "(written as #GENRE)"
+        )),
         Option("--yt_po_token", "yt_po_token", _text,
                help=(
             "GVS Proof-of-Origin token for yt-dlp (web.gvs). Without it the video\n"

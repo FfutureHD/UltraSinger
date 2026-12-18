@@ -138,7 +138,7 @@ from modules.options import (  # the old names of the option helpers stay import
 )
 from modules.os_helper import check_file_exists, get_unused_song_output_dir
 from modules.plot import create_plots
-from modules.musicbrainz_client import search_musicbrainz
+from modules.musicbrainz_client import SongInfo, search_musicbrainz
 from modules.sheet import create_sheet
 from modules.ProcessData import ProcessData, ProcessDataPaths, MediaInfo, failure_lines
 from modules.DeviceDetection.device_detection import (
@@ -2760,8 +2760,15 @@ def infos_from_audio_video_input_file(
             artist = basename_without_ext.split(" - ", 1)[0]
         title = file_title
 
-    song_info = search_musicbrainz(title, artist or None,
-                                   duration=duration or get_duration(settings.input_file_path))
+    if settings.song_title:
+        # The name as given (--song_artist and the others): no lookup, and no cover
+        print(f"{ULTRASINGER_HEAD} Song named as given: {blue_highlighted(settings.song_artist)} - "
+              f"{blue_highlighted(settings.song_title)}")
+        song_info = SongInfo(title=settings.song_title, artist=settings.song_artist,
+                             year=settings.song_year, genres=settings.song_genre)
+    else:
+        song_info = search_musicbrainz(title, artist or None,
+                                       duration=duration or get_duration(settings.input_file_path))
     if video_id:
         from modules.song_name_memory import with_memory
         song_info = with_memory(video_id, song_info)
@@ -3000,6 +3007,7 @@ def init_settings(argv: list[str]) -> Settings:
     if not settings.input_file_path and not settings.interactive_mode:
         raise UsageError(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} no input given: use -i with an audio or "
               f"video file, an UltraStar .txt or a video link (see -h for the options)")
+    _check_song_name(settings)
 
     if settings.output_folder_path == "":
         if is_url(settings.input_file_path):
@@ -3009,6 +3017,31 @@ def init_settings(argv: list[str]) -> Settings:
         settings.output_folder_path = os.path.join(dirname, "output")
 
     return settings
+
+
+def _check_song_name(settings: Settings) -> None:
+    """A UsageError when the song's name is given (--song_artist and the
+    others) where it cannot be used: without both artist and title, or with
+    an input that is not a local audio or video file, --video_url or
+    --title_note (whose note a name read from a chart's #TITLE already has)."""
+    given = [flag for flag, value in (("--song_artist", settings.song_artist), ("--song_title", settings.song_title),
+                                      ("--song_year", settings.song_year), ("--song_genre", settings.song_genre))
+             if value]
+    if not given:
+        return
+    if not (settings.song_artist and settings.song_title):
+        problem = "needs both --song_artist and --song_title"
+    elif settings.input_file_path and (is_url(settings.input_file_path)
+                                       or settings.input_file_path.lower().endswith(".txt")):
+        problem = "is only for a local audio or video file"
+    elif settings.video_url:
+        problem = "cannot be used with --video_url, whose video names the song"
+    elif settings.title_note:
+        problem = "cannot be used with --title_note"
+    else:
+        return
+    raise UsageError(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} the song's name ({', '.join(given)}) "
+                     f"{problem} (see -h for the options)")
 
 
 def _print_remote_stt_option(settings: Settings) -> None:

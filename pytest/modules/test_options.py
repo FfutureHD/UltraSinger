@@ -54,7 +54,7 @@ def _same(argv: list[str]) -> None:
 NEWER_FLAGS = {"--romanize", "--disable_chart_confidence", "--chart_confidence_model",
                "--remote_stt_provider", "--remote_stt_gemini_model", "--remote_stt_gemini_api_key",
                "--disable_line_splitting", "--title_note", "--disable_notes_without_lyrics",
-               "--disable_held_note_joining"}
+               "--disable_held_note_joining", "--song_artist", "--song_title", "--song_year", "--song_genre"}
 # the short ones are -a (does nothing now), -m, -v and the two of the input
 FLAGS = [flag for option in options.OPTIONS for flag in option.flags if flag != "-a" and flag not in NEWER_FLAGS]
 

@@ -17,7 +17,14 @@ import pytest
 # The tool is a standalone script in tools/ — import its internals directly
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 
-from library_rescore import CSV_FIELDS, append_result, find_song_dirs, load_existing_results, run, score_medium
+from library_rescore import (  # noqa: E402
+    CSV_FIELDS,
+    append_result,
+    find_song_dirs,
+    load_existing_results,
+    run,
+    score_medium,
+)
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────

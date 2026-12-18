@@ -31,4 +31,4 @@ jobs:
 
     - name: Analysing the code with pylint
       # The files by name: the folder pytest/ would be read as the package pytest
-      run: uv run pylint $(git ls-files '*.py')
+      run: uv run --no-sync pylint $(git ls-files '*.py')

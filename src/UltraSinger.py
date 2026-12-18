@@ -1,6 +1,4 @@
 """UltraSinger uses AI to automatically create UltraStar song files"""
-# pylint: disable=unused-import
-# (names imported here that nothing in this file uses stay importable from it, as upstream's code and the tests have them)
 
 import copy
 import importlib.util
@@ -32,6 +30,9 @@ import soundfile as sf
 from packaging import version
 
 from modules import os_helper
+# pylint: disable=unused-import
+# (names imported here that nothing in this file uses stay importable from it,
+# as upstream's code and the tests have them)
 from modules.init_interactive_mode import init_settings_interactive
 from modules.Audio.denoise import denoise_vocal_audio
 from modules.Audio.separation import (
@@ -156,6 +157,7 @@ from modules.ffmpeg_helper import (
 )
 
 from Settings import Settings
+# pylint: enable=unused-import
 
 settings = Settings()
 

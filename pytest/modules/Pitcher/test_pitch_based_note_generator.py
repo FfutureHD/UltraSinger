@@ -1,6 +1,5 @@
 """Tests for pitch-based note generation."""
 
-
 from src.modules.Midi.MidiSegment import MidiSegment
 from src.modules.Pitcher.pitched_data import PitchedData
 from src.modules.Speech_Recognition.TranscribedData import TranscribedData

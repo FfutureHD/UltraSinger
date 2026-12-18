@@ -4,7 +4,10 @@ import pytest
 
 from src.modules.Midi.MidiSegment import MidiSegment
 from src.modules.Pitcher.pitched_data import PitchedData
-from src.modules.Pitcher.pitch_change_splitter import split_notes_at_pitch_changes, _merge_short_fragments
+from src.modules.Pitcher.pitch_change_splitter import (
+    split_notes_at_pitch_changes,
+    _merge_short_fragments,
+)
 
 
 def _make_pitched_data(

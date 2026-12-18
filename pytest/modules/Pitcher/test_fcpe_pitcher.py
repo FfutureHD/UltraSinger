@@ -6,7 +6,6 @@ from unittest.mock import patch, MagicMock
 import numpy as np
 
 
-
 class TestFcpePitcherOutput(unittest.TestCase):
     """Test FCPE pitcher produces valid PitchedData."""
 

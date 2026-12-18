@@ -65,6 +65,50 @@ class TestMergeSyllableSegmentsDefault(unittest.TestCase):
         with self.assertRaises(ValueError):
             merge_syllable_segments(midi, data, BPM)
 
+    def test_tilde_ending_earlier_keeps_previous_end(self):
+        """A merged ~ that ends before the note before it never shortens that note."""
+        data = [
+            _td("hel", 0.0, 1.0, is_hyphen=True, is_word_end=False),
+            _td("~", 0.5, 0.75, is_hyphen=True, is_word_end=False),
+        ]
+        midi = [
+            _ms("C4", 0.0, 1.0, "hel"),
+            _ms("C4", 0.5, 0.75, "~"),
+        ]
+        result_midi, result_data = merge_syllable_segments(midi, data, BPM)
+        self.assertEqual(len(result_midi), 1)
+        self.assertAlmostEqual(result_midi[0].end, 1.0)
+        self.assertAlmostEqual(result_data[0].end, 1.0)
+
+    def test_same_pitch_syllable_ending_earlier_keeps_previous_end(self):
+        data = [
+            _td("hel", 0.0, 1.0, is_hyphen=True, is_word_end=False),
+            _td("lo ", 0.5, 0.75, is_hyphen=True, is_word_end=True),
+        ]
+        midi = [
+            _ms("C4", 0.0, 1.0, "hel"),
+            _ms("C4", 0.5, 0.75, "lo "),
+        ]
+        result_midi, result_data = merge_syllable_segments(midi, data, BPM)
+        self.assertEqual(len(result_midi), 1)
+        self.assertEqual(result_data[0].word, "hello ")
+        self.assertAlmostEqual(result_midi[0].end, 1.0)
+        self.assertAlmostEqual(result_data[0].end, 1.0)
+
+    def test_tilde_ending_before_previous_start_not_merged(self):
+        """Upstream #326: a merge to an end before the start would run the note backwards."""
+        data = [
+            _td("word", 1.0, 2.0, is_word_end=False),
+            _td("~", 0.5, 0.75, is_word_end=False),
+        ]
+        midi = [
+            _ms("C4", 1.0, 2.0, "word"),
+            _ms("C4", 0.5, 0.75, "~"),
+        ]
+        result_midi, _ = merge_syllable_segments(midi, data, BPM)
+        self.assertEqual([(1.0, 2.0), (0.5, 0.75)],
+                         [(segment.start, segment.end) for segment in result_midi])
+
 
 class TestMergeSyllableSegmentsPreserve(unittest.TestCase):
     """Tests for preserve_syllables=True (--syllable_split mode)."""
@@ -263,6 +307,40 @@ class TestAbsorbTildeSegments(unittest.TestCase):
         self.assertEqual(result_data[0].word, "hel")
         self.assertAlmostEqual(result_data[0].end, 0.3)
         self.assertEqual(result_data[1].word, "lo ")
+
+    def test_tilde_ending_earlier_keeps_previous_end(self):
+        data = [
+            _td("hel", 0.0, 1.0, is_hyphen=True, is_word_end=False),
+            _td("~", 0.5, 0.75, is_hyphen=True, is_word_end=False),
+        ]
+        midi = [
+            _ms("C4", 0.0, 1.0, "hel"),
+            _ms("E4", 0.5, 0.75, "~"),
+        ]
+        result_midi, result_data = _absorb_tilde_segments(midi, data)
+        self.assertEqual(len(result_data), 1)
+        self.assertAlmostEqual(result_midi[0].end, 1.0)
+        self.assertAlmostEqual(result_data[0].end, 1.0)
+
+    def test_tilde_ending_before_previous_start_dropped(self):
+        """Such a ~ is dropped, not merged; its line break and word end are kept."""
+        data = [
+            _td("word", 1.0, 2.0, is_word_end=False),
+            _td("~ ", 0.5, 0.75, is_word_end=True),
+        ]
+        data[1].line_break_after = True
+        midi = [
+            _ms("C4", 1.0, 2.0, "word"),
+            _ms("E4", 0.5, 0.75, "~ "),
+        ]
+        result_midi, result_data = _absorb_tilde_segments(midi, data)
+        self.assertEqual(len(result_data), 1)
+        self.assertEqual((result_midi[0].start, result_midi[0].end), (1.0, 2.0))
+        self.assertEqual((result_data[0].start, result_data[0].end), (1.0, 2.0))
+        self.assertEqual(result_data[0].word, "word ")
+        self.assertTrue(result_data[0].is_word_end)
+        self.assertTrue(result_data[0].line_break_after)
+        self.assertTrue(result_midi[0].line_break_after)
 
 
 if __name__ == "__main__":

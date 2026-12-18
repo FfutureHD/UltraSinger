@@ -10,6 +10,7 @@ import json
 import os
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -1415,3 +1416,131 @@ class TestCli:
         assert "song_001: +5.0" in out
         with pytest.raises(SystemExit, match="unknown metric"):
             cb.main(["compare", str(work), "base", "base", "--metric", "nope"])
+
+
+# ── duets, part by part ──────────────────────────────────────────────────────
+
+def _duet_lines(p2_shift=0, text="la", p2_words=None):
+    """P1 sings beats 20..110, P2 beats 28..118 (6 beats each, every 8), a pitch of its own each."""
+    p1 = [f": {20 + 8 * k} 6 {60 + k % 5} {text}" for k in range(12)]
+    p2 = [f": {28 + 8 * k} 6 {67 + p2_shift + k % 3} {(p2_words or [text] * 12)[k]}" for k in range(12)]
+    return ["P1", *p1, "P2", *p2]
+
+
+class TestDuetParts:
+    """Feature: two duets are compared part by part."""
+
+    def test_load_chart_gives_each_part_a_voice(self, tmp_path):
+        notes = cb.load_chart(_write_chart(tmp_path / "c.txt", _duet_lines(), gap="0"))
+        assert [n.voice for n in notes] == [0] * 12 + [1] * 12
+        assert cb.voices_of(notes) == [0, 1]
+        assert cb.voices_of(cb.load_chart(_write_chart(tmp_path / "s.txt", _note_lines(4)))) == [0]
+
+    def test_load_words_of_one_part(self, tmp_path):
+        p = _write_chart(tmp_path / "c.txt", ["P1", ": 0 2 60 one ", ": 4 2 60 two ", "P2", ": 0 2 62 three ",
+                                              ": 4 2 62 four"], gap="0")
+        assert [w.text for w in cb.load_words(p, part=1)] == ["one", "two"]
+        assert [w.text for w in cb.load_words(p, part=2)] == ["three", "four"]
+        assert len(cb.load_words(p)) == 4  # no part: every word, as before
+
+    def test_without_a_part_the_markers_are_ignored(self, tmp_path):
+        # as before parts were read: the words of both parts join as one track
+        p = _write_chart(tmp_path / "c.txt", ["P1", ": 0 2 60 one", "P2", ": 4 2 62 ~two"], gap="0")
+        assert [w.text for w in cb.load_words(p)] == ["onetwo"]
+        assert [w.text for w in cb.load_words(p, part=2)] == ["two"]
+
+    def test_voice_notes_and_lines_are_solo(self):
+        notes = [_note(0, 100, 60), replace(_note(200, 300, 62), voice=1)]
+        assert [(n.midi, n.voice) for n in cb.voice_notes(notes, 1)] == [(62, 0)]
+        lines = [cb.ChartLine([notes[0]], 0), cb.ChartLine([notes[1]], 1)]
+        assert [(line.start_ms, line.voice) for line in cb.voice_lines(lines, 1)] == [(200, 0)]
+
+    def test_pool_sums_counts_and_weighs_the_rest_by_reference_notes(self):
+        pooled = cb.pool_parts({1: {"ref_notes": 30, "gen_notes": 20, "chart_agreement_pct": 100.0, "x": None},
+                                2: {"ref_notes": 10, "gen_notes": 10, "chart_agreement_pct": 60.0, "x": None}})
+        assert pooled == {"ref_notes": 40, "gen_notes": 30, "chart_agreement_pct": 90.0, "x": None}
+
+    def test_pool_sums_word_counts_and_weighs_generated_numbers_by_generated_notes(self):
+        pooled = cb.pool_parts({1: {"ref_notes": 30, "gen_notes": 10, "ref_words": 100, "gen_words": 90,
+                                    "chart_precision_pct": 100.0, "median_line_ms_gen": 1000},
+                                2: {"ref_notes": 10, "gen_notes": 30, "ref_words": 80, "gen_words": 70,
+                                    "chart_precision_pct": 60.0, "median_line_ms_gen": 2000}})
+        assert (pooled["ref_words"], pooled["gen_words"]) == (180, 160)
+        assert pooled["chart_precision_pct"] == 70.0 and pooled["median_line_ms_gen"] == 1750.0
+
+    def test_pool_skips_a_part_without_the_value_and_copes_with_no_weights(self):
+        pooled = cb.pool_parts({1: {"ref_notes": 0, "a": 10.0, "b": 4.0}, 2: {"ref_notes": 0, "a": 20.0, "b": None}})
+        assert pooled["a"] == 15.0 and pooled["b"] == 4.0
+
+    def _run(self, tmp_path, gen_p2_shift=0, gen_p2_words=None, gen_lines=None, ref_lines=None):
+        tmp_path.mkdir(exist_ok=True)
+        ref_txt = _write_chart(tmp_path / "ref.txt", ref_lines or _duet_lines(), gap="0")
+        run = tmp_path / "run"
+        song_out = run / "out" / "Artist - Title"
+        (song_out / "cache").mkdir(parents=True)
+        gen_txt = _write_chart(song_out / "Artist - Title.txt",
+                               gen_lines or _duet_lines(gen_p2_shift, p2_words=gen_p2_words), gap="0")
+        sung = _sung_from(cb.load_chart(ref_txt))
+        times = sung.times.tolist() + [8.0]
+        (song_out / "cache" / "swiftf0_False.json").write_text(json.dumps(
+            {"times": times, "frequencies": (440 * 2 ** ((sung.midi - 69) / 12)).tolist() + [0.0],
+             "confidence": [0.95] * len(sung.times) + [0.0]}), encoding="utf-8")
+        (run / "result.json").write_text(json.dumps({"returncode": 0, "seconds": 1, "txt": str(gen_txt)}),
+                                         encoding="utf-8")
+        return cb.evaluate_song({"id": "song_001", "txt": str(ref_txt)}, run, min_ref_fit=50, plots=False)
+
+    def test_evaluate_gives_each_part_its_numbers(self, tmp_path):
+        row = self._run(tmp_path)
+        assert row["status"] == "ok" and row["duet_parts"] == 2
+        assert sorted(row["parts"]) == [1, 2]
+        for metrics in row["parts"].values():
+            assert metrics["chart_agreement_pct"] >= 95.0 and metrics["ref_notes"] == 12
+        assert row["ref_notes"] == 24 and row["gen_notes"] == 24
+        assert row["ref_words"] == 2 and row["gen_words"] == 2  # a word a part (notes without a space join): added up, not averaged
+        assert row["chart_agreement_pct"] >= 95.0
+
+    def test_a_wrong_part_shows_in_its_own_numbers(self, tmp_path):
+        row = self._run(tmp_path, gen_p2_shift=6)  # P2's pitches half an octave off
+        assert row["parts"][1]["chart_agreement_pct"] >= 95.0
+        assert row["parts"][2]["chart_agreement_pct"] <= 5.0
+        assert 40.0 <= row["chart_agreement_pct"] <= 60.0  # the pooled number
+
+    def test_words_are_compared_within_a_part(self, tmp_path):
+        row = self._run(tmp_path, gen_p2_words=["la"] * 6 + ["na"] * 6)
+        assert row["parts"][1]["lyrics_words_found_pct"] == 100.0
+        assert row["parts"][2]["lyrics_words_found_pct"] < 100.0
+
+    def test_lines_are_compared_within_a_part(self, tmp_path):
+        row = self._run(tmp_path)
+        assert row["parts"][1]["ref_lines"] == 1 and row["parts"][2]["ref_lines"] == 1
+        assert row["ref_lines"] == 2
+
+    def test_a_solo_generated_chart_keeps_the_flattened_comparison(self, tmp_path):
+        row = self._run(tmp_path, gen_lines=_duet_lines()[1:13] + ["- 118"] + _duet_lines()[14:])
+        assert "duet_parts" not in row and "parts" not in row  # the generated chart has one voice
+        # the duet reference counts as one track, like the same chart without its markers
+        solo = [line for line in _duet_lines() if line not in ("P1", "P2")]
+        marked = self._run(tmp_path / "marked", gen_lines=solo)
+        flat = self._run(tmp_path / "flat", gen_lines=solo, ref_lines=solo)
+        for key in ("chart_agreement_pct", "chart_precision_pct", "pitch_agree_pct", "ref_notes", "ref_words"):
+            assert marked[key] == flat[key]
+
+    def test_duets_without_a_common_part_are_compared_as_one_track_each(self, tmp_path):
+        other = [line.replace("P1", "P3").replace("P2", "P4") for line in _duet_lines()]
+        row = self._run(tmp_path, gen_lines=other)
+        assert "duet_parts" not in row and row["ref_notes"] == 24
+
+    def test_pool_weighs_generated_percentages_by_generated_notes(self):
+        pooled = cb.pool_parts({1: {"ref_notes": 30, "gen_notes": 10, "repeat_consistency_gen_pct": 100.0},
+                                2: {"ref_notes": 10, "gen_notes": 30, "repeat_consistency_gen_pct": 60.0}})
+        assert pooled["repeat_consistency_gen_pct"] == 70.0
+
+    def test_a_part_only_one_chart_has_is_listed(self, tmp_path):
+        extra = [": 130 6 60 la"]
+        row = self._run(tmp_path, gen_lines=_duet_lines() + ["P3", *extra])
+        assert row["duet_parts"] == 2 and row["parts_left_out"] == [3]
+
+    def test_a_solo_song_has_no_part_fields(self, tmp_path):
+        solo = _note_lines(12, length=6, step=8)
+        row = self._run(tmp_path, gen_lines=solo, ref_lines=solo)
+        assert row["status"] == "ok" and "duet_parts" not in row and "parts" not in row

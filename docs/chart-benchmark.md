@@ -132,6 +132,21 @@ songs carry `appended_voice` (`folded`/`dropped`), `appended_offset_ms` and
 `appended_fit_pct` in the report. The lyrics metrics compare the first voice
 only, as a chart has one text track.
 
+A **real duet** — parts marked `P1`/`P2` — is compared part by part when the
+reference and the generated chart both have them (a duet song is only a
+reference once duets are admitted to the library; today this is for charts of
+UltraSinger's own duet output): part *n* of the generated chart is scored
+against part *n* of the reference, for the notes, the lyrics and the lines. The
+song's numbers pool the parts (counts added up; the numbers that describe the
+generated chart — its precision, note lengths, the `*_gen` style numbers —
+averaged with its notes in each part as weights, all others with the reference's
+notes; a median is averaged, so only approximate); the report row also has
+`duet_parts` and `parts`, each part's own numbers under its number (`1` = `P1`).
+A part only one of the charts has is not scored and is listed in
+`parts_left_out`; a part marked `P3` counts as a part of its own. Against a
+chart with one voice (or a chart with no part in common) the notes of all parts
+count as one track, as before.
+
 ---
 
 ## Metrics
@@ -178,7 +193,8 @@ the style numbers use the reference's first voice only, as the generated chart h
 single voice: a duet's second voice (the lines after a `P2` marker; a duet marker also
 ends a line) and a second voice appended after the end of the song (a line that runs
 into it is cut where it starts) are left out. Both count as an extra voice, so their
-line starts can still match generated line starts.
+line starts can still match generated line starts. Two duets are the exception:
+each part is compared on its own (see above).
 
 | Metric | Meaning |
 |---|---|

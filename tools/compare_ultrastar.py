@@ -40,6 +40,7 @@ class Note:
     word: str               # lyric text (may be '~' for continuation)
     start_ms: float         # start time in milliseconds
     end_ms: float           # end time in milliseconds
+    part: int = 1           # duet part: 1 (P1, also every note of a chart without parts), 2 (P2), ...
 
 
 @dataclass
@@ -50,6 +51,7 @@ class WordGroup:
     midi: int = 0           # primary MIDI pitch (first note)
     start_ms: float = 0.0   # start time of the first note
     end_ms: float = 0.0     # end time of the last note
+    part: int = 1           # duet part of its notes
 
 
 @dataclass
@@ -63,6 +65,11 @@ class ParsedFile:
     word_groups: list[WordGroup] = field(default_factory=list)
     linebreak_count: int = 0
     headers: dict = field(default_factory=dict)
+
+    @property
+    def parts(self) -> list[int]:
+        """The duet parts (1 = P1, 2 = P2) that have notes; [1] for a chart without parts."""
+        return sorted({n.part for n in self.notes}) or [1]
 
 
 @dataclass
@@ -112,6 +119,9 @@ class ComparisonResult:
     # Detail (word-level pairs)
     word_pairs: list[dict] = field(default_factory=list)
 
+    # A duet compared part by part: the numbers above pool the parts' pairs, these are each part's own
+    parts: dict[int, "ComparisonResult"] = field(default_factory=dict)
+
     def to_json(self) -> str:
         """Serialise to JSON string."""
         d = {
@@ -157,6 +167,8 @@ class ComparisonResult:
                 "ref_version": self.ref_version,
             },
         }
+        if self.parts:
+            d["parts"] = {str(part): json.loads(result.to_json()) for part, result in self.parts.items()}
         return json.dumps(d, indent=2)
 
     def to_summary(self, detailed: bool = False) -> str:
@@ -203,6 +215,16 @@ class ComparisonResult:
                      f" / {self.ref_note_count} ref")
         lines.append(f"  Linebreaks:     {self.gen_linebreaks} gen"
                      f" / {self.ref_linebreaks} ref")
+
+        for part, result in self.parts.items():
+            lines.append(f"\n--- Part P{part} ---")
+            lines.append(f"  Notes:          {result.gen_note_count} gen / {result.ref_note_count} ref")
+            lines.append(f"  Lyrics:         precision {result.lyrics_precision:.1f}%,"
+                         f" recall {result.lyrics_recall:.1f}%")
+            lines.append(f"  Pitch exact:    {result.pitch_exact_pct:.1f}%"
+                         f" ({len(result.pitch_diffs)} matched words)")
+            lines.append(f"  Timing:         median {result.timing_median:+.0f}ms,"
+                         f" within 200ms {result.timing_within_200:.1f}%")
 
         if detailed and self.word_pairs:
             lines.append("\n--- Word-level detail (first 50) ---")
@@ -428,6 +450,9 @@ def parse_score_song(path: str | Path):
         return score_parser.parse_ultrastar(str(copy))
 
 
+_PART_MARKER_RE = re.compile(r"^P\s*(\d+)", re.IGNORECASE)  # as chart_benchmark reads them
+
+
 def parse_ultrastar(path: str | Path) -> ParsedFile:
     """Parse an UltraStar TXT file and return normalised data."""
     path = Path(path)
@@ -437,8 +462,9 @@ def parse_ultrastar(path: str | Path) -> ParsedFile:
     version: str | None = None
     raw_bpm: str = "0"
     raw_gap: str = "0"
-    raw_notes: list[tuple[str, int, int, int, str]] = []
+    raw_notes: list[tuple[str, int, int, int, str, int]] = []
     linebreak_count = 0
+    part = 1  # the duet part the notes belong to: P1 is the default
 
     for line in text.splitlines():
         line = line.strip()
@@ -464,6 +490,11 @@ def parse_ultrastar(path: str | Path) -> ParsedFile:
         if line.upper() == "E":
             break
 
+        # Duet part marker
+        if marker := _PART_MARKER_RE.match(line):
+            part = max(int(marker.group(1)), 1)
+            continue
+
         # Linebreak
         if line.startswith("-"):
             linebreak_count += 1
@@ -480,13 +511,13 @@ def parse_ultrastar(path: str | Path) -> ParsedFile:
             except ValueError:
                 continue  # skip malformed note lines gracefully
             word = parts[4] if len(parts) > 4 else ""
-            raw_notes.append((note_type, start_beat, duration, pitch, word))
+            raw_notes.append((note_type, start_beat, duration, pitch, word, part))
 
     bpm = _parse_bpm(raw_bpm)
     gap_ms = _parse_gap(raw_gap)
 
     notes: list[Note] = []
-    for note_type, start_beat, duration, pitch, word in raw_notes:
+    for note_type, start_beat, duration, pitch, word, note_part in raw_notes:
         midi = _pitch_to_midi(pitch, version)
         start_ms = _beat_to_ms(start_beat, bpm, gap_ms)
         end_ms = _beat_to_ms(start_beat + duration, bpm, gap_ms)
@@ -499,6 +530,7 @@ def parse_ultrastar(path: str | Path) -> ParsedFile:
             word=word,
             start_ms=start_ms,
             end_ms=end_ms,
+            part=note_part,
         ))
 
     word_groups = _group_words(notes)
@@ -519,12 +551,13 @@ def _group_words(notes: list[Note]) -> list[WordGroup]:
     """Group continuation notes (~) with their parent word.
 
     Merges continuation text into the parent word so that split words
-    like ``Hel`` + ``~lo`` produce the group word ``Hello``.
+    like ``Hel`` + ``~lo`` produce the group word ``Hello``. A word does not
+    continue across duet parts.
     """
     groups: list[WordGroup] = []
     for note in notes:
         clean_word = note.word.strip()
-        if clean_word.startswith("~") and groups:
+        if clean_word.startswith("~") and groups and groups[-1].part == note.part:
             # Continuation of previous word — merge suffix text
             suffix = clean_word.lstrip("~")
             groups[-1].notes.append(note)
@@ -538,6 +571,7 @@ def _group_words(notes: list[Note]) -> list[WordGroup]:
                 midi=note.midi,
                 start_ms=note.start_ms,
                 end_ms=note.end_ms,
+                part=note.part,
             )
             groups.append(wg)
     return groups
@@ -599,66 +633,65 @@ def _pct(count: int, total: int) -> float:
     return (count / total * 100) if total > 0 else 0.0
 
 
-def compare(gen_path: str | Path, ref_path: str | Path) -> ComparisonResult:
-    """Compare a generated UltraStar file against a reference."""
-    gen = parse_ultrastar(gen_path)
-    ref = parse_ultrastar(ref_path)
+def _fill_result(result: ComparisonResult,
+                 segments: list[tuple[list[WordGroup], list[WordGroup]]]) -> None:
+    """Lyrics, pitch, interval and timing numbers of ``result`` from pairs of word groups.
 
-    pairs = align_words(gen.word_groups, ref.word_groups)
-
-    result = ComparisonResult()
-
-    # Meta
-    result.gen_bpm = gen.bpm
-    result.ref_bpm = ref.bpm
-    result.gen_gap = gen.gap
-    result.ref_gap = ref.gap
-    result.gen_version = gen.version
-    result.ref_version = ref.version
-
-    # Structure
-    result.gen_note_count = len(gen.notes)
-    result.ref_note_count = len(ref.notes)
-    result.gen_linebreaks = gen.linebreak_count
-    result.ref_linebreaks = ref.linebreak_count
+    Each segment is a generated and a reference list (a whole chart, or one duet
+    part of both); words are aligned within a segment and the pairs of all
+    segments are pooled. Intervals run between consecutive pairs of a segment,
+    and its first matched word is left out of the timing (GAP offset).
+    """
+    gen_valid = sum(1 for gen, _ in segments for g in gen if _normalise_word(g.word))
+    ref_valid = sum(1 for _, ref in segments for g in ref if _normalise_word(g.word))
+    aligned = [(gen, ref, align_words(gen, ref)) for gen, ref in segments]
+    matched = sum(len(pairs) for _, _, pairs in aligned)
 
     # Lyrics — use same non-empty word filter as align_words()
-    gen_valid_words = [g for g in gen.word_groups if _normalise_word(g.word)]
-    ref_valid_words = [g for g in ref.word_groups if _normalise_word(g.word)]
-    result.gen_word_count = len(gen_valid_words)
-    result.ref_word_count = len(ref_valid_words)
-    result.matched_pairs = len(pairs)
-    result.lyrics_precision = _pct(len(pairs), len(gen_valid_words))
-    result.lyrics_recall = _pct(len(pairs), len(ref_valid_words))
+    result.gen_word_count = gen_valid
+    result.ref_word_count = ref_valid
+    result.matched_pairs = matched
+    result.lyrics_precision = _pct(matched, gen_valid)
+    result.lyrics_recall = _pct(matched, ref_valid)
 
-    if not pairs:
-        return result
+    if not matched:
+        return
 
     # Pitch & Timing
     pitch_diffs: list[int] = []
+    interval_diffs: list[int] = []
     timing_diffs: list[float] = []
     word_pair_details: list[dict] = []
 
-    for idx, (gi, ri) in enumerate(pairs):
-        gw = gen.word_groups[gi]
-        rw = ref.word_groups[ri]
+    for gen_groups, ref_groups, pairs in aligned:
+        for idx, (gi, ri) in enumerate(pairs):
+            gw = gen_groups[gi]
+            rw = ref_groups[ri]
 
-        pd = gw.midi - rw.midi
-        pitch_diffs.append(pd)
+            pd = gw.midi - rw.midi
+            pitch_diffs.append(pd)
 
-        td = gw.start_ms - rw.start_ms
-        # Skip first matched word for timing (GAP offset)
-        if idx > 0:
-            timing_diffs.append(td)
+            td = gw.start_ms - rw.start_ms
+            # Skip first matched word for timing (GAP offset)
+            if idx > 0:
+                timing_diffs.append(td)
 
-        word_pair_details.append({
-            "gen_word": gw.word,
-            "ref_word": rw.word,
-            "gen_midi": gw.midi,
-            "ref_midi": rw.midi,
-            "pitch_diff": pd,
-            "timing_diff": td,
-        })
+            word_pair_details.append({
+                "gen_word": gw.word,
+                "ref_word": rw.word,
+                "gen_midi": gw.midi,
+                "ref_midi": rw.midi,
+                "pitch_diff": pd,
+                "timing_diff": td,
+            })
+
+        # Intervals (consecutive matched pairs)
+        for k in range(len(pairs) - 1):
+            gi1, ri1 = pairs[k]
+            gi2, ri2 = pairs[k + 1]
+            gen_interval = gen_groups[gi2].midi - gen_groups[gi1].midi
+            ref_interval = ref_groups[ri2].midi - ref_groups[ri1].midi
+            interval_diffs.append(gen_interval - ref_interval)
 
     result.pitch_diffs = pitch_diffs
     result.word_pairs = word_pair_details
@@ -670,15 +703,6 @@ def compare(gen_path: str | Path, ref_path: str | Path) -> ComparisonResult:
             sum(1 for d in pitch_diffs if d == 0), len(pitch_diffs))
         result.pitch_within_2_pct = _pct(
             sum(1 for d in pitch_diffs if abs(d) <= 2), len(pitch_diffs))
-
-    # Intervals (consecutive matched pairs)
-    interval_diffs: list[int] = []
-    for k in range(len(pairs) - 1):
-        gi1, ri1 = pairs[k]
-        gi2, ri2 = pairs[k + 1]
-        gen_interval = gen.word_groups[gi2].midi - gen.word_groups[gi1].midi
-        ref_interval = ref.word_groups[ri2].midi - ref.word_groups[ri1].midi
-        interval_diffs.append(gen_interval - ref_interval)
 
     result.interval_diffs = interval_diffs
     if interval_diffs:
@@ -699,6 +723,57 @@ def compare(gen_path: str | Path, ref_path: str | Path) -> ComparisonResult:
             sum(1 for d in timing_diffs if abs(d) <= 200), len(timing_diffs))
         result.timing_within_500 = _pct(
             sum(1 for d in timing_diffs if abs(d) <= 500), len(timing_diffs))
+
+
+def _part_groups(groups: list[WordGroup], part: int) -> list[WordGroup]:
+    return [g for g in groups if g.part == part]
+
+
+def compare(gen_path: str | Path, ref_path: str | Path) -> ComparisonResult:
+    """Compare a generated UltraStar file against a reference.
+
+    When both charts are duets (more than one of ``P1``/``P2``/... has notes),
+    part n of the generated chart is compared with part n of the reference:
+    the words are aligned within a part, ``ComparisonResult.parts`` holds each
+    part's numbers and the numbers of the result pool the parts' pairs. Parts
+    only one of the charts has are left out of the comparison. Otherwise
+    (a solo chart, or a duet against a solo chart) all notes count as one track.
+    """
+    gen = parse_ultrastar(gen_path)
+    ref = parse_ultrastar(ref_path)
+
+    result = ComparisonResult()
+
+    # Meta
+    result.gen_bpm = gen.bpm
+    result.ref_bpm = ref.bpm
+    result.gen_gap = gen.gap
+    result.ref_gap = ref.gap
+    result.gen_version = gen.version
+    result.ref_version = ref.version
+
+    # Structure
+    result.gen_note_count = len(gen.notes)
+    result.ref_note_count = len(ref.notes)
+    result.gen_linebreaks = gen.linebreak_count
+    result.ref_linebreaks = ref.linebreak_count
+
+    common = sorted(set(gen.parts) & set(ref.parts))
+    if len(gen.parts) > 1 and len(ref.parts) > 1 and common:
+        segments = []
+        for part in common:
+            segment = (_part_groups(gen.word_groups, part), _part_groups(ref.word_groups, part))
+            sub = ComparisonResult(
+                gen_bpm=gen.bpm, ref_bpm=ref.bpm, gen_gap=gen.gap, ref_gap=ref.gap,
+                gen_version=gen.version, ref_version=ref.version,
+                gen_note_count=sum(1 for n in gen.notes if n.part == part),
+                ref_note_count=sum(1 for n in ref.notes if n.part == part))
+            _fill_result(sub, [segment])
+            result.parts[part] = sub
+            segments.append(segment)
+        _fill_result(result, segments)
+    else:
+        _fill_result(result, [(gen.word_groups, ref.word_groups)])
 
     return result
 

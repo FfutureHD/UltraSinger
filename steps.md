@@ -918,6 +918,12 @@ The step:
   song database grow to 20 minutes. `docs/chart-benchmark.md` says whether a
   run reuses the lookups of the run before, and the benchmark keeps them
   apart where that would mix into the comparison.
+- The benchmark waits less (owner, 2026-12-18): on U11's full-set run 62 of
+  99 songs waited the full 10 minutes, about 14 h in all, and 20 minutes
+  would make it a day. A limit on the lookup's wait that only
+  `tools/chart_benchmark.py` sets (a few minutes, passed to the conversion);
+  a conversion of its own keeps MrDix's 20 minutes. A song not found in
+  time is named by its file, as before.
 - The C1 copies are rewritten (`UPDATE_CHART_FIXTURES=1`); their diff in the
   pull request shows what #243 changes.
 - The chart benchmark of the branch against the newest baseline (after

@@ -467,7 +467,7 @@ claim it while another claimed step has `README.md` in its areas.
 
 ### T5 · Type checking for new code
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** T1
 - **Areas:** `pyproject.toml`, `.github/workflows`
 - **Changes charts:** no

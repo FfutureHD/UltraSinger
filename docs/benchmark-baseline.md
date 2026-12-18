@@ -13,9 +13,9 @@ Run the branch on the GPU PC under a label of its own, against the label of the
 newest baseline, on the full set (and the CPU set for a small change):
 
 ```commandline
-python tools/remote_benchmark.py run agent/my-step --label my-step --baseline main-e343a84
-python tools/remote_benchmark.py run agent/my-step --label my-step --baseline main-e343a84 --set cpu-set --args=--force_cpu
-python tools/remote_benchmark.py run agent/my-step --label my-step --baseline main-e343a84 --set research-set
+python tools/remote_benchmark.py run agent/my-step --label my-step --baseline main-f85d488
+python tools/remote_benchmark.py run agent/my-step --label my-step --baseline main-f85d488 --set cpu-set --args=--force_cpu
+python tools/remote_benchmark.py run agent/my-step --label my-step --baseline main-f85d488 --set research-set
 ```
 
 The CPU set runs on the PC in CPU mode (`--force_cpu`, as its baseline did):
@@ -28,6 +28,100 @@ compares other settings says so.
 Once a chart-changing pull request is merged, main is run again on every set
 and its numbers go on top of this page as the new baseline, under the label
 `main-<commit>`. A change of the sets (songs or mix) is a new baseline too.
+
+## main-f85d488 · 2026-12-18
+
+- **Commit:** f85d488, the merge of MrDix's #235 to #239 in U11 (#45). All
+  three sets are the runs of U11's branch at 5784cae, whose code `main` has
+  unchanged at f85d488 (the merge of `origin/main` brought only `steps.md`),
+  copied on the GPU PC to the label and evaluated under it (the owner's
+  decision, as for `main-e343a84`). The label is `main-f85d488`, on the GPU
+  PC in `runs/<set>/` of the work folder.
+- **Settings:** the defaults, as for `main-e343a84`. #238's notes without
+  lyrics act only with a segmentation model, which the defaults have not:
+  of #238 the joined held notes and the octave passes are in these numbers.
+- **Machine:** the GPU PC, as for `main-e343a84`. The full and the CPU set ran
+  side by side. The song database answered HTTP 503 most of the time, and
+  since U11 a conversion waits for it up to 10 minutes per song (62 of the 99
+  full-set songs waited that long): the conversion times are mostly waiting
+  and not comparable with those of `main-e343a84`.
+- **Sets:** unchanged since `main-fa2cfbe`.
+- **New metrics:** #238's `line_first_early_500_pct`, `tilde_*` and
+  `jumps_10_pct_*`. `main-e343a84`'s charts evaluated with them are on the PC
+  under `main-e343a84-u11metrics` (its other numbers unchanged).
+- **Against `main-e343a84`:** same-pitch `~` notes 6.8 % to 2.3 % on the full
+  set (0.0 % in the reference charts), the other metrics within about 1.5
+  points (noise: 28 of the 99 full-set songs had another song-database result
+  than in the run of `main-e343a84`).
+
+Commands (from a checkout with `.git/agents/gpu.json`): not run under this
+label (see Commit). U11's were
+`python tools/remote_benchmark.py run <branch> --label u11 --baseline main-e343a84`,
+with `--set cpu-set --args=--force_cpu` for the CPU set and `--set research-set`
+for the research set.
+
+| | Full set (GPU) | CPU set (CPU mode) | Research set (GPU) |
+|---|---:|---:|---:|
+| Songs | 99 | 13 | 14 |
+| In the medians (reliable reference) | 99 | 13 | 14 |
+| Unreliable reference | 0 | 0 | 0 |
+| Failed (no chart) | 0 | 0 | 0 |
+| Conversion time, total (h) | 13.93 | 4.01 | 1.34 |
+| Conversion time, median per song (s) | 626 | 1137 | 334 |
+
+Medians over the songs in the medians ([metrics](chart-benchmark.md#metrics)) and
+conversion times as for `main-fa2cfbe` (also its note on the research set,
+whose lines and `~` notes say nothing):
+
+| | Full set (GPU) | CPU set (CPU mode) | Research set (GPU) |
+|---|---:|---:|---:|
+| `chart_agreement_pct` | 71.3 | 70.2 | 77.45 |
+| `chart_precision_pct` | 50.7 | 41.5 | 80.1 |
+| `chart_f1_pct` | 57.8 | 51.1 | 78.15 |
+| `onset_hit_50_pct` | 41.8 | 37.1 | 39.0 |
+| `onset_hit_100_pct` | 68.7 | 66.3 | 71.0 |
+| `onset_precision_100_pct` | 74.7 | 62.0 | 83.6 |
+| `note_count_ratio` | 0.93 | 0.99 | 0.74 |
+| `median_note_ms` | 224 | 216 | 267.0 |
+| `short_notes_pct` | 31.0 | 35.6 | 23.7 |
+| `pitch_agree_pct` | 87.5 | 84.7 | 93.7 |
+| `pitch_exact_pct` | 72.8 | 68.3 | 74.95 |
+| `octave_agree_pct` | 97.9 | 96.8 | 100.0 |
+| `ref_coverage_pct` | 81.1 | 80.2 | 83.15 |
+| `extra_time_pct` | 38.7 | 50.9 | 14.6 |
+| `freestyle_charted_pct` | 77.2 | 76.0 | – |
+| `oracle_pitch_pct` | 92.5 | 89.5 | 100.0 |
+| `vocal_hits_ref_pct` | 85.8 | 83.5 | 93.5 |
+| `vocal_hits_gen_pct` | 83.0 | 78.7 | 83.95 |
+| `lyrics_agreement_pct` | 68.2 | 69.2 | – |
+| `lyrics_agree_pct` | 84.0 | 81.9 | – |
+| `lyrics_words_found_pct` | 93.9 | 92.0 | – |
+| `word_start_100_pct` | 77.4 | 69.7 | – |
+| `word_start_250_pct` | 94.4 | 93.15 | – |
+| `syllable_notes_pct` | 0.0 | 0.0 | – |
+| `syllable_extra_pct` | 0.0 | 0.0 | – |
+| `line_first_early_500_pct` | 0.0 | 0.0 | – |
+| `repeat_consistency_gen_pct` | 67.05 | 64.9 | 64.6 |
+| `repeat_consistency_ref_pct` | 92.7 | 93.2 | – |
+| `repeat_groups_ref` | 7 | 7 | 0.0 |
+| `notes_per_word_gen` | 1.23 | 1.2 | 1.26 |
+| `notes_per_word_ref` | 1.46 | 1.55 | – |
+| `line_count_ratio` | 1.24 | 1.27 | 6.8 |
+| `median_line_ms_gen` | 1654 | 1715 | 1726.5 |
+| `median_line_ms_ref` | 1832 | 1815 | 14125.0 |
+| `line_start_250_pct` | 76.0 | 77.8 | 100.0 |
+| `line_start_500_pct` | 83.3 | 81.5 | 100.0 |
+| `line_start_precision_500_pct` | 69.1 | 69.7 | 15.95 |
+| `tilde_pct_gen` | 18.6 | 16.8 | 16.65 |
+| `tilde_pct_ref` | 8.5 | 5.3 | 100.0 |
+| `tilde_same_pitch_pct_gen` | 2.3 | 0.0 | 0.0 |
+| `tilde_same_pitch_pct_ref` | 0.0 | 0.0 | 15.25 |
+| `tilde_after_rest_pct_gen` | 3.8 | 1.8 | 0.0 |
+| `tilde_after_rest_pct_ref` | 0.0 | 0.0 | 8.8 |
+| `tilde_line_start_pct_gen` | 0.0 | 0.0 | 0.0 |
+| `tilde_line_start_pct_ref` | 0.0 | 0.0 | 100.0 |
+| `jumps_10_pct_gen` | 3.4 | 4.8 | 0.3 |
+| `jumps_10_pct_ref` | 0.1 | 0.5 | 0.0 |
 
 ## main-e343a84 · 2026-12-12
 

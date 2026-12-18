@@ -915,11 +915,11 @@ The step:
   the lines left out reach the info file (C6) as in #243; his README text
   goes into the T4 pages under `docs/`. MrDix's module and function names
   are kept.
-- The lookup memory changes the benchmark's conversions: a song looked up
-  in the last 24 hours takes the remembered answer, and the waits for a busy
-  song database grow to 20 minutes. `docs/chart-benchmark.md` says whether a
-  run reuses the lookups of the run before, and the benchmark keeps them
-  apart where that would mix into the comparison.
+- The lookup memory, the "no such song" record and the lock per video act
+  only on a video (`song_lookup.look_up` with a video id, from
+  `--video_url`): the benchmark converts local files and remembers nothing
+  from run to run, but its waits for a busy song database grow to 20
+  minutes. `docs/chart-benchmark.md` says so.
 - The benchmark waits less (owner, 2026-12-18): on U11's full-set run 62 of
   99 songs waited the full 10 minutes, about 14 h in all, and 20 minutes
   would make it a day. The lookup's longest wait becomes an option of the
@@ -932,7 +932,7 @@ The step:
 - The C1 copies are rewritten (`UPDATE_CHART_FIXTURES=1`); their diff in the
   pull request shows what #243 changes.
 - The chart benchmark of the branch against the newest baseline (after
-  U11's, so it measures #243 alone), on the full set on the GPU PC
+  U11's, and U12's when it is merged first, so it measures #243 alone), on the full set on the GPU PC
   (CLAUDE.md, "Chart gate"); the owner decides on its comparison in a
   question dialogue. A decline still merges `7a8ddea` and reverts what the
   owner declines in the same pull request, as U7 says.
@@ -1381,7 +1381,8 @@ train next (more songs from `songs/own`, in chunks, or another model).
   `--whisper_vad_onset`/`--whisper_vad_offset` are here already as
   `--vad_onset`/`--vad_offset` (0.35/0.20, lowered for singing); only the
   choice of `silero` next to `pyannote` is new. Not now: Whisper transcribes
-  only where Qwen3-ASR does not fit. Revisit as a `--vad_method` option,
+  only where Qwen3-ASR does not fit (on the CPU, and on a GPU without the
+  memory for it). Revisit as a `--vad_method` option,
   tested on the CPU set with `--transcriber whisper`, if Whisper matters
   more again.
 - **`Ultrastar/coverter` stays as it is.** rakuri255 renamed it to

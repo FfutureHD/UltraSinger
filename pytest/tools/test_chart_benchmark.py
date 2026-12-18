@@ -817,6 +817,7 @@ class TestNamesFrom:
         (["--names-from", "branch"], "its own label"),
         (["--names-from", "missing"], "no runs of that label"),
         (["--names-from", "base", "--args", "--title_note x"], "--title_note"),
+        (["--names-from", "base", "--args", "--title_note=x"], "--title_note"),
     ])
     def test_refused(self, tmp_path, monkeypatch, argv, message):
         with pytest.raises(SystemExit, match=message):
@@ -838,6 +839,7 @@ class TestNamesFrom:
         assert res["args"] == ["--x"] and res["names_from"] == "base"
         res = cb.convert_song(song, tmp_path / "run2", [], "python", names_from="base", name_args=None)
         assert res["names_from"] is None  # no chart in base: looked up
+
 
 class TestInputName:
     def _song(self, tmp_path, headers):

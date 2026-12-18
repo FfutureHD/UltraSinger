@@ -208,7 +208,6 @@ def test_run_end_to_end_with_a_fake_pc(tmp_path, monkeypatch, capsys):
     assert (tmp_path / "out" / "full-set-base-vs-agent-x.txt").exists()
 
 
-
 def test_run_script_names_the_songs_from_a_label():
     script = rb.run_script(pc(FakeSsh()), "cpu-set", "new", ["song_001"], "", names_from="base")
     assert "--names-from base" in script.splitlines()[1]
@@ -243,6 +242,7 @@ def test_run_names_the_songs_as_the_baseline_did(tmp_path, monkeypatch, argv, na
         assert check < next(i for i, s in enumerate(scripts) if "git fetch" in s)  # before any GPU time
     else:
         assert "--names-from" not in convert
+
 
 def test_cuda_install_script_picks_the_cu128_wheels_of_torch_2_8():
     """The RTX 50 series needs CUDA 12.8 builds; the benchmark's sync switches the index the same way."""

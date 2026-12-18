@@ -1249,12 +1249,16 @@ def song_name_args(names_dir: Path) -> list[str] | None:
     return args
 
 
+def _has_title_note(args: list[str]) -> bool:
+    return any(a == "--title_note" or a.startswith("--title_note=") for a in args)
+
+
 def _made_with_title_note(label_dir: Path) -> bool:
     """Whether a conversion of the label was given --title_note, whose note its #TITLE
     has (as far as its ``result.json`` files record the arguments)."""
     for marker in label_dir.glob("*/result.json"):
         try:
-            if "--title_note" in json.loads(marker.read_text(encoding="utf-8")).get("args", []):
+            if _has_title_note(json.loads(marker.read_text(encoding="utf-8")).get("args", [])):
                 return True
         except (OSError, ValueError):
             continue
@@ -1690,7 +1694,7 @@ def _names_label(workdir: Path, label: str, names_from: str | None, extra: list[
         raise SystemExit(f"--names-from {names_from}: a run cannot take the names of its own label")
     if not (workdir / "runs" / names_from).is_dir():
         raise SystemExit(f"--names-from {names_from}: no runs of that label in {workdir / 'runs'}")
-    if "--title_note" in extra:
+    if _has_title_note(extra):
         raise SystemExit("--names-from cannot be used with --title_note: the song's name is given")
     if _made_with_title_note(workdir / "runs" / names_from):
         raise SystemExit(f"--names-from {names_from}: its runs were made with --title_note, "

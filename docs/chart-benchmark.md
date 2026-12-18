@@ -127,7 +127,8 @@ lyrics search still goes online, with the same name. A song that the label has
 no chart of is looked up as before. `result.json` records the arguments of the
 conversion and the label the name came from. A run cannot take the names of
 its own label, nor names from a label made with `--title_note`, whose note its
-`#TITLE` has. The names stay fixed from baseline to baseline, including those
+`#TITLE` has (as far as its `result.json` files record the arguments, which
+the runs made before this option do not). The names stay fixed from baseline to baseline, including those
 that the lookup of an earlier baseline could not find (the file name then, without
 year and genres).
 

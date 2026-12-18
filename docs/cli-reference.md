@@ -338,6 +338,15 @@ _Not all options working now!_
                             embedded browser (pre-downloaded audio + video platform metadata).
                             Not needed when -i is already a video URL.
                             (--youtube_url is accepted as a deprecated alias.)
+    --song_artist           The song's artist, with --song_title: the song is named as given
+                            instead of being looked up in the song database (MusicBrainz), and
+                            gets no cover from it. For a local audio or video file only, not
+                            with --video_url or --title_note. The chart benchmark names a song
+                            so as the run it is compared with did (see chart-benchmark.md).
+    --song_title            The song's title, with --song_artist.
+    --song_year             The song's year, with --song_artist and --song_title (#YEAR).
+    --song_genre            The song's genres, comma-separated, with --song_artist and
+                            --song_title (#GENRE).
     --yt_po_token           GVS Proof-of-Origin token for yt-dlp (web.gvs). Without it the
                             video platform limits downloads to a reduced format set or blocks
                             them (HTTP 403). The GUI captures this token automatically from its

@@ -29,6 +29,20 @@ Once a chart-changing pull request is merged, main is run again on every set
 and its numbers go on top of this page as the new baseline, under the label
 `main-<commit>`. A change of the sets (songs or mix) is a new baseline too.
 
+A branch's run names every song as the baseline's run named it, so it makes no
+lookup in the song database ("Song names" in [chart-benchmark.md](chart-benchmark.md)).
+A new baseline of `main` takes the names of the baseline before it (the owner's
+decision, 2026-12-18), so the names stay fixed from baseline to baseline:
+
+```commandline
+python tools/remote_benchmark.py run main --label main-<commit> --names-from main-f85d488
+```
+
+`--lookup` looks the songs up anyway, for a step that changes the lookup itself.
+The names of `main-f85d488` are those its lookups found; 62 of its 99 full-set
+songs got no answer from the song database and are named after their file,
+without year and genres.
+
 ## main-f85d488 · 2026-12-18
 
 - **Commit:** f85d488, the merge of MrDix's #235 to #239 in U11 (#45). All

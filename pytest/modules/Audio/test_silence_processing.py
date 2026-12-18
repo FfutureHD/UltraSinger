@@ -243,6 +243,28 @@ class SilenceProcessingTest(unittest.TestCase):
         self.assertEqual(result[2].start, 5.0)
         self.assertEqual(result[2].end, 6.0)
 
+    def test_split_syllable_in_the_middle_of_a_word_till_end_silence(self):
+        #
+        # |    **  ******              | silence_parts_list
+        # |  00**00****                | "Start" of "Start-ing", ends in the silence
+        # |0 1 2 3 4 5 6 7 8 9 10 11 12| time
+
+        # Arrange
+
+        silence_parts_list = [(2.0, 3.0), (4.0, 7.0)]
+        transcribed_data = [
+            TranscribedData(word="Start", confidence=0.95, start=1.0, end=6.0, is_hyphen=True, is_word_end=False),
+        ]
+
+        # Act
+        result = remove_silence(silence_parts_list, transcribed_data)
+
+        # Assert
+        self.assertEqual([d.word for d in result], ["Start", "~"])
+        self.assertEqual([d.is_word_end for d in result], [False, False])
+        self.assertEqual(result[1].start, 3.0)
+        self.assertEqual(result[1].end, 4.0)
+
     def test_short_last_piece_ends_the_word_only_at_a_word_end(self):
         #
         # |    **  ****                | silence_parts_list (the second to 4.95)
@@ -265,7 +287,7 @@ class SilenceProcessingTest(unittest.TestCase):
 
         # Assert
         self.assertEqual([d.word for d in result_middle], ["Start", "~"])
-        self.assertEqual(result_middle[1].is_word_end, False)
+        self.assertEqual([d.is_word_end for d in result_middle], [False, False])
 
         # The piece before the short one takes the word end
         self.assertEqual([d.word for d in result_end], ["Start", "~ "])

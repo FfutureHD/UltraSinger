@@ -550,8 +550,9 @@ def load_words(path: str | Path, shift_ms: float = 0.0, part: int | None = None)
     0 for a word that shares a note with another word (its syllables cannot
     be told from its notes).
 
-    ``part`` (1 = P1, 2 = P2, ...) keeps only the words of that duet part; a
-    duet marker also ends a word and a line.
+    ``part`` (1 = P1, 2 = P2, ...) keeps only the words of that duet part; with
+    it a duet marker also ends a word and a line. Without it the markers are
+    ignored and the words of all parts are joined as one track.
     """
     parsed = parse_ultrastar(path)
     words: list[list] = []  # [raw text, spans, syllable notes, shares a note]
@@ -565,7 +566,7 @@ def load_words(path: str | Path, shift_ms: float = 0.0, part: int | None = None)
             continue
         if line.upper() == "E":
             break
-        marker = _VOICE_MARKER_RE.match(line)
+        marker = _VOICE_MARKER_RE.match(line) if part is not None else None
         if line.startswith("-") or marker:
             new_word = new_line = True
             if marker:
@@ -1287,8 +1288,12 @@ def evaluate_song(song: dict, run_dir: Path, min_ref_fit: float, plots: bool) ->
     ref = load_chart(song["txt"])
     ref_lines = load_lines(song["txt"])
     gen_lines = load_lines(gen_txt)
-    # Two duets (parts marked P1/P2 in both charts) are compared part by part
+    # Two duets (parts marked P1/P2 in both charts) are compared part by part; any other
+    # pair of charts is compared as one track each, as before parts were read
     duet = len(voices_of(ref)) > 1 and len(voices_of(gen)) > 1
+    if not duet:
+        ref = [replace(n, voice=0) for n in ref]
+        gen = [replace(n, voice=0) for n in gen]
     pitch_json = find_pitch_cache(gen_txt.parent)
     sung = SungPitch.from_pitch_json(pitch_json) if pitch_json else None
 
@@ -1335,8 +1340,13 @@ def evaluate_song(song: dict, run_dir: Path, min_ref_fit: float, plots: bool) ->
     return row
 
 
-# Counts that add up over a duet's parts; every other metric is averaged, weighted by the reference's notes
-_PART_SUM_KEYS = {"ref_notes", "gen_notes", "ref_lines", "gen_lines", "repeat_groups_ref", "repeat_groups_gen"}
+# Counts that add up over a duet's parts
+_PART_SUM_KEYS = {"ref_notes", "gen_notes", "ref_words", "gen_words", "ref_lines", "gen_lines",
+                  "repeat_groups_ref", "repeat_groups_gen"}
+# Every other metric is averaged over the parts, weighted by the reference's notes; these describe the
+# generated chart (or its precision) and are weighted by its notes. Medians are averaged too: approximate.
+_PART_GEN_KEYS = {"chart_precision_pct", "onset_precision_100_pct", "median_note_ms", "short_notes_pct",
+                  "extra_time_pct", "vocal_hits_gen_pct", "line_start_precision_500_pct"}
 
 
 def voices_of(notes: list[ChartNote]) -> list[int]:
@@ -1355,11 +1365,13 @@ def voice_lines(lines: list[ChartLine], voice: int) -> list[ChartLine]:
 
 def pool_parts(parts: dict[int, dict]) -> dict:
     """One set of metrics from the metrics of a duet's parts: counts are summed,
-    the other numbers averaged with the reference's notes of each part as weights
-    (a part without a value for a metric does not count for it)."""
+    the other numbers averaged with the reference's notes of each part as weights,
+    the generated chart's numbers with its notes (a part without a value for a
+    metric does not count for it; a median is averaged, not pooled)."""
     pooled: dict = {}
     for key in dict.fromkeys(k for metrics in parts.values() for k in metrics):
-        have = [(m[key], m.get("ref_notes") or 0) for m in parts.values() if m.get(key) is not None]
+        weight_key = "gen_notes" if key in _PART_GEN_KEYS or key.endswith("_gen") else "ref_notes"
+        have = [(m[key], m.get(weight_key) or 0) for m in parts.values() if m.get(key) is not None]
         if not have:
             pooled[key] = None
         elif key in _PART_SUM_KEYS:
@@ -1385,7 +1397,9 @@ def duet_metrics(ref: list[ChartNote], gen: list[ChartNote], ref_lines: list[Cha
                                       load_words(gen_txt, part=voice + 1)))
         metrics.update(line_metrics(voice_lines(ref_lines, voice), voice_lines(gen_lines, voice)))
         parts[voice + 1] = metrics
-    return {**pool_parts(parts), "duet_parts": len(parts), "parts": parts}
+    left_out = sorted(set(voices_of(ref)) ^ set(voices_of(gen)))  # parts only one chart has
+    return {**pool_parts(parts), "duet_parts": len(parts), "parts": parts,
+            **({"parts_left_out": [v + 1 for v in left_out]} if left_out else {})}
 
 
 def _median(rows: list[dict], key: str) -> float | None:

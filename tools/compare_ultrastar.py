@@ -450,7 +450,7 @@ def parse_score_song(path: str | Path):
         return score_parser.parse_ultrastar(str(copy))
 
 
-_PART_MARKER_RE = re.compile(r"^P\s*(\d+)$", re.IGNORECASE)
+_PART_MARKER_RE = re.compile(r"^P\s*(\d+)", re.IGNORECASE)  # as chart_benchmark reads them
 
 
 def parse_ultrastar(path: str | Path) -> ParsedFile:

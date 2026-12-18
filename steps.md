@@ -1006,7 +1006,7 @@ piece ends a word only when the syllable it came from did.
 
 ### U4 · A merge never shortens the note before it (upstream #326)
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** S3
 - **Areas:** `src/UltraSinger.py`, `pytest/test_syllable_split.py`
 - **Changes charts:** yes

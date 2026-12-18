@@ -564,7 +564,7 @@ A benchmark converts local files named "Artist - Title", and the conversion
 looks each one up in the song database (MusicBrainz) for its name, year and
 genres. The lookups of two runs differ: between `main-fa2cfbe` and
 `main-e343a84` 15 of 99 full-set songs got another result, in U11's run 28,
-and the name decides the lyrics search, so the difference mixes into the
+and the name decides the lyrics search, so the difference can mix into the
 comparison. With MrDix's retries (U11, U13) a busy song database also keeps a
 run waiting, up to 10 or 20 minutes per song: U11's full set took about
 14 h. The owner wants the runs named as their baseline named them
@@ -584,12 +584,15 @@ run waiting, up to 10 or 20 minutes per song: U11's full set took about
   from the `#ARTIST`, `#TITLE`, `#YEAR` and `#GENRE` of that label's chart
   (the one its `result.json` names) and passes it on; a song the label has
   no chart of is looked up as now. `result.json` records the label the
-  names came from; the run's own label is refused.
+  names came from; the run's own label is refused, and so is a label made
+  with `--title_note`.
 - `remote_benchmark.py run --baseline <label>` takes the names of that
   label, and a new baseline of `main` those of the baseline before it
   (`--names-from <label>` on `run`, in the commands of
   `docs/benchmark-baseline.md`), so no run of the benchmark waits for the
-  song database; `--lookup` looks the songs up anyway. A baseline whose
+  song database; `--lookup` looks the songs up anyway, whatever else is
+  given. Before any GPU time, `run` checks that the label of the names has
+  its runs on the PC, as it checks the baseline's report. A baseline whose
   lookups often went unanswered (`main-f85d488`: 62 of 99 full-set songs
   waited the full 10 minutes) hands on their names from the file names,
   without year and genres; they stay the same from run to run, which is the point.

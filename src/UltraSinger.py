@@ -2576,8 +2576,8 @@ def CreateProcessAudio(process_data, settings: Settings) -> tuple[str, str]:
 
     Returns two paths:
     - whisper_audio_path: denoised mono audio (no muting) for Whisper transcription,
-      BPM detection, key detection, and silence-based transcription cleanup.
-    - pitch_audio_path: muted audio for pitch detection (SwiftF0).
+      BPM detection, and silence-based transcription cleanup.
+    - pitch_audio_path: muted audio for pitch detection (SwiftF0) and key detection.
 
     Muting zeroes silent sections which helps pitch detection focus on singing,
     but destroys onset information that WhisperX's forced alignment needs.

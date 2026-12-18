@@ -168,7 +168,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from compare_ultrastar import (  # noqa: E402
-    _beat_to_ms, _pitch_to_midi, absolute_chart_text, parse_ultrastar, read_chart_text,
+    _PART_MARKER_RE, _beat_to_ms, _pitch_to_midi, absolute_chart_text, parse_ultrastar, read_chart_text,
 )
 
 REPO = Path(__file__).resolve().parents[1]
@@ -760,7 +760,7 @@ class ChartLine:
         return max(n.end_ms for n in self.notes)
 
 
-_VOICE_MARKER_RE = re.compile(r"^P\s*(\d+)", re.IGNORECASE)
+_VOICE_MARKER_RE = _PART_MARKER_RE  # one reading of the markers for the notes, words and lines
 
 
 def load_lines(path: str | Path, shift_ms: float = 0.0) -> list[ChartLine]:
@@ -1290,7 +1290,7 @@ def evaluate_song(song: dict, run_dir: Path, min_ref_fit: float, plots: bool) ->
     gen_lines = load_lines(gen_txt)
     # Two duets (parts marked P1/P2 in both charts) are compared part by part; any other
     # pair of charts is compared as one track each, as before parts were read
-    duet = len(voices_of(ref)) > 1 and len(voices_of(gen)) > 1
+    duet = len(voices_of(ref)) > 1 and len(voices_of(gen)) > 1 and bool(set(voices_of(ref)) & set(voices_of(gen)))
     if not duet:
         ref = [replace(n, voice=0) for n in ref]
         gen = [replace(n, voice=0) for n in gen]
@@ -1370,7 +1370,7 @@ def pool_parts(parts: dict[int, dict]) -> dict:
     metric does not count for it; a median is averaged, not pooled)."""
     pooled: dict = {}
     for key in dict.fromkeys(k for metrics in parts.values() for k in metrics):
-        weight_key = "gen_notes" if key in _PART_GEN_KEYS or key.endswith("_gen") else "ref_notes"
+        weight_key = "gen_notes" if key in _PART_GEN_KEYS or "_gen" in key else "ref_notes"
         have = [(m[key], m.get(weight_key) or 0) for m in parts.values() if m.get(key) is not None]
         if not have:
             pooled[key] = None

@@ -1525,6 +1525,16 @@ class TestDuetParts:
         for key in ("chart_agreement_pct", "chart_precision_pct", "pitch_agree_pct", "ref_notes", "ref_words"):
             assert marked[key] == flat[key]
 
+    def test_duets_without_a_common_part_are_compared_as_one_track_each(self, tmp_path):
+        other = [line.replace("P1", "P3").replace("P2", "P4") for line in _duet_lines()]
+        row = self._run(tmp_path, gen_lines=other)
+        assert "duet_parts" not in row and row["ref_notes"] == 24
+
+    def test_pool_weighs_generated_percentages_by_generated_notes(self):
+        pooled = cb.pool_parts({1: {"ref_notes": 30, "gen_notes": 10, "repeat_consistency_gen_pct": 100.0},
+                                2: {"ref_notes": 10, "gen_notes": 30, "repeat_consistency_gen_pct": 60.0}})
+        assert pooled["repeat_consistency_gen_pct"] == 70.0
+
     def test_a_part_only_one_chart_has_is_listed(self, tmp_path):
         extra = [": 130 6 60 la"]
         row = self._run(tmp_path, gen_lines=_duet_lines() + ["P3", *extra])

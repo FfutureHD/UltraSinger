@@ -992,7 +992,7 @@ the owner's answer are in the pull request, and the full suite passes.
 
 ### U3 · A silence split keeps the word whole (upstream #338)
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** S3
 - **Areas:** `src/modules/Audio/silence_processing.py`, `pytest/modules/Audio/test_silence_processing.py`
 - **Changes charts:** yes

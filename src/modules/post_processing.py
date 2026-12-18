@@ -1,5 +1,5 @@
 """What is done to the notes once they are made: octave corrections, merge, freestyle,
-refinement, refit, vocal runs, pitch context, golden notes.
+refinement, refit, vocal runs, pitch context, joined holds, golden notes.
 
 The passes of ``UltraSinger.run()`` moved here, as one list in today's order, each a
 condition and a function. The helpers that stay in ``UltraSinger`` are handed in as
@@ -13,6 +13,7 @@ from modules.Midi.midi_creator import (
     correct_octave_outliers,
     correct_vocal_center,
     enforce_octave_consistency,
+    join_held_repeats,
     snap_isolated_octave_spikes,
 )
 from modules.Pitcher.pitch_change_splitter import split_notes_and_words_at_pitch_changes
@@ -27,6 +28,7 @@ class PostProcessingSteps:
     merge_syllable_segments: Callable
     octave_consistency_wanted: Callable
     timing_pass_wanted: Callable
+    held_note_joining_wanted: Callable
 
 
 @dataclass
@@ -234,6 +236,11 @@ def _pitches_from_context(job: PostProcessing) -> None:
         job.process_data, job.settings, job.note_pitch_audio, job.model_segmentation_used, job.notes_refit)
 
 
+def _join_held_repeats(job: PostProcessing) -> None:
+    data = job.process_data
+    data.midi_segments, _ = join_held_repeats(data.midi_segments)
+
+
 def _mark_golden_notes(job: PostProcessing) -> None:
     from modules.Ultrastar.golden_notes import mark_golden_notes
 
@@ -343,6 +350,14 @@ POST_PROCESSING_PASSES = [
         lambda job: job.settings.pitch_context != PITCH_CONTEXT_OFF,
         _pitches_from_context,
         "off"),
+    # A "~" that repeats the pitch of the note before it without a rest only cuts one
+    # sung tone in two: joined to that note, on the final pitches
+    PostProcessingPass(
+        "held_note_joining",
+        lambda job: bool(job.steps.held_note_joining_wanted(
+            job.settings.join_held_repeats, job.process_data.ignore_audio)),
+        _join_held_repeats,
+        "off, or an UltraStar txt is re-pitched (its notes must stay as many)"),
     # Long held notes the singing stays on, spread over the song, as golden ("*") bonus
     # notes. Last, on the final note boundaries and pitches, so no later pass overwrites it.
     PostProcessingPass(

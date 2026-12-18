@@ -45,6 +45,7 @@ Generated: <time>
   Syllable split:           False
   Vocal gap fill:           False
   Pitch-change split:       True
+  Join same-pitch holds:    True
   Reference lyrics:         True
   Pitcher backend:          swiftf0
   Pitch-based notes:        False

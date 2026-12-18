@@ -71,7 +71,7 @@ This will help me a lot to keep this project alive and improve it.
    * installs the newest `yt-dlp` release — video platforms change their internals often, so the version pinned in `uv.lock` soon fails to download; it is only used when the upgrade is not possible (e.g. offline),
    * builds the local PO-token provider when Node.js is available,
    * detects proxy environment variables and enables OS-store TLS for uv automatically,
-   * and prints tailored advice when your GPU has little VRAM (< 8 GB) or none was found — including how a free cloud key can replace the slowest local step (`--remote_stt`).
+   * and prints tailored advice when your GPU has little VRAM (< 8 GB) or none was found — including how a free cloud key can replace the slowest local step (`--remote_stt --remote_stt_provider openai-compatible`).
 
    An existing installation keeps working if the install fails (e.g. offline): the previous environment is only replaced once the new one is complete.
 

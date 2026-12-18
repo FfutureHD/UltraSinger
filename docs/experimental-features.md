@@ -83,7 +83,14 @@ UltraSinger.py -i song.mp3 --llm_correct --llm_api_base_url https://api.groq.com
 
 ### Remote Speech-to-Text (`--remote_stt`)
 
-Sends the song's audio to an external OpenAI-compatible speech-to-text API (e.g. Groq's Whisper endpoint) instead of running local Whisper transcription. This is meant for machines without a capable GPU, where local Whisper large-v2 can take several minutes per song.
+A service on the internet writes down the sung lyrics. It is **off by default**. When synced lyrics (found or your own) align at the first attempt, it is not asked and no audio is sent. Otherwise the separated vocal track (the whole song when the vocals are not separated) is sent: by the hosted multimodal model only when no found lyrics could be aligned, by the OpenAI-compatible endpoint whenever synced lyrics do not align at the first attempt, also when plain lyrics then make the notes (its words place their lines). Synced lyrics that align only later (after the local transcription corrected the song's language) still make the notes, but the audio may already have been sent then. There are two kinds of provider:
+
+* **The hosted multimodal model** (`--remote_stt_provider gemini`, **the default**): best results in our tests, see [below](#hosted-multimodal-model). To use it, switch remote speech-to-text on and give its API key (an API key for the provider's Generative Language API): `--remote_stt --remote_stt_gemini_api_key <key>`, or the environment variable `ULTRASINGER_REMOTE_STT_GEMINI_API_KEY`.
+* **An OpenAI-compatible endpoint** (`--remote_stt_provider openai-compatible`), described first below: it replaces the local transcription, for computers without a capable GPU.
+
+In the GUI: Settings → **Remote Speech-to-Text**. The hosted multimodal model is preselected, so switching it on and entering the API Key is enough; the **?** at the top right of the card explains the providers and our measurements. A saved choice of provider stays as it is. A run with remote speech-to-text on but without a key for the chosen provider says which key is missing and goes on with the local transcription. On the command line, `--remote_stt` without `--remote_stt_provider`, without a key of the hosted model but with one of the OpenAI-compatible endpoint (`--remote_stt_api_key` or `ULTRASINGER_REMOTE_STT_API_KEY`) keeps using that endpoint, as before the default changed, and says so at the start; name the provider to choose explicitly.
+
+**The OpenAI-compatible endpoint** sends the song's audio to an external OpenAI-compatible speech-to-text API (e.g. a hosted Whisper endpoint) instead of running local Whisper transcription. This is meant for machines without a capable GPU, where local Whisper large-v2 can take several minutes per song.
 
 **Text and rough times; the notes are timed locally.** The remote service supplies the transcript *text* and, when it returns them, the rough times of its words and segments. The notes never take these times: the words are placed afterward by the same local wav2vec2 CTC forced-alignment model the reference-lyrics-first pipeline already uses for LRCLIB plain-text lyrics. This matters because prior testing (see the Groq API evaluation in project history) showed remote Whisper timestamps are roughly 3x worse than local wav2vec2 alignment. The remote times only tell that alignment where each line is sung: each remote segment becomes a line, and the remote words give the lines their times as the words of a local transcription give them to plain lyrics (see *Plain lyrics* above) — the lines of the remote text, and those of LRCLIB plain lyrics. On the benchmark of 89 songs, the share of words that start more than 1 s off went from 5.5 % to 3.7 % for the remote text, and from 6.5 % to 5.0 % for plain lyrics. A service that does not return times is asked for the text alone, which is then placed on one path over the whole song.
 
@@ -93,7 +100,7 @@ Sends the song's audio to an external OpenAI-compatible speech-to-text API (e.g.
 3. **Remote STT text + local alignment** (only if enabled and no LRCLIB lyrics were found or could be aligned)
 4. Local transcription, Qwen3-ASR or Whisper (default fallback, and still the default when remote STT is disabled)
 
-With remote STT enabled, the local transcription is skipped: it only runs when none of the sources above could be aligned. The remote service is asked once per song, when no synced lyrics made the notes (also when synced lyrics were found but could not be aligned); when synced lyrics make the notes, no audio is sent.
+With this provider, the local transcription is skipped: it only runs when none of the sources above could be aligned. The remote service is asked once per song, when synced lyrics did not make the notes at the first attempt (also when synced lyrics were found but could not be aligned); when synced lyrics align at the first attempt, no audio is sent. Synced lyrics that align only later (after the local transcription corrected the language) still make the notes, but the audio was sent before.
 
 Any remote STT failure (network error, timeout, auth error, oversized file, empty response) fails open to the local transcription — a conversion never aborts because of it.
 
@@ -102,6 +109,7 @@ Any remote STT failure (network error, timeout, auth error, oversized file, empt
 **Cost/size note:** the audio is uploaded as 16 kHz mono FLAC (about 1 MB per minute of song). Most OpenAI-compatible providers cap uploads around 25 MB; UltraSinger checks the file size before uploading and falls back to local Whisper if it's too large rather than attempting to chunk it.
 
 Related flags:
+* `--remote_stt_provider` -- `gemini` (default) or `openai-compatible`; the flags below up to the model are those of `openai-compatible`
 * `--remote_stt_api_base_url` -- Base URL of the API (default: `https://api.groq.com/openai/v1`)
 * `--remote_stt_api_key` -- API key (can also be set via `ULTRASINGER_REMOTE_STT_API_KEY` environment variable)
 * `--remote_stt_model` -- Model name (default: `whisper-large-v3`)
@@ -116,20 +124,22 @@ users who would otherwise want to skip a multi-minute local Whisper fallback. Th
 console and recorded in the `ultrasinger_parameter.info` file (if `--write_settings_info` is enabled).
 
 ```bash
-# With Groq (reference provider, whisper-large-v3)
-UltraSinger.py -i song.mp3 --remote_stt \
+# With a hosted Whisper endpoint (the reference provider, whisper-large-v3)
+UltraSinger.py -i song.mp3 --remote_stt --remote_stt_provider openai-compatible \
   --remote_stt_api_base_url https://api.groq.com/openai/v1 \
   --remote_stt_api_key gsk_xxx \
   --remote_stt_model whisper-large-v3
 
 # API key via environment variable
 export ULTRASINGER_REMOTE_STT_API_KEY=gsk_xxx
-UltraSinger.py -i song.mp3 --remote_stt
+UltraSinger.py -i song.mp3 --remote_stt --remote_stt_provider openai-compatible
 ```
 
-**A hosted multimodal model as the provider (`--remote_stt_provider gemini`).** Instead of an OpenAI-compatible endpoint, the vocals can go to a hosted multimodal model (Generative Language API, model `--remote_stt_gemini_model`, default `gemini-flash-latest`), which is asked for the sung lyrics verbatim, one sung line per line (lines that are only a section label, a description or an instrument, such as `[Verse 1]`, `(Chorus x2)` or `(Guitar solo)`, are dropped; sung backing vocals in parentheses stay). On 100 benchmark songs (vocal stems, word error rate against the lyrics of hand-made charts) it heard the lyrics clearly better than the local transcriber: 21.3 % against 26.9 % pooled, 12.6 % against 31.3 % for German songs. It returns no times at all, so with this provider remote speech-to-text works differently:
+<a id="hosted-multimodal-model"></a>
 
-* The local transcription runs as without `--remote_stt`: synced lyrics are checked by it, the lines of plain lyrics are placed by its words, and nothing is sent when found lyrics make the notes.
+**The hosted multimodal model (`--remote_stt_provider gemini`, the default).** Instead of an OpenAI-compatible endpoint, the vocals can go to a hosted multimodal model (Generative Language API, model `--remote_stt_gemini_model`, default `gemini-flash-latest`), which is asked for the sung lyrics verbatim, one sung line per line (lines that are only a section label, a description or an instrument, such as `[Verse 1]`, `(Chorus x2)` or `(Guitar solo)`, are dropped; sung backing vocals in parentheses stay). On 100 benchmark songs (vocal stems, word error rate against the lyrics of hand-made charts) it heard the lyrics clearly better than the local transcriber: 21.3 % against 26.9 % pooled, 12.6 % against 31.3 % for German songs. On the chart benchmark of 100 songs with the lyrics lookup off, the lyrics agreed 5.3 points better with it, 6.0 points more words were found and word starts were 2 points better; the notes stayed the same. It returns no times at all, so with this provider remote speech-to-text works differently:
+
+* The local transcription runs as without `--remote_stt`: synced lyrics are checked by it, the lines of plain lyrics are placed by its words, and nothing is sent when found lyrics align at the first attempt (found lyrics that align only after the local transcription corrected the language may come after the model was asked).
 * Only when no found lyrics could be aligned is the model asked; its text then replaces the text of the local transcription, each line it wrote is a line of the chart, and the words of the local transcription place these lines (the words themselves are placed by the local alignment, as always).
 * An answer the provider stops (its filter for reproduced lyrics, `RECITATION`, or its safety filter), an empty answer, an exhausted quota (HTTP 429) or used-up prepaid credit (HTTP 402), and any other HTTP error print one line and keep the local transcription. HTTP 429 and 503 ("overloaded") are tried again with the retry settings above, waiting as long as the provider asks; not when its answer names a daily quota or a quota of zero, or asks for a wait of more than 300 s (another try could not help then).
 * The audio goes inline as 16 kHz mono FLAC. A request takes about 20 MB; a longer recording (more than roughly a quarter of an hour) is sent in pieces of at most six minutes, each cut at the quietest moment of the 20 s before that length, and the transcription fails when one piece fails.
@@ -138,7 +148,9 @@ UltraSinger.py -i song.mp3 --remote_stt
 **Privacy note:** with this provider too, the song's vocals leave your machine (when the model is asked); review the provider's terms on how it uses uploaded data.
 
 ```bash
-UltraSinger.py -i song.mp3 --remote_stt --remote_stt_provider gemini
+# the default provider; its key can also be given with --remote_stt_gemini_api_key
+export ULTRASINGER_REMOTE_STT_GEMINI_API_KEY=xxx
+UltraSinger.py -i song.mp3 --remote_stt
 ```
 
 ### Syllable-Level Note Splitting (`--syllable_split`)
@@ -170,6 +182,10 @@ Notes are segmented by pitch stability (sustained pitch changes of 2+ semitones 
 ### Model-Based Note Segmentation (`--segmentation_model`)
 
 Instead of deriving notes from the word timing, a small neural network predicts directly on the separated vocal where notes start, how long they are, and which passages are charted at all (e.g. spoken parts become freestyle, background vocals are left out). The lyrics from the usual sources (synced lyrics or Whisper, with forced alignment) are then split into syllables and placed onto these notes; syllables held over several notes get `~` continuations, and syllables without a note of their own join a neighbouring note of the same line. A freestyle passage (spoken, shouted, screamed) is one stretch for the network, however many words it has; it is cut at the starts of its words, so every word shows when it is said instead of a whole line in one long note.
+
+The network also finds notes that the lyrics have no words for: an intro vocalise, an ad-lib, a hook of the backing vocals that the separation leaves in the vocal stem. Such notes in a gap of the lyrics (at least 0.3 s after the end of the word before and 0.5 s before the next one, and only after the end of a word) may stay without lyrics; a syllable that has no note of its own and would stand right before them goes to the note after them, so they never cut a word in two. They become freestyle `~` notes in lines of their own (a long run of them is split at its pauses and into lines of at most 3 s), which the games show but do not score, instead of the next word being pulled onto the first of them, seconds early, and held on as `~` over the rest (a page with the first word of the song and thirty `~` notes before the song's first line). A run of them costs the placement as much as a word placed 1.2 s off its time (and 50 ms per note), so notes near a word keep it. On 100 benchmark songs the syllables placed more than 1 s before their aligned time fell from 82 to 32; as the notes without lyrics are not scored, the agreement with the reference notes fell by 1.0 point (in the song with the most such notes by 11.8; the benchmark run with all changes of this version, 98 songs). Turn it off with `--disable_notes_without_lyrics` (GUI: Settings → "Notes Without Lyrics").
+
+A `~` note that repeats the pitch of the note before it without a rest only cuts one sung tone in two; hand-made charts write a `~` there for 1 % of their `~` notes, generated charts did so for a quarter. Such notes are joined to the note before (this holds for all notes, not only those of a model). On the benchmark run with all changes of this version (98 songs) such `~` notes fell from 26.7 % to 0.7 % of the `~` notes, but 2.1 points fewer note starts of the reference have a note start within 0.1 s (where the reference starts a syllable, the lyrics placement had held the word before on). Turn it off with `--disable_held_note_joining` (GUI: Settings → "Join Same-Pitch Holds").
 
 No model is shipped with UltraSinger. You train your own on your UltraStar song library with `tools/train_segmentation.py` or with **Train...** next to the Segmentation Model setting in the GUI — the more well-timed charts it sees, the better. Keep the model and the extracted training data private. Measure the result on songs the model was not trained on with the [Chart Benchmark Tool](#chart-benchmark-tool).
 
@@ -240,7 +256,7 @@ Measured on 100 songs with hand-made reference charts, with a model trained on 1
 
 So the step is a trade, not a pure gain: the chart reads more like a hand-made one, while a moved note leaves the pitch that was actually sung, and the original singing scores a little less on it. The game score is the one UltraSinger prints (the games' own pitch detection on the separated vocal). On 25 other songs it drops by 0.1 (Easy), 0.2 (Medium) and 0.1 (Hard) points with `balanced` and by 0.1, 0.4 and 0.2 with `strong`. Convert a song with and without the step and compare.
 
-No model is shipped. Train your own with **Train Pitch Context Model** in the training window (**Train...** next to the Segmentation Model setting) or with `tools/train_pitch_context.py` from the same extracted examples as the segmentation model; it needs no audio and no GPU and takes a few minutes. In the training window, choose where to save the model file under **Model File** (for example `pitch_context.npz` in the work folder). It learns from hand-made charts only, as the segmentation model does (see [Which songs to train on](#which-songs-to-train-on)). Keep the model private.
+No model is shipped. Train your own with **Train...** next to the Pitch Context Model setting (it needs the work folder of a segmentation training, whose **Start Training** extracts the examples) or with `tools/train_pitch_context.py` from the same extracted examples as the segmentation model; it needs no audio and no GPU and takes a few minutes. In the training window, choose where to save the model file under **Model File** (for example `pitch_context.npz` in the work folder). It learns from hand-made charts only, as the segmentation model does (see [Which songs to train on](#which-songs-to-train-on)). Keep the model private.
 
 * 📄 **[Pitch context model documentation](pitch-context-model.md)**
 
@@ -291,15 +307,19 @@ This maximizes the score an exact-match singer (or the extracted vocal track its
 -i XYZ --ptakf_refit
 ```
 
-Notes shorter than `--ptakf_refit_min_note_ms` (default 100) are merged back into a neighbour whenever that loses no score:
+Notes shorter than `--ptakf_refit_min_note_ms` (default 100) are merged back into a neighbour whenever that loses no score; a short note that is left and hits fewer than two beats is left out (the first note of a syllable stays). On 100 benchmark songs this took a quarter of the notes away (940 to 716 per song, those under 0.1 s from 607 to 352) and raised the game score (Medium +0.8, Hard +1.2 points), while 2.1 points less of the reference notes' time is charted; `0` keeps every note:
 ```commandline
 -i XYZ --ptakf_refit --ptakf_refit_min_note_ms 150
 ```
 
-With `--ptakf_refit_fill`, sung passages that no note covers (ad-libs, vocalises, melisma tails beyond word boundaries) are additionally charted as `~` notes — the chart then covers everything the singer actually sings. Only uncharted voiced runs of at least `--ptakf_refit_fill_min_ms` (default 300) are filled, so separation bleed and noise stay note-free:
+The game's detector often hears a voice an octave low, and the games ignore the octave when they score. So every note keeps the pitch class the detector hears, in the octave of the note it was cut from (whose octave the octave passes before have settled): on one song with wide jumps, the notes an octave off the sung pitch fell from 58 to 12 at the same score.
+
+With `--ptakf_refit_fill`, sung passages that no note covers (ad-libs, vocalises, melisma tails beyond word boundaries) are additionally charted — the chart then covers everything the singer actually sings. These fill notes hold no word, so they are written as freestyle `~` notes in lines of their own, in the octave nearest the note before them (inside a word, where a line of their own would cut the word in two, they are left out). Only uncharted voiced runs of at least `--ptakf_refit_fill_min_ms` (default 300) are filled, so separation bleed and noise stay note-free:
 ```commandline
 -i XYZ --ptakf_refit --ptakf_refit_fill
 ```
+
+Measured end to end on 100 benchmark songs (score chart style, with the notes without lyrics, the joined holds and the octave and alignment steps described above): about a third fewer notes (2.36 to 1.62 times the notes of the reference charts), jumps of 10 semitones or more between neighbouring notes from 12.8 % to 1.6 % (the references: 1.0 %), lines that begin with a `~` from 10.6 % to none, the notes in the octave of the reference from 93.7 % to 95.3 %, the game score (Medium) from 95.8 % to 96.6 % (96 songs up, 1 down by 0.1); 3.9 points less of the reference notes' time is charted (the notes without lyrics and the short notes left out), while 7.9 points more of the charted time agrees with the reference.
 
 Requires the optional scoring dependency (`pip install "ultrastar-score"` — already included by the install scripts). Without it the pass is skipped gracefully.
 

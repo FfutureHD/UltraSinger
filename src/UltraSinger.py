@@ -52,7 +52,7 @@ from modules.Audio.video_platform import (
     strip_unmatched_suffixes,
 )
 from modules.Audio.bpm import get_bpm_from_file
-from modules.name_matching import is_live_video, with_live_mark
+from modules.name_matching import is_special_version, with_cover_mark, with_live_mark
 
 from modules.console_colors import (
     ULTRASINGER_HEAD,
@@ -73,6 +73,7 @@ from modules.Midi.midi_creator import (
     enforce_octave_consistency,
     snap_isolated_octave_spikes,
     correct_vocal_center,
+    join_held_repeats,
     create_midi_file,
 )
 from modules.Confidence import pipeline_numbers
@@ -109,6 +110,7 @@ from modules.Speech_Recognition.text_language import CONFIDENT_AUDIO_LANGUAGE, c
 from modules.Speech_Recognition.remote_stt import (
     GEMINI_API_BASE_URL,
     PROVIDER_GEMINI,
+    PROVIDER_OPENAI_COMPATIBLE,
     gives_word_times,
 )
 from modules.Ultrastar import (
@@ -238,8 +240,7 @@ def run(settings: Settings) -> tuple[str, Score, Score]:
     if settings.llm_correct_lyrics:
         print(f"{ULTRASINGER_HEAD} {bright_green_highlighted('Option:')} {cyan_highlighted(f'LLM lyric correction enabled (model: {settings.llm_model})')}")
     if settings.remote_stt:
-        remote_url, remote_model = _remote_stt_endpoint(settings)
-        print(f"{ULTRASINGER_HEAD} {bright_green_highlighted('Option:')} {cyan_highlighted(f'Remote speech-to-text enabled ({settings.remote_stt_provider}, model: {remote_model}) — audio will be sent to {remote_url}')}")
+        _print_remote_stt_option(settings)
     if settings.syllable_split:
         print(f"{ULTRASINGER_HEAD} {bright_green_highlighted('Option:')} {cyan_highlighted('Syllable-level note splitting enabled')}")
     if settings.vocal_gap_fill:
@@ -250,6 +251,12 @@ def run(settings: Settings) -> tuple[str, Score, Score]:
         print(f"{ULTRASINGER_HEAD} {bright_green_highlighted('Option:')} {cyan_highlighted(f'Line break timing: {settings.linebreak_timing}')}")
     if not settings.split_lines:
         print(f"{ULTRASINGER_HEAD} {bright_green_highlighted('Option:')} {cyan_highlighted('Line splitting disabled')}")
+    if not settings.notes_without_lyrics:
+        print(f"{ULTRASINGER_HEAD} {bright_green_highlighted('Option:')} "
+              f"{cyan_highlighted('Every model note gets lyrics (no notes without lyrics)')}")
+    if not settings.join_held_repeats:
+        print(f"{ULTRASINGER_HEAD} {bright_green_highlighted('Option:')} "
+              f"{cyan_highlighted('Hold notes on the pitch of the note before are not joined')}")
     if settings.disable_reference_lyrics:
         print(f"{ULTRASINGER_HEAD} {bright_green_highlighted('Option:')} {cyan_highlighted('Reference-lyrics-first pipeline disabled')}")
     if settings.pitch_notes:
@@ -404,6 +411,7 @@ def run(settings: Settings) -> tuple[str, Score, Score]:
             force_cpu=settings.force_cpu,
             split_words=settings.hyphenation,
             heard_words=heard_words,
+            without_lyrics=settings.notes_without_lyrics,
         ) if model_path else None
         if model_result:
             process_data.midi_segments = model_result.segments
@@ -630,6 +638,7 @@ def _post_processing_steps() -> PostProcessingSteps:
         merge_syllable_segments=merge_syllable_segments,
         octave_consistency_wanted=octave_consistency_wanted,
         timing_pass_wanted=timing_pass_wanted,
+        held_note_joining_wanted=held_note_joining_wanted,
     )
 
 
@@ -952,16 +961,35 @@ def _write_metadata_tags(process_data: ProcessData, settings: Settings) -> None:
         )
         if os.path.exists(cover_candidate):
             cover_path = cover_candidate
+    # The cover of an UltraStar txt input keeps the name its chart refers to
+    chart = getattr(process_data, "parsed_file", None)
+    if cover_path is None and chart is not None and getattr(chart, "cover", None):
+        # (only a file inside the song folder: the name comes from the chart, which
+        # may point anywhere, e.g. with "..", and the file is embedded in the audio)
+        song_folder = os.path.realpath(process_data.output_folder_path)
+        chart_cover = os.path.realpath(os.path.join(song_folder, chart.cover))
+        try:
+            inside = os.path.commonpath([song_folder, chart_cover]) == song_folder
+        except ValueError:  # another drive
+            inside = False
+        if inside and chart_cover != song_folder and os.path.isfile(chart_cover):
+            cover_path = chart_cover
 
     # Collect all output audio files
     audio_ext = media.audio_extension or "ogg"
     output_files = []
 
-    # Main audio
+    # Main audio: the file in the song folder (for an UltraStar txt input it keeps
+    # the name its chart refers to, not the song folder's name)
     main_audio = os.path.join(
         process_data.output_folder_path,
         process_data.basename + "." + audio_ext,
     )
+    copied_audio = process_data.process_data_paths.audio_output_file_path
+    if copied_audio and os.path.isfile(copied_audio) and os.path.normcase(
+            os.path.dirname(os.path.abspath(copied_audio))) == os.path.normcase(
+            os.path.abspath(process_data.output_folder_path)):
+        main_audio = copied_audio
     if os.path.exists(main_audio):
         output_files.append(main_audio)
 
@@ -1037,6 +1065,14 @@ def octave_consistency_wanted(setting: bool | None, model_segmentation_used: boo
     return model_segmentation_used if setting is None else setting
 
 
+def held_note_joining_wanted(setting: bool, ignore_audio: bool) -> bool:
+    """Whether to join the "~" notes on the pitch of the note before
+    (``join_held_repeats``). Not when an UltraStar txt is re-pitched
+    (``ignore_audio``): its writer keeps every note line of the original and
+    needs one pitch for each, so the notes must not be fewer."""
+    return setting and not ignore_audio
+
+
 def _limit_text(value: int, unit: str) -> str:
     """A download limit as the settings info file shows it, e.g. "1080p"; 0 is none."""
     return f"{value}{unit}" if value else "no limit"
@@ -1095,6 +1131,8 @@ def _write_settings_info_file(
             f.write("[Input / Output]\n")
             f.write(f"  Input:                    {settings.input_file_path}\n")
             f.write(f"  Output folder:            {process_data.output_folder_path}\n")
+            if settings.title_note:
+                f.write(f"  Title note:               {settings.title_note}\n")
             f.write(f"  Format version:           {settings.format_version.value}\n")
             f.write(f"  Line break timing:        {settings.linebreak_timing}\n")
             f.write(f"  Line splitting:           {settings.split_lines}\n")
@@ -1253,6 +1291,7 @@ def _write_settings_info_file(
             f.write(f"  Syllable split:           {settings.syllable_split}\n")
             f.write(f"  Vocal gap fill:           {settings.vocal_gap_fill}\n")
             f.write(f"  Pitch-change split:       {settings.pitch_change_split}\n")
+            f.write(f"  Join same-pitch holds:    {settings.join_held_repeats}\n")
             f.write(f"  Reference lyrics:         {not settings.disable_reference_lyrics}\n")
             f.write(f"  Pitcher backend:          {settings.pitcher}\n")
             f.write(f"  Pitch-based notes:        {settings.pitch_notes}\n")
@@ -1267,6 +1306,7 @@ def _write_settings_info_file(
                           else f"repository {settings.segmentation_model_repo}")
                 f.write(f"  Segmentation model:       {source} ({status})\n")
                 f.write(f"  Lead-vocal pitch:         {settings.lead_vocal_pitch}\n")
+                f.write(f"  Notes without lyrics:     {settings.notes_without_lyrics}\n")
             else:
                 f.write(f"  Segmentation model:       (none, word-based notes)\n")
             if settings.pitch_context == PITCH_CONTEXT_OFF:
@@ -1873,7 +1913,8 @@ def InitProcessData(settings: Settings):
             audio_file_path,
             ultrastar_class,
             audio_extension,
-        ) = parse_ultrastar_txt(settings.input_file_path, settings.output_folder_path)
+        ) = parse_ultrastar_txt(settings.input_file_path, settings.output_folder_path,
+                                title_note=settings.title_note)
         process_data = from_ultrastar_txt(ultrastar_class)
         process_data.basename = basename
         process_data.output_folder_path = output_folder_path
@@ -1905,6 +1946,7 @@ def InitProcessData(settings: Settings):
             po_token=settings.yt_po_token,
             limits=DownloadLimits(settings.download_rate_limit, settings.max_video_resolution,
                                   settings.max_video_fps),
+            title_note=settings.title_note,
         )
     else:
         # Audio/Video File
@@ -1917,7 +1959,7 @@ def InitProcessData(settings: Settings):
         # named, by the video's artist/title instead of the temporary
         # intercepted filename.
         yt_artist, yt_title, yt_video_title, yt_language, yt_duration = None, None, None, None, None
-        video_description, video_thumbnail_url = "", None
+        video_description, video_thumbnail_url, video_id = "", None, ""
         if settings.video_url:
             try:
                 from modules.Audio.video_platform import get_video_info, video_title_from_info
@@ -1927,6 +1969,8 @@ def InitProcessData(settings: Settings):
                 yt_duration = info.get("duration") or None
                 video_description = info.get("description") or ""
                 video_thumbnail_url = info.get("thumbnail") or None
+                from modules.song_name_memory import video_key
+                video_id = video_key(info)
                 print(
                     f"{ULTRASINGER_HEAD} Video platform metadata: "
                     f"{yt_artist} - {yt_title}"
@@ -1944,7 +1988,7 @@ def InitProcessData(settings: Settings):
             process_data.process_data_paths.audio_output_file_path,
             process_data.media_info,
         ) = infos_from_audio_video_input_file(settings, yt_artist, yt_title, yt_video_title, yt_duration,
-                                              video_description, video_thumbnail_url)
+                                              video_description, video_thumbnail_url, video_id=video_id)
 
         if yt_language and not process_data.media_info.language:
             process_data.media_info.language = yt_language
@@ -2489,6 +2533,7 @@ def CreateUltraStarTxt(process_data: ProcessData, settings: Settings):
             settings.APP_VERSION,
             linebreak_timing=settings.linebreak_timing,
             split_lines=settings.split_lines,
+            title_note=settings.title_note,
         )
     else:
         # The cover in the song folder: the original's, or one found online when it was missing
@@ -2498,6 +2543,9 @@ def CreateUltraStarTxt(process_data: ProcessData, settings: Settings):
             process_data.midi_segments,
             cover=chart.cover if chart else None,
             cover_url=chart.coverUrl if chart else None,
+            # (the chart's own title, with the title note)
+            title=(os_helper.noted_title(chart.title, settings.title_note)
+                   if chart and os_helper.clean_title_note(settings.title_note) else None),
         )
 
     # Calc Points
@@ -2682,6 +2730,7 @@ def infos_from_audio_video_input_file(
         duration: float | None = None,
         description: str = "",
         thumbnail_url: str | None = None,
+        video_id: str = "",
 ) -> tuple[str, str, str, MediaInfo]:
     """Infos from audio/video input file
 
@@ -2693,27 +2742,37 @@ def infos_from_audio_video_input_file(
     the length of the --video_url video, or else the length of the file.
     The cover of a live recording is the video's thumbnail (at
     ``thumbnail_url``, from the video's info), as for a video URL input.
+    The name found is remembered for the --video_url video (its key
+    ``video_id``, see ``song_name_memory.video_key``), and taken when the
+    song database does not answer a later lookup of it.
     """
     basename = os.path.basename(settings.input_file_path)
     basename_without_ext = os.path.splitext(basename)[0]
+    # The title in the file name ("Artist - Title.ext")
+    file_title = basename_without_ext.split(" - ", 1)[1] if " - " in basename_without_ext else basename_without_ext
 
     if not title:
         artist, title = None, None
         if " - " in basename_without_ext:
-            artist, title = basename_without_ext.split(" - ", 1)
-        else:
-            title = basename_without_ext
+            artist = basename_without_ext.split(" - ", 1)[0]
+        title = file_title
 
     song_info = search_musicbrainz(title, artist or None,
                                    duration=duration or get_duration(settings.input_file_path))
-    if video_title:
-        # As for a video URL input (-i): the song lookup may re-introduce
-        # suffixes that the video title does not have; a live recording is
-        # marked as such
-        song_info.title = with_live_mark(strip_unmatched_suffixes(song_info.title, video_title), video_title,
-                                         description)
-    # Metadata titles may contain characters that are invalid in paths (e.g. "?" or "/")
-    basename_without_ext = os_helper.sanitize_filename(f"{song_info.artist} - {song_info.title}")
+    if video_id:
+        from modules.song_name_memory import with_memory
+        song_info = with_memory(video_id, song_info)
+    # As for a video URL input (-i, see find_song): the song lookup may
+    # re-introduce suffixes that the video title (without a video: the file
+    # name) does not have; a cover keeps the cover mark of the video title, of
+    # the title it was looked up with or of the file name; a live recording is
+    # marked as such (by the video, or without one by the file name)
+    song_info.title = strip_unmatched_suffixes(song_info.title, video_title or file_title)
+    song_info.title = with_cover_mark(song_info.title, video_title, title, file_title)
+    song_info.title = with_live_mark(song_info.title, video_title or file_title, description)
+    # Metadata titles may contain characters that are invalid in paths (e.g. "?" or "/");
+    # the title note only goes into the names (song_info keeps the title for lookups)
+    basename_without_ext = os_helper.song_basename(song_info.artist, song_info.title, settings.title_note)
 
     song_folder_output_path = os.path.join(settings.output_folder_path, basename_without_ext)
     song_folder_output_path = get_unused_song_output_dir(song_folder_output_path)
@@ -2748,10 +2807,11 @@ def infos_from_audio_video_input_file(
         )
 
     # Todo: Read ID3 tags
-    # As for a video URL input: a live recording's cover is the video's
-    # thumbnail, the song database's only when there is no thumbnail
+    # As for a video URL input: the cover of a live recording or of a cover
+    # is the video's thumbnail, the song database's only when there is no
+    # thumbnail (without the video's metadata, the file name tells)
     cover_url, cover_from_video, thumbnail_tried = song_info.cover_url, False, False
-    if settings.video_url and video_title and is_live_video(video_title, song_info.title, description):
+    if settings.video_url and is_special_version(video_title or file_title, song_info.title, description):
         from modules.Audio.video_platform import download_thumbnail
         thumbnail_tried = True
         downloaded_url = download_thumbnail(
@@ -2930,6 +2990,8 @@ def init_settings(argv: list[str]) -> Settings:
         settings.chart_style = "singable"
     if not settings.ptakf_refit_explicit:
         settings.ptakf_refit = settings.chart_style == "score"
+    settings.remote_stt_provider_given = "--remote_stt_provider" in run.given
+    _keep_the_endpoint_of_its_key(settings)
 
     # The interactive mode asks for the input itself
     if not settings.input_file_path and not settings.interactive_mode:
@@ -2944,6 +3006,36 @@ def init_settings(argv: list[str]) -> Settings:
         settings.output_folder_path = os.path.join(dirname, "output")
 
     return settings
+
+
+def _print_remote_stt_option(settings: Settings) -> None:
+    """The option line of remote speech-to-text, with a note when it kept the
+    OpenAI-compatible endpoint for its key (see ``_keep_the_endpoint_of_its_key``)."""
+    remote_url, remote_model = _remote_stt_endpoint(settings)
+    print(f"{ULTRASINGER_HEAD} {bright_green_highlighted('Option:')} {cyan_highlighted(f'Remote speech-to-text enabled ({settings.remote_stt_provider}, model: {remote_model}) — audio will be sent to {remote_url}')}")
+    if settings.remote_stt_provider_kept_for_key:
+        print(f"{ULTRASINGER_HEAD} {gold_highlighted('Note:')} no --remote_stt_provider is given and only a "
+              f"key of the OpenAI-compatible endpoint is set, so that endpoint is used (the default "
+              f"provider is the hosted multimodal model, gemini, with its own key). Choose explicitly with "
+              f"{blue_highlighted('--remote_stt_provider openai-compatible')} or "
+              f"{blue_highlighted('--remote_stt_provider gemini')} (key: --remote_stt_gemini_api_key)")
+
+
+def _keep_the_endpoint_of_its_key(settings: Settings) -> None:
+    """Remote STT without --remote_stt_provider, without a key of the hosted model
+    (the default provider) but with one of the OpenAI-compatible endpoint (the default
+    before): keep that endpoint, so such a command line goes on as it did (the
+    option line at the start says so)."""
+    settings.remote_stt_provider_kept_for_key = False
+    if not settings.remote_stt or settings.remote_stt_provider_given:
+        return
+    if settings.remote_stt_provider != PROVIDER_GEMINI:
+        return
+    gemini_key = settings.remote_stt_gemini_api_key or os.environ.get("ULTRASINGER_REMOTE_STT_GEMINI_API_KEY")
+    endpoint_key = settings.remote_stt_api_key or os.environ.get("ULTRASINGER_REMOTE_STT_API_KEY")
+    if not gemini_key and endpoint_key:
+        settings.remote_stt_provider = PROVIDER_OPENAI_COMPATIBLE
+        settings.remote_stt_provider_kept_for_key = True
 
 
 # The options in the form getopt takes them; kept for what imports it

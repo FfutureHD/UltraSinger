@@ -947,6 +947,49 @@ class TestSplitLinesAtPauses(unittest.TestCase):
         _merge_short_lines(segments, breaks, lambda i: segments[i].end, split_breaks=split_breaks)
         self.assertIn(0, breaks)
 
+    def test_a_line_without_lyrics_stays_on_its_own(self):
+        # "aa bb cc" | one freestyle "~" note (a note without lyrics) | "dd" flashing by
+        segments = _make_line(["aa", "bb", "cc"], note_s=0.3, gap_s=0.02)
+        free = MidiSegment("A4", segments[-1].end + 0.05, segments[-1].end + 0.25, "~ ", "F", no_lyrics=True)
+        segments += [free] + _make_line(["dd"], start=free.end + 0.05, note_s=0.2) + _make_line(
+            ["ee", "ff", "gg", "hh"], start=free.end + 0.5, note_s=0.3, gap_s=0.02)
+        breaks = {2, 3, 4}
+        _merge_short_lines(segments, breaks, lambda i: segments[i].end)
+        self.assertIn(2, breaks)  # the freestyle line joins no neighbour
+        self.assertIn(3, breaks)  # and "dd" does not join it
+        self.assertNotIn(4, breaks)  # "dd" joins the line after it instead
+
+    def test_notes_without_lyrics_keep_the_breaks_at_the_pauses(self):
+        """The only marks are those of a run of notes without lyrics: the breaks at the
+        pauses of the words are still found (also without line splitting)."""
+        segments, t = [], 0.0
+        for k in range(40):
+            segments.append(_seg(f"w{k} ", t, t + 0.3))
+            t += 0.3 + (1.5 if k % 5 == 4 else 0.05)
+        run = [MidiSegment("A4", 20.0 + 0.5 * k, 20.4 + 0.5 * k, "~ ", "F", no_lyrics=True) for k in range(3)]
+        segments = [s for s in segments if s.end < 20.0] + run + [s for s in segments if s.start > 21.5]
+        first_run = next(k for k, s in enumerate(segments) if s.no_lyrics)
+        for split in (False, True):
+            breaks = _compute_linebreak_indices(segments, 1.0, split, None, lambda i: segments[i].end)
+            self.assertIn(4, breaks)  # a pause of the words
+            self.assertIn(first_run - 1, breaks)  # before the run
+            self.assertIn(first_run + 2, breaks)  # after it
+            self.assertNotIn(first_run, breaks)  # within it: no pause, short
+
+    def test_a_long_run_without_lyrics_is_split(self):
+        run = [MidiSegment("A4", 0.5 * k, 0.5 * k + 0.45, "~ ", "F", no_lyrics=True) for k in range(40)]
+        run[19].end = run[19].start + 0.1  # a pause of 0.35 s after note 19
+        segments = _make_line(["aa"]) + [MidiSegment(s.note, s.start + 1, s.end + 1, s.word, "F", no_lyrics=True)
+                                          for s in run] + _make_line(["bb"], start=22.0)
+        breaks = _compute_linebreak_indices(segments, None, False, None, lambda i: segments[i].end)
+        self.assertIn(0, breaks)
+        self.assertIn(20, breaks)  # at the pause
+        self.assertIn(40, breaks)  # after the run
+        lines = list(zip([0] + [b + 1 for b in sorted(breaks)], sorted(breaks) + [len(segments) - 1]))
+        for a, b in lines:
+            self.assertLessEqual(segments[b].end - segments[a].start, 3.0 + 1e-9)
+            self.assertLessEqual(len("".join(s.word for s in segments[a:b + 1]).rstrip()), 45)
+
     def test_a_pause_split_is_never_joined_again(self):
         segments = _make_line(["aa", "bb", "cc", "dd"], note_s=0.3, gap_s=0.02)
         breaks = {1, 2}
@@ -1424,6 +1467,20 @@ class TestDuetCharts(unittest.TestCase):
         self.assertEqual([line.split()[-1] for line in first if line.startswith((":", "-"))],
                          ["a0", "a1", "a2", "a3", "56", "a4", "a5", "a6", "a7"])
         self.assertFalse([line for line in second if line.startswith("-")])
+
+    def test_each_part_gives_its_notes_without_lyrics_lines_of_their_own(self):
+        # B holds a run of notes without lyrics while A sings on without a pause:
+        # the run gets lines of its own in B's part, A's line is not cut by it
+        segments = [MidiSegment("C4", 0.3 * k, 0.3 * k + 0.3, f"a{k} ", part=1) for k in range(6)] \
+            + [MidiSegment("D4", 0.0, 0.3, "b0 ", part=2),
+               MidiSegment("E4", 0.6, 0.9, "~ ", "F", no_lyrics=True, part=2),
+               MidiSegment("E4", 0.9, 1.2, "~ ", "F", no_lyrics=True, part=2),
+               MidiSegment("D4", 1.5, 1.8, "b1 ", part=2)]
+        lines = self._write(segments).splitlines()
+        first, second = lines[lines.index("P1"):lines.index("P2")], lines[lines.index("P2"):]
+        self.assertFalse([line for line in first if line.startswith("-")])
+        self.assertEqual([line.split()[0] for line in second if line.startswith((":", "F", "-"))],
+                         [":", "-", "F", "F", "-", ":"])
 
 
 if __name__ == "__main__":

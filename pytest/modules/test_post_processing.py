@@ -16,13 +16,15 @@ from Settings import Settings
 PASS_ORDER = [
     "pitch_change_split", "global_octave", "octave_outliers", "octave_snap", "octave_consistency",
     "vocal_center", "octave_shift", "merge_syllables", "freestyle", "refine_from_vocal", "ptakf_refit",
-    "steady_pitch", "vocal_runs", "clear_steps", "pitch_context", "golden_notes",
+    "steady_pitch", "vocal_runs", "clear_steps", "pitch_context", "held_note_joining",
+    "golden_notes",
 ]
 
 
 def _steps(**overrides) -> PostProcessingSteps:
     steps = PostProcessingSteps(**{f.name: MagicMock(name=f.name) for f in dataclasses.fields(PostProcessingSteps)})
     steps.octave_consistency_wanted.return_value = False
+    steps.held_note_joining_wanted.side_effect = lambda setting, ignore_audio: setting and not ignore_audio
     steps.merge_syllable_segments.side_effect = lambda notes, words, bpm, preserve_syllables: (notes, words)
     for name, value in overrides.items():
         setattr(steps, name, value)
@@ -34,7 +36,7 @@ def _settings(**values) -> Settings:
     defaults = dict(use_separated_vocal=True, pitch_change_split=False, pitch_notes=False,
                     octave_snap=False, vocal_center_correction=False, octave_shift=None, freestyle_detection=False,
                     refine_from_vocal=False, ptakf_refit=False, vocal_runs_as_notes=False, pitch_context="off",
-                    golden_notes=False)
+                    join_held_repeats=False, golden_notes=False)
     for name, value in {**defaults, **values}.items():
         setattr(settings, name, value)
     return settings
@@ -96,7 +98,7 @@ class TestConditions(unittest.TestCase):
     def _cheap(passes):
         """The same conditions, with the work of the model passes left out."""
         light = {"freestyle", "refine_from_vocal", "ptakf_refit", "steady_pitch", "vocal_runs", "clear_steps",
-                 "pitch_context", "golden_notes"}
+                 "pitch_context", "held_note_joining", "golden_notes"}
         return [dataclasses.replace(one, run=lambda job: None) if one.name in light else one for one in passes]
 
     def test_by_default_only_the_octave_passes_and_the_merge(self):
@@ -158,10 +160,15 @@ class TestConditions(unittest.TestCase):
         self.assertIn("vocal_runs", ran)
         self.assertNotIn("clear_steps", ran)
 
-    def test_the_pitch_context_and_the_golden_notes_come_last(self):
+    def test_the_pitch_context_the_joined_holds_and_the_golden_notes_come_last(self):
         ran = self._ran(settings=dict(pitch_context="strong", golden_notes=True, refine_from_vocal=True,
-                                      ptakf_refit=True, vocal_runs_as_notes=True))
-        self.assertEqual(["pitch_context", "golden_notes"], ran[-2:])
+                                      ptakf_refit=True, vocal_runs_as_notes=True, join_held_repeats=True))
+        self.assertEqual(["pitch_context", "held_note_joining", "golden_notes"], ran[-3:])
+
+    def test_held_notes_are_joined_when_asked_for_and_not_in_a_re_pitch(self):
+        self.assertIn("held_note_joining", self._ran(settings=dict(join_held_repeats=True)))
+        self.assertNotIn("held_note_joining", self._ran(settings=dict(join_held_repeats=False)))
+        self.assertNotIn("held_note_joining", self._ran(settings=dict(join_held_repeats=True), ignore_audio=True))
 
 
 class TestWork(unittest.TestCase):

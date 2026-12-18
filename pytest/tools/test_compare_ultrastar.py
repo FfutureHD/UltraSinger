@@ -907,3 +907,97 @@ class TestParseScoreSong:
         p.write_bytes(b"#TITLE:Title\n#BPM:fast\n#GAP:\n: 0 4 60 la\nE\n")
         with pytest.raises(ValueError):
             parse_score_song(p)
+
+
+# ── Duets ────────────────────────────────────────────────────────────────────
+
+_DUET_HEAD = "#TITLE:Test\n#ARTIST:Test\n#BPM:300\n#GAP:0\n"
+
+
+def _duet(p1: list[str], p2: list[str]) -> str:
+    return _DUET_HEAD + "\n".join(["P1", *p1, "P2", *p2, "E"]) + "\n"
+
+
+class TestDuetParts:
+    """Feature: a duet is compared part by part (P1 with P1, P2 with P2)."""
+
+    def test_notes_and_words_know_their_part(self, tmp_path):
+        p = _write_ultrastar(tmp_path, _duet([": 0 4 60 Hel", ": 4 4 60 ~lo"], [": 8 4 64 Hi", ": 12 4 64 ~"]))
+        parsed = parse_ultrastar(p)
+        assert parsed.parts == [1, 2]
+        assert [n.part for n in parsed.notes] == [1, 1, 2, 2]
+        assert [(g.word, g.part) for g in parsed.word_groups] == [("Hello", 1), ("Hi", 2)]
+
+    def test_a_chart_without_markers_is_part_1(self, tmp_path):
+        p = _write_ultrastar(tmp_path, _DUET_HEAD + ": 0 4 60 a\n: 4 4 62 b\nE\n")
+        parsed = parse_ultrastar(p)
+        assert parsed.parts == [1] and {n.part for n in parsed.notes} == {1}
+
+    def test_a_word_does_not_continue_across_parts(self, tmp_path):
+        p = _write_ultrastar(tmp_path, _duet([": 0 4 60 One"], [": 8 4 64 ~two"]))
+        assert [(g.word, g.part) for g in parse_ultrastar(p).word_groups] == [("One", 1), ("~two", 2)]
+
+    def test_identical_duets_are_perfect_in_every_part(self, tmp_path):
+        text = _duet([": 0 4 60 one", ": 8 4 62 two"], [": 4 4 64 three", ": 12 4 65 four"])
+        result = compare(_write_ultrastar(tmp_path, text, "gen.txt"), _write_ultrastar(tmp_path, text, "ref.txt"))
+        assert sorted(result.parts) == [1, 2]
+        assert result.matched_pairs == 4 and result.pitch_exact_pct == 100.0
+        for part in result.parts.values():
+            assert part.matched_pairs == 2 and part.pitch_exact_pct == 100.0
+            assert part.lyrics_precision == 100.0 and part.lyrics_recall == 100.0
+
+    def test_each_part_has_its_own_numbers(self, tmp_path):
+        ref = _duet([": 0 4 60 one", ": 8 4 62 two"], [": 4 4 64 three", ": 12 4 65 four"])
+        gen = _duet([": 0 4 60 one", ": 8 4 62 two"], [": 4 4 70 three", ": 12 4 71 four"])  # P2 six steps high
+        result = compare(_write_ultrastar(tmp_path, gen, "gen.txt"), _write_ultrastar(tmp_path, ref, "ref.txt"))
+        assert result.parts[1].pitch_exact_pct == 100.0
+        assert result.parts[2].pitch_exact_pct == 0.0 and result.parts[2].pitch_median == 6.0
+        assert result.pitch_exact_pct == 50.0  # the pooled pairs of both parts
+
+    def test_a_word_sung_by_the_other_part_is_no_match(self, tmp_path):
+        # the same words, but swapped between the parts: flattened they would match
+        ref = _duet([": 0 4 60 one"], [": 4 4 64 two"])
+        gen = _duet([": 0 4 64 two"], [": 4 4 60 one"])
+        result = compare(_write_ultrastar(tmp_path, gen, "gen.txt"), _write_ultrastar(tmp_path, ref, "ref.txt"))
+        assert result.matched_pairs == 0 and result.lyrics_recall == 0.0
+        assert result.parts[1].lyrics_recall == 0.0 and result.parts[2].lyrics_recall == 0.0
+
+    def test_timing_skips_the_first_matched_word_of_each_part(self, tmp_path):
+        ref = _duet([": 0 4 60 a", ": 8 4 60 b"], [": 16 4 60 c", ": 24 4 60 d"])
+        gen = _duet([": 4 4 60 a", ": 8 4 60 b"], [": 16 4 60 c", ": 24 4 60 d"])  # the first words differ in time
+        result = compare(_write_ultrastar(tmp_path, gen, "gen.txt"), _write_ultrastar(tmp_path, ref, "ref.txt"))
+        assert len(result.timing_diffs) == 2  # one per part, not one for the pooled pairs
+        assert result.timing_within_100 == 100.0
+
+    def test_intervals_do_not_run_from_one_part_into_the_other(self, tmp_path):
+        text = _duet([": 0 4 60 a", ": 8 4 62 b"], [": 16 4 70 c", ": 24 4 72 d"])
+        result = compare(_write_ultrastar(tmp_path, text, "gen.txt"), _write_ultrastar(tmp_path, text, "ref.txt"))
+        assert len(result.interval_diffs) == 2
+
+    def test_a_part_only_one_chart_has_is_left_out(self, tmp_path):
+        ref = _duet([": 0 4 60 one"], [": 4 4 64 two"])
+        gen = _DUET_HEAD + "P1\n: 0 4 60 one\nE\n"
+        result = compare(_write_ultrastar(tmp_path, gen, "gen.txt"), _write_ultrastar(tmp_path, ref, "ref.txt"))
+        assert result.parts == {}  # a solo chart against a duet: all notes count as one track, as before
+        assert result.matched_pairs == 1 and result.ref_note_count == 2
+
+    def test_note_counts_per_part(self, tmp_path):
+        ref = _duet([": 0 4 60 a", ": 8 4 60 b"], [": 4 4 64 c"])
+        gen = _duet([": 0 4 60 a"], [": 4 4 64 c", ": 12 4 64 d"])
+        result = compare(_write_ultrastar(tmp_path, gen, "gen.txt"), _write_ultrastar(tmp_path, ref, "ref.txt"))
+        assert (result.parts[1].gen_note_count, result.parts[1].ref_note_count) == (1, 2)
+        assert (result.parts[2].gen_note_count, result.parts[2].ref_note_count) == (2, 1)
+        assert (result.gen_note_count, result.ref_note_count) == (3, 3)
+
+    def test_a_solo_chart_has_no_parts_in_its_output(self, tmp_path):
+        text = _DUET_HEAD + ": 0 4 60 a\n: 8 4 62 b\nE\n"
+        result = compare(_write_ultrastar(tmp_path, text, "gen.txt"), _write_ultrastar(tmp_path, text, "ref.txt"))
+        assert result.parts == {} and "parts" not in json.loads(result.to_json())
+        assert "--- Part" not in result.to_summary()
+
+    def test_output_lists_the_parts(self, tmp_path):
+        text = _duet([": 0 4 60 a"], [": 4 4 64 b"])
+        result = compare(_write_ultrastar(tmp_path, text, "gen.txt"), _write_ultrastar(tmp_path, text, "ref.txt"))
+        assert sorted(json.loads(result.to_json())["parts"]) == ["1", "2"]
+        summary = result.to_summary()
+        assert "--- Part P1 ---" in summary and "--- Part P2 ---" in summary

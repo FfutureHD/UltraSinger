@@ -247,7 +247,8 @@ class ChartNote:
 def load_chart(path: str | Path, shift_ms: float = 0.0) -> list[ChartNote]:
     """Parse an UltraStar TXT into notes with absolute times (ms) and MIDI pitch."""
     parsed = parse_ultrastar(path)
-    return [ChartNote(n.start_ms + shift_ms, n.end_ms + shift_ms, n.midi, n.note_type, n.word.strip())
+    return [ChartNote(n.start_ms + shift_ms, n.end_ms + shift_ms, n.midi, n.note_type, n.word.strip(),
+                      max(n.part - 1, 0))  # a duet's P1 -> voice 0, P2 -> 1, as in load_lines
             for n in parsed.notes]
 
 
@@ -536,7 +537,7 @@ def normalize_word(text: str) -> str:
 _NOTE_TEXT_RE = re.compile(r"^\s*\S+\s+\S+\s+\S+\s+\S+(?:[ \t](.*))?$")
 
 
-def load_words(path: str | Path, shift_ms: float = 0.0) -> list[ChartWord]:
+def load_words(path: str | Path, shift_ms: float = 0.0, part: int | None = None) -> list[ChartWord]:
     """Words of an UltraStar TXT, joined from its syllables the way the games show them.
 
     A syllable starts a new word when it begins with a space, when the previous
@@ -548,9 +549,13 @@ def load_words(path: str | Path, shift_ms: float = 0.0) -> list[ChartWord]:
     ``ChartWord.syllables`` counts the notes that add text to the word; it is
     0 for a word that shares a note with another word (its syllables cannot
     be told from its notes).
+
+    ``part`` (1 = P1, 2 = P2, ...) keeps only the words of that duet part; a
+    duet marker also ends a word and a line.
     """
     parsed = parse_ultrastar(path)
     words: list[list] = []  # [raw text, spans, syllable notes, shares a note]
+    in_part = 1
     new_word = True
     new_line = True
     line_starts: set[int] = set()  # words that start a line
@@ -560,11 +565,16 @@ def load_words(path: str | Path, shift_ms: float = 0.0) -> list[ChartWord]:
             continue
         if line.upper() == "E":
             break
-        if line.startswith("-"):
+        marker = _VOICE_MARKER_RE.match(line)
+        if line.startswith("-") or marker:
             new_word = new_line = True
+            if marker:
+                in_part = max(int(marker.group(1)), 1)
             continue
         parts = line.split(None, 4)
         if len(parts) < 4 or parts[0] not in PITCHED_TYPES | FREESTYLE_TYPES:
+            continue
+        if part is not None and in_part != part:
             continue
         try:
             beat, length = int(parts[1]), int(parts[2])
@@ -1276,6 +1286,9 @@ def evaluate_song(song: dict, run_dir: Path, min_ref_fit: float, plots: bool) ->
     gen = load_chart(gen_txt)
     ref = load_chart(song["txt"])
     ref_lines = load_lines(song["txt"])
+    gen_lines = load_lines(gen_txt)
+    # Two duets (parts marked P1/P2 in both charts) are compared part by part
+    duet = len(voices_of(ref)) > 1 and len(voices_of(gen)) > 1
     pitch_json = find_pitch_cache(gen_txt.parent)
     sung = SungPitch.from_pitch_json(pitch_json) if pitch_json else None
 
@@ -1284,12 +1297,12 @@ def evaluate_song(song: dict, run_dir: Path, min_ref_fit: float, plots: bool) ->
     appended_start_ms = None
     duration_ms = sung.duration_s * 1000 if sung is not None and sung.duration_s else None
     appended_lines = []
-    if split_appended_voice(ref, duration_ms)[1]:
+    if not duet and split_appended_voice(ref, duration_ms)[1]:
         # The first voice's lines end where an appended voice starts, split by note
         # like the notes, also when there are no sung frames to fit the voices with.
         ref_lines, appended_lines = split_lines_at(ref_lines, duration_ms)
     if sung is not None and len(sung.times):
-        ref, appended = split_appended_voice(ref, duration_ms)
+        ref, appended = (ref, []) if duet else split_appended_voice(ref, duration_ms)
         offset, fit = fit_reference_offset(ref, sung)
         ref = shift_notes(ref, offset)
         ref_lines = shift_lines(ref_lines, offset)
@@ -1302,14 +1315,17 @@ def evaluate_song(song: dict, run_dir: Path, min_ref_fit: float, plots: bool) ->
                 ref_lines += shift_lines(appended_lines, a_offset, voice=1)
             appended_info = {"appended_voice": "folded" if folded else "dropped",
                              "appended_offset_ms": a_offset, "appended_fit_pct": _pct(a_fit)}
-    metrics = chart_metrics(ref, gen, sung)
-    ref_words = load_words(song["txt"], offset)
-    if appended_start_ms is not None:
-        # the lyrics are compared for the first voice only (the chart has one text track)
-        ref_words = words_before(ref_words, appended_start_ms)
-    gen_words = load_words(gen_txt)
-    metrics.update(lyrics_metrics(ref_words, gen_words))
-    metrics.update(line_metrics(ref_lines, load_lines(gen_txt)))
+    if duet:
+        metrics = duet_metrics(ref, gen, ref_lines, gen_lines, song["txt"], gen_txt, offset, sung)
+    else:
+        metrics = chart_metrics(ref, gen, sung)
+        ref_words = load_words(song["txt"], offset)
+        if appended_start_ms is not None:
+            # the lyrics are compared for the first voice only (the chart has one text track)
+            ref_words = words_before(ref_words, appended_start_ms)
+        gen_words = load_words(gen_txt)
+        metrics.update(lyrics_metrics(ref_words, gen_words))
+        metrics.update(line_metrics(ref_lines, gen_lines))
     reliable = fit is not None and fit * 100 >= min_ref_fit
     row = {"id": song["id"], "status": "ok" if reliable else "unreliable_reference",
            "ref_offset_ms": offset, "ref_fit_pct": _pct(fit), **appended_info,
@@ -1317,6 +1333,59 @@ def evaluate_song(song: dict, run_dir: Path, min_ref_fit: float, plots: bool) ->
     if plots:
         render_piano_roll(ref, gen, sung, run_dir / "plots", song["id"])
     return row
+
+
+# Counts that add up over a duet's parts; every other metric is averaged, weighted by the reference's notes
+_PART_SUM_KEYS = {"ref_notes", "gen_notes", "ref_lines", "gen_lines", "repeat_groups_ref", "repeat_groups_gen"}
+
+
+def voices_of(notes: list[ChartNote]) -> list[int]:
+    return sorted({n.voice for n in notes})
+
+
+def voice_notes(notes: list[ChartNote], voice: int) -> list[ChartNote]:
+    """The notes of one voice, as the notes of a solo chart (voice 0)."""
+    return [replace(n, voice=0) for n in notes if n.voice == voice]
+
+
+def voice_lines(lines: list[ChartLine], voice: int) -> list[ChartLine]:
+    """The lines of one voice, as the lines of a solo chart (voice 0)."""
+    return [ChartLine([replace(n, voice=0) for n in line.notes], 0) for line in lines if line.voice == voice]
+
+
+def pool_parts(parts: dict[int, dict]) -> dict:
+    """One set of metrics from the metrics of a duet's parts: counts are summed,
+    the other numbers averaged with the reference's notes of each part as weights
+    (a part without a value for a metric does not count for it)."""
+    pooled: dict = {}
+    for key in dict.fromkeys(k for metrics in parts.values() for k in metrics):
+        have = [(m[key], m.get("ref_notes") or 0) for m in parts.values() if m.get(key) is not None]
+        if not have:
+            pooled[key] = None
+        elif key in _PART_SUM_KEYS:
+            pooled[key] = sum(v for v, _ in have)
+        else:
+            total = sum(w for _, w in have)
+            pooled[key] = round(sum(v * w for v, w in have) / total, 2) if total else round(
+                sum(v for v, _ in have) / len(have), 2)
+    return pooled
+
+
+def duet_metrics(ref: list[ChartNote], gen: list[ChartNote], ref_lines: list[ChartLine],
+                 gen_lines: list[ChartLine], ref_txt: str | Path, gen_txt: str | Path,
+                 offset_ms: float, sung: SungPitch | None) -> dict:
+    """Metrics of two duets compared part by part: part n of the generated chart
+    with part n of the reference (those parts both have), pooled by ``pool_parts``.
+    ``parts`` holds each part's own numbers, keyed by its number (1 = P1)."""
+    common = sorted(set(voices_of(ref)) & set(voices_of(gen)))
+    parts: dict[int, dict] = {}
+    for voice in common:
+        metrics = chart_metrics(voice_notes(ref, voice), voice_notes(gen, voice), sung)
+        metrics.update(lyrics_metrics(load_words(ref_txt, offset_ms, part=voice + 1),
+                                      load_words(gen_txt, part=voice + 1)))
+        metrics.update(line_metrics(voice_lines(ref_lines, voice), voice_lines(gen_lines, voice)))
+        parts[voice + 1] = metrics
+    return {**pool_parts(parts), "duet_parts": len(parts), "parts": parts}
 
 
 def _median(rows: list[dict], key: str) -> float | None:

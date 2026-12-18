@@ -1146,7 +1146,7 @@ them, so re-pitching a duet chart keeps both parts.
 
 ### N2b · Duet charts in the benchmark tools
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** N2a
 - **Areas:** `tools/compare_ultrastar.py`, `tools/chart_benchmark.py`
 - **Changes charts:** no

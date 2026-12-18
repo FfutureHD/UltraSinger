@@ -6,10 +6,7 @@ from src.modules.Midi.MidiSegment import MidiSegment
 from src.modules.Pitcher.pitched_data import PitchedData
 from src.modules.Pitcher.pitch_change_splitter import (
     split_notes_at_pitch_changes,
-    _detect_pitch_change_points,
     _merge_short_fragments,
-    _split_single_segment,
-    _get_frames_for_segment,
 )
 
 

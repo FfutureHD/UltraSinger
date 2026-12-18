@@ -17,7 +17,6 @@ import argparse
 import codecs
 import json
 import re
-import sys
 import tempfile
 import unicodedata
 from dataclasses import dataclass, field

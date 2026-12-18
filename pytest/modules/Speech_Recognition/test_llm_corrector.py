@@ -1,8 +1,7 @@
 """Tests for LLM-based lyric correction."""
 
-import json
 import unittest
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
 
 from src.modules.Speech_Recognition.TranscribedData import TranscribedData
 from src.modules.Speech_Recognition.llm_corrector import (

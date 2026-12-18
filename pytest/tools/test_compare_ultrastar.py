@@ -13,8 +13,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 from compare_ultrastar import (
     Note,
     WordGroup,
-    ParsedFile,
-    ComparisonResult,
     _beat_to_ms,
     _pitch_to_midi,
     _version_ge,

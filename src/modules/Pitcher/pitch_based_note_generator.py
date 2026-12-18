@@ -19,10 +19,7 @@ import librosa
 import numpy as np
 
 from modules.Midi.MidiSegment import MidiSegment
-from modules.Midi.midi_creator import (
-    confidence_weighted_median_note,
-    find_nearest_index,
-)
+from modules.Midi.midi_creator import confidence_weighted_median_note
 from modules.Pitcher.pitched_data import PitchedData
 from modules.Pitcher.pitched_data_helper import get_frequencies_with_high_confidence
 from modules.Speech_Recognition.TranscribedData import TranscribedData

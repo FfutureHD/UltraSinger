@@ -1,6 +1,4 @@
 """Whisper Speech Recognition Module"""
-import os
-import inspect
 import textwrap
 from contextlib import contextmanager
 

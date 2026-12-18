@@ -20,8 +20,6 @@ from src.modules.lrclib_client import (
     other_recording,
     search_lyrics,
     _do_search,
-    _search_by_fields,
-    _search_by_query,
 )
 
 

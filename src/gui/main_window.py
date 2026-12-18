@@ -23,7 +23,6 @@ from PySide6.QtWidgets import (
 from .browser_tab import BrowserTab
 from .config import config_dir, load_config, save_config
 from .cookie_file import remove_cookie_file, remove_stale_copies
-from .models import LLMProvider
 from .preferences_tab import PreferencesTab
 from .queue_file import (
     keep_unread_queue,

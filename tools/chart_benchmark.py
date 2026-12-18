@@ -1221,12 +1221,59 @@ def _as_text(data) -> str:
     return data
 
 
+def song_name_args(names_dir: Path) -> list[str] | None:
+    """The UltraSinger arguments that name a song as the run in ``names_dir`` (one
+    song's folder of another label) named it: the ``#ARTIST``, ``#TITLE``, ``#YEAR`` and
+    ``#GENRE`` of its chart, so the conversion makes no lookup in the song database.
+    None when that run has no chart of the song."""
+    try:
+        result = json.loads((names_dir / "result.json").read_text(encoding="utf-8"))
+        text = read_chart_text(result["txt"]) if result.get("txt") else ""
+    except (OSError, ValueError, KeyError):
+        return None
+    headers = {}
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        hm = _HEADER_RE.match(line.strip())
+        if not hm:
+            break  # the headers end where the notes begin
+        headers[hm.group(1).upper()] = hm.group(2).strip()
+    if not headers.get("ARTIST") or not headers.get("TITLE"):
+        return None
+    args = ["--song_artist", headers["ARTIST"], "--song_title", headers["TITLE"]]
+    if headers.get("YEAR"):
+        args += ["--song_year", headers["YEAR"]]
+    if headers.get("GENRE"):
+        args += ["--song_genre", headers["GENRE"]]
+    return args
+
+
+def _has_title_note(args: list[str]) -> bool:
+    return any(a == "--title_note" or a.startswith("--title_note=") for a in args)
+
+
+def _made_with_title_note(label_dir: Path) -> bool:
+    """Whether a conversion of the label was given --title_note, whose note its #TITLE
+    has (as far as its ``result.json`` files record the arguments)."""
+    for marker in label_dir.glob("*/result.json"):
+        try:
+            if _has_title_note(json.loads(marker.read_text(encoding="utf-8")).get("args", [])):
+                return True
+        except (OSError, ValueError):
+            continue
+    return False
+
+
 def convert_song(song: dict, run_dir: Path, extra_args: list[str], python: str,
-                 keep_audio: bool = False, timeout_s: float | None = DEFAULT_TIMEOUT_S) -> dict:
+                 keep_audio: bool = False, timeout_s: float | None = DEFAULT_TIMEOUT_S,
+                 names_from: str | None = None, name_args: list[str] | None = None) -> dict:
     """Convert one song into ``run_dir`` (resumable via ``result.json``).
 
     A conversion that exceeds ``timeout_s`` is recorded as failed
-    (``returncode`` -1, ``timed_out``) so the batch can continue.
+    (``returncode`` -1, ``timed_out``) so the batch can continue. ``name_args``
+    (see ``song_name_args``) name the song as the label ``names_from`` did;
+    ``result.json`` records the arguments and that label.
     """
     marker = run_dir / "result.json"
     if marker.exists():
@@ -1241,7 +1288,7 @@ def convert_song(song: dict, run_dir: Path, extra_args: list[str], python: str,
     # The cache folder is made next to the song folder, so the kept cache is
     # moved within one drive at the end.
     cmd = [python, str(REPO / "src" / "UltraSinger.py"), "-i", str(inp), "-o", str(out), "--keep_cache",
-           "--cache_folder", str(out), *extra_args]
+           "--cache_folder", str(out), *extra_args, *(name_args or [])]
     timed_out = False
     try:
         proc = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace",
@@ -1255,7 +1302,8 @@ def convert_song(song: dict, run_dir: Path, extra_args: list[str], python: str,
     (run_dir / "log.txt").write_text(log, encoding="utf-8")
     txt = _song_output_txt(out) if out.exists() and not timed_out else None
     result = {"returncode": returncode, "seconds": round(time.time() - t0),
-              "txt": str(txt) if txt else None, "timed_out": timed_out}
+              "txt": str(txt) if txt else None, "timed_out": timed_out,
+              "args": extra_args, "names_from": names_from if name_args else None}
     shutil.rmtree(inp.parent, ignore_errors=True)
     if not keep_audio and out.exists():
         prune_run_output(out)
@@ -1619,16 +1667,44 @@ def cmd_convert(args) -> int:
     label = _check_label(args.label)
     songs = _load_songs(workdir)
     extra = split_args(args.args or "")
+    names_from = _names_label(workdir, label, args.names_from, extra)
+    looked_up = 0
     for i, song in enumerate(songs, 1):
         if args.only and song["id"] not in args.only:
             continue
+        name_args = None
+        if names_from:
+            name_args = song_name_args(workdir / "runs" / names_from / song["id"])
+            if name_args is None and not (workdir / "runs" / label / song["id"] / "result.json").exists():
+                looked_up += 1
+                print(f"  {song['id']}: no chart in {names_from}, looked up", flush=True)
         res = convert_song(song, workdir / "runs" / label / song["id"], extra, args.python,
-                           args.keep_audio, args.timeout or None)
+                           args.keep_audio, args.timeout or None, names_from, name_args)
         if res.get("timed_out"):
             print(f"  {song['id']}: timed out after {args.timeout} s", flush=True)
         print(f"[{i}/{len(songs)}] {song['id']}: rc={res['returncode']} {res['seconds']}s "
               f"{'ok' if res['txt'] else 'NO OUTPUT'}", flush=True)
+    if looked_up:
+        print(f"looked up: {looked_up} song{'s' if looked_up != 1 else ''} that {names_from} has no chart of",
+              flush=True)
     return 0
+
+
+def _names_label(workdir: Path, label: str, names_from: str | None, extra: list[str]) -> str | None:
+    """The label whose charts name the songs (``convert --names-from``), checked."""
+    if not names_from:
+        return None
+    names_from = _check_label(names_from)
+    if names_from == label:
+        raise SystemExit(f"--names-from {names_from}: a run cannot take the names of its own label")
+    if not (workdir / "runs" / names_from).is_dir():
+        raise SystemExit(f"--names-from {names_from}: no runs of that label in {workdir / 'runs'}")
+    if _has_title_note(extra):
+        raise SystemExit("--names-from cannot be used with --title_note: the song's name is given")
+    if _made_with_title_note(workdir / "runs" / names_from):
+        raise SystemExit(f"--names-from {names_from}: its runs were made with --title_note, "
+                         "whose note their #TITLE has")
+    return names_from
 
 
 def _reports_dir(workdir: Path, override: str | None) -> Path:
@@ -1703,6 +1779,9 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--label", default="baseline")
     c.add_argument("--args", default="", help="extra UltraSinger arguments, e.g. \"--chart_style score\"")
     c.add_argument("--only", nargs="*", help="limit to these song IDs")
+    c.add_argument("--names-from", metavar="LABEL",
+                   help="name each song as the run of LABEL did (#ARTIST, #TITLE, #YEAR, #GENRE of its "
+                        "chart): no lookup in the song database; a song LABEL has no chart of is looked up")
     c.add_argument("--python", default=sys.executable, help="Python interpreter to run UltraSinger with")
     c.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_S,
                    help="seconds per song before a conversion is recorded as failed (0 = no limit)")

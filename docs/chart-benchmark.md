@@ -64,6 +64,13 @@ python tools/remote_benchmark.py run main --label baseline --count 3
 python tools/remote_benchmark.py run agent/my-step --label my-step --baseline baseline --count 3
 ```
 
+A run with `--baseline` names every song as the baseline's run named it (see
+"Song names" below), `--names-from LABEL` as the run of another label did (a
+new baseline of `main`: the baseline before it), `--lookup` (not with
+`--names-from`) looks the songs up in the song database anyway (for a step
+that changes the lookup itself). The
+label of the names is checked before any GPU time is spent.
+
 * `sync BRANCH` fetches the branch (it must be pushed), switches the PyTorch
   index to the CUDA 12.8 wheels the way `install/CUDA/linux_cuda_gpu.sh` does
   (torch 2.8.0 with CUDA 12.8 is what the RTX 50 series needs), runs `uv sync`
@@ -105,6 +112,26 @@ reference chart lying next to the original audio can never influence the result.
 The copy is named `Artist - Title` after the chart's `#ARTIST`/`#TITLE`, like a
 properly named download, because UltraSinger derives its metadata and lyrics
 lookup from the input file name.
+
+### Song names
+
+Converting a local file, UltraSinger looks its name up in the song database
+(MusicBrainz) for the artist, title, year and genres; the name decides the
+lyrics search. The lookups of two runs differ (a song found once and not the
+next time, another recording found), and a busy song database keeps a run
+waiting for every song. `convert --names-from LABEL` hands each song the name
+that the run of `LABEL` gave it: the `#ARTIST`, `#TITLE`, `#YEAR` and `#GENRE`
+of its chart, through UltraSinger's `--song_artist`, `--song_title`,
+`--song_year` and `--song_genre`. The conversion then makes no lookup in the
+song database and takes no cover from it (no metric reads the cover); the
+lyrics search still goes online, with the same name. A song that the label has
+no chart of is looked up as before. `result.json` records the arguments of the
+conversion and the label the name came from. A run cannot take the names of
+its own label, nor names from a label made with `--title_note`, whose note
+its `#TITLE` has (as far as its `result.json` files record the arguments,
+which the runs made before this option do not). The names stay fixed from baseline to baseline, including those
+that the lookup of an earlier baseline could not find (the file name then, without
+year and genres).
 
 Extra UltraSinger arguments are passed with `--args`, e.g.
 `--args --syllable_split` or `--args "--chart_style score"`. To forward a name the

@@ -208,6 +208,48 @@ def test_run_end_to_end_with_a_fake_pc(tmp_path, monkeypatch, capsys):
     assert (tmp_path / "out" / "full-set-base-vs-agent-x.txt").exists()
 
 
+def test_run_script_names_the_songs_from_a_label():
+    script = rb.run_script(pc(FakeSsh()), "cpu-set", "new", ["song_001"], "", names_from="base")
+    assert "--names-from base" in script.splitlines()[1]
+    assert "--names-from" not in rb.run_script(pc(FakeSsh()), "cpu-set", "new", ["song_001"], "")
+    check = rb.names_check_script(pc(FakeSsh()), "cpu-set", "base")
+    assert "cpu-set/runs/base" in check and "exit 1" in check
+
+
+def _run_with(tmp_path, monkeypatch, *argv):
+    cfg = tmp_path / "gpu.json"
+    cfg.write_text(json.dumps(CONFIG), encoding="utf-8")
+    fake = FakeSsh({"nvidia-smi": "1000, 16303\n", "json.load": "song_001\n", "cat ": "text"})
+    monkeypatch.setattr(rb.subprocess, "run", ssh_only(fake))
+    monkeypatch.setattr(rb, "origin_url", lambda: "https://example.org/u.git")
+    assert rb.main(["--config", str(cfg), "run", "agent/x", *argv, "--dest", str(tmp_path / "out")]) == 0
+    return [body for _, body in fake.calls]
+
+
+def test_lookup_and_names_from_are_not_given_together(tmp_path, capsys):
+    with pytest.raises(SystemExit):
+        rb.main(["run", "agent/x", "--names-from", "older", "--lookup"])
+    assert "not allowed with argument" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("argv, names", [
+    (["--baseline", "base"], "base"),
+    (["--names-from", "older"], "older"),  # a new baseline: the names of the one before
+    (["--baseline", "base", "--names-from", "older"], "older"),
+    (["--baseline", "base", "--lookup"], None),
+    ([], None),
+])
+def test_run_names_the_songs_as_the_baseline_did(tmp_path, monkeypatch, argv, names):
+    scripts = _run_with(tmp_path, monkeypatch, *argv)
+    convert = next(s for s in scripts if "chart_benchmark.py convert" in s)
+    if names:
+        assert f"--names-from {names}" in convert
+        check = next(i for i, s in enumerate(scripts) if f"runs/{names}\"" in s and "exit 1" in s)
+        assert check < next(i for i, s in enumerate(scripts) if "git fetch" in s)  # before any GPU time
+    else:
+        assert "--names-from" not in convert
+
+
 def test_cuda_install_script_picks_the_cu128_wheels_of_torch_2_8():
     """The RTX 50 series needs CUDA 12.8 builds; the benchmark's sync switches the index the same way."""
     install = (ROOT / "install" / "CUDA" / "linux_cuda_gpu.sh").read_text(encoding="utf-8")

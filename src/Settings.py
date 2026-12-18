@@ -166,6 +166,12 @@ class Settings:
     # yt-dlp
     cookiefile = None
     video_url: str | None = None  # For metadata when audio is pre-downloaded
+    # The song's name as given, instead of looking it up in the song database (a local
+    # audio/video file only; the chart benchmark names a song as its baseline did)
+    song_artist: str | None = None
+    song_title: str | None = None
+    song_year: str | None = None
+    song_genre: str | None = None  # Comma-separated, as in #GENRE
     yt_po_token: str | None = None  # GVS PO token captured by the GUI browser; restores full yt-dlp formats
     # Gentle downloads of a video link, 0 = no limit: the video platform can slow
     # down or block a connection that downloads a lot

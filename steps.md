@@ -412,11 +412,11 @@ passes, and the full suite passes.
 
 ### T1 · Linting that runs
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** S0
 - **Areas:** `.github/workflows/pylint.yml`, `pyproject.toml`
 - **Changes charts:** no
-- **Needs the owner:** agrees to the linter when it is a new dependency (CLAUDE.md, "Dependencies")
+- **Needs the owner:** — (pylint is already a dev dependency; the owner agreed to it, 2026-12-18)
 
 `pylint.yml` only runs on a push of `none.txt`, and on Python 3.10, which
 the project does not support. A lint job on 3.12 for every push and pull

@@ -22,7 +22,6 @@ from modules.Speech_Recognition.reference_lyrics_aligner import (
     LyricsOfOtherRecording,
 )
 from modules.Pitcher.pitched_data import PitchedData
-from modules.Midi.MidiSegment import MidiSegment
 
 
 # ---------------------------------------------------------------------------

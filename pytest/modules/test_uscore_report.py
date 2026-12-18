@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from unittest.mock import MagicMock, patch
 
 from modules.uscore_report import calculate_uscore_report, format_uscore_report, with_fallback_frames

@@ -1,7 +1,7 @@
 """Tests for the plain lyrics alignment pipeline."""
 
 import unittest
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
 
 from src.modules.Pitcher.pitched_data import PitchedData
 from src.modules.Speech_Recognition.reference_lyrics_aligner import (

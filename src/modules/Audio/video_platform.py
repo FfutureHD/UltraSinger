@@ -19,7 +19,6 @@ from yt_dlp.utils import ContentTooShortError
 from modules.os_helper import get_unused_song_output_dir, song_basename
 from modules import os_helper
 from modules.ProcessData import MediaInfo
-from modules.Audio.bpm import get_bpm_from_file
 from modules.console_colors import ULTRASINGER_HEAD, gold_highlighted, red_highlighted
 from modules.Image.image_helper import save_image
 from modules.musicbrainz_client import SongInfo, quick_lookup_deadline, search_musicbrainz

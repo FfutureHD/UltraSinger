@@ -1,9 +1,10 @@
 """UltraSinger uses AI to automatically create UltraStar song files"""
+# pylint: disable=unused-import
+# (names imported here that nothing in this file uses stay importable from it, as upstream's code and the tests have them)
 
 import copy
 import importlib.util
 import logging
-import math
 import os
 import sys
 import warnings

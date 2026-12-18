@@ -8,6 +8,7 @@ segmentation model.
 
 from __future__ import annotations
 
+# pylint: disable=unused-import
 import urllib.error  # noqa: F401 - part of this module's interface (see the tests)
 import urllib.request  # noqa: F401
 from pathlib import Path
@@ -22,6 +23,7 @@ from modules.repository import (  # noqa: F401 - the names this module has alway
     cache_path,
 )
 from modules.repository import matches_sha as _matches_sha  # noqa: F401
+# pylint: enable=unused-import
 
 DEFAULT_MODEL_FILE = "segmentation.pt"
 

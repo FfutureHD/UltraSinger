@@ -1,6 +1,5 @@
 """Tests for pitch-based note generation."""
 
-import pytest
 
 from src.modules.Midi.MidiSegment import MidiSegment
 from src.modules.Pitcher.pitched_data import PitchedData
@@ -8,7 +7,6 @@ from src.modules.Speech_Recognition.TranscribedData import TranscribedData
 from src.modules.Pitcher.pitch_based_note_generator import (
     _find_voiced_regions,
     _median_filter_midi,
-    _segment_voiced_region,
     _merge_short_notes,
     _merge_same_pitch_neighbors,
     _overlay_lyrics,

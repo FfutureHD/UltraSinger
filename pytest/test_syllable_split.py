@@ -1,6 +1,5 @@
 """Tests for syllable-level note splitting (--syllable_split)."""
 
-import copy
 import unittest
 
 from src.modules.Midi.MidiSegment import MidiSegment

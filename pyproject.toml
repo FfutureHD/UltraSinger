@@ -78,6 +78,22 @@ packages = ["src"]
 [tool.isort]
 profile = "black"
 
+# Lint (CI: .github/workflows/pylint.yml): only what the code passes today.
+# Not the whole E family: no-member, no-name-in-module and import-error need
+# the heavy dependencies installed (and PySide6 has no stubs pylint reads),
+# the flow checks (unsubscriptable-object, possibly-used-before-assignment, ...)
+# misread the pipeline's branches.
+[tool.pylint."messages control"]
+disable = ["all"]
+enable = [
+    "syntax-error",
+    "undefined-variable",
+    "undefined-all-variable",
+    "undefined-loop-variable",
+    "used-before-assignment",
+    "unused-import",
+]
+
 [tool.pytest.ini_options]
 pythonpath = [
   "src",

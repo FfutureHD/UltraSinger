@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from modules.console_colors import ULTRASINGER_HEAD, blue_highlighted
 from modules.Pitcher.pitched_data import PitchedData
-from modules.Pitcher.pitched_data_helper import get_frequencies_with_high_confidence
 from modules.Speech_Recognition.TranscribedData import TranscribedData
 
 # Minimum gap duration to consider (seconds)

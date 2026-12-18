@@ -38,7 +38,7 @@ and its numbers go on top of this page as the new baseline, under the label
   decision, as for `main-e343a84`). The label is `main-f85d488`, on the GPU
   PC in `runs/<set>/` of the work folder.
 - **Settings:** the defaults, as for `main-e343a84`. #238's notes without
-  lyrics act only with a segmentation model, which the defaults have not:
+  lyrics act only with a segmentation model, which the defaults do not use:
   of #238 the joined held notes and the octave passes are in these numbers.
 - **Machine:** the GPU PC, as for `main-e343a84`. The full and the CPU set ran
   side by side. The song database answered HTTP 503 most of the time, and
@@ -50,9 +50,12 @@ and its numbers go on top of this page as the new baseline, under the label
   `jumps_10_pct_*`. `main-e343a84`'s charts evaluated with them are on the PC
   under `main-e343a84-u11metrics` (its other numbers unchanged).
 - **Against `main-e343a84`:** same-pitch `~` notes 6.8 % to 2.3 % on the full
-  set (0.0 % in the reference charts), the other metrics within about 1.5
-  points (noise: 28 of the 99 full-set songs had another song-database result
-  than in the run of `main-e343a84`).
+  set (0.0 % in the reference charts; the 6.8 is of `main-e343a84-u11metrics`).
+  On the full set `line_start_precision_500_pct` +2.1 and
+  `repeat_consistency_gen_pct` +1.6, the note metrics within about 1.5 points
+  (noise: 28 of the 99 full-set songs had another song-database result than
+  in the run of `main-e343a84`); on the research set up to about 4 points
+  (`repeat_consistency_gen_pct` +4.0, `short_notes_pct` −3.4).
 
 Commands (from a checkout with `.git/agents/gpu.json`): not run under this
 label (see Commit). U11's were

@@ -1769,8 +1769,7 @@ def _absorb_tilde_segments(
     After the main merge loop with ``preserve_syllables=True``, some
     ``~`` markers may survive when they have a large pitch jump from
     the previous segment.  This function merges each ``~`` into the
-    adjacent segment whose pitch matches best (preferring the next
-    real syllable, falling back to the previous one).
+    previous segment.
 
     The previous segment keeps the later of the two ends.  A ``~`` that
     ends before the previous segment starts is dropped, its line break,
@@ -1806,6 +1805,8 @@ def _absorb_tilde_segments(
             if str(data.word).endswith(" "):
                 if not result_data[-1].word.endswith(" "):
                     result_data[-1].word += " "
+                if not result_midi[-1].word.endswith(" "):
+                    result_midi[-1].word += " "
                 result_data[-1].is_word_end = True
         else:
             # No previous segment — keep as-is (shouldn't normally happen)

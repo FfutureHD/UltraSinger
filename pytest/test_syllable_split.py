@@ -109,6 +109,34 @@ class TestMergeSyllableSegmentsDefault(unittest.TestCase):
         self.assertEqual([(1.0, 2.0), (0.5, 0.75)],
                          [(segment.start, segment.end) for segment in result_midi])
 
+    def test_same_pitch_syllable_ending_at_previous_start_not_merged(self):
+        data = [
+            _td("hel", 1.0, 2.0, is_hyphen=True, is_word_end=False),
+            _td("lo ", 0.5, 1.0, is_hyphen=True, is_word_end=True),
+        ]
+        midi = [
+            _ms("C4", 1.0, 2.0, "hel"),
+            _ms("C4", 0.5, 1.0, "lo "),
+        ]
+        result_midi, _ = merge_syllable_segments(midi, data, BPM)
+        self.assertEqual([(1.0, 2.0), (0.5, 1.0)],
+                         [(segment.start, segment.end) for segment in result_midi])
+
+    def test_slide_ending_earlier_keeps_previous_end(self):
+        """A short ~ a semitone off is a slide: merged, the note before keeps its end."""
+        data = [
+            _td("hel", 0.0, 1.0, is_hyphen=True, is_word_end=False),
+            _td("~", 0.5, 0.6, is_hyphen=True, is_word_end=False),
+        ]
+        midi = [
+            _ms("C4", 0.0, 1.0, "hel"),
+            _ms("C#4", 0.5, 0.6, "~"),
+        ]
+        result_midi, _ = merge_syllable_segments(midi, data, BPM)
+        self.assertEqual(len(result_midi), 1)
+        self.assertEqual(result_midi[0].note, "C4")
+        self.assertAlmostEqual(result_midi[0].end, 1.0)
+
 
 class TestMergeSyllableSegmentsPreserve(unittest.TestCase):
     """Tests for preserve_syllables=True (--syllable_split mode)."""
@@ -286,6 +314,7 @@ class TestAbsorbTildeSegments(unittest.TestCase):
         result_midi, result_data = _absorb_tilde_segments(midi, data)
         self.assertEqual(len(result_data), 1)
         self.assertTrue(result_data[0].word.endswith(" "))
+        self.assertTrue(result_midi[0].word.endswith(" "))
         self.assertTrue(result_data[0].is_word_end)
 
     def test_multiple_tildes_absorbed(self):
@@ -338,6 +367,7 @@ class TestAbsorbTildeSegments(unittest.TestCase):
         self.assertEqual((result_midi[0].start, result_midi[0].end), (1.0, 2.0))
         self.assertEqual((result_data[0].start, result_data[0].end), (1.0, 2.0))
         self.assertEqual(result_data[0].word, "word ")
+        self.assertEqual(result_midi[0].word, "word ")
         self.assertTrue(result_data[0].is_word_end)
         self.assertTrue(result_data[0].line_break_after)
         self.assertTrue(result_midi[0].line_break_after)

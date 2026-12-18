@@ -70,6 +70,7 @@ flowchart LR
   U9 --> U11
   U10 --> U11
   U11 --> U12
+  U11 --> U13
   S3 --> U3
   S3 --> U4
   S3 --> U5
@@ -872,6 +873,62 @@ C1 copies and the docs match them (the "Line Splitting" section of
 `docs/options.md` with the new thresholds and this fork's numbers, MrDix's
 100-song figures named as his), and the full suite passes.
 
+### U13 · MrDix's unsung lines left out, held-tone octaves and lookup memory merged in
+
+- **Status:** todo
+- **Depends on:** U11
+- **Areas:** `src/UltraSinger.py`, `src/Settings.py`, `src/modules/common_print.py`, `src/modules/Midi/midi_creator.py`, `src/modules/Refinement/ptakf_refit.py`, `src/modules/Speech_Recognition/lyrics_alignment.py`, `src/modules/Speech_Recognition/reference_lyrics_aligner.py`, `src/modules/Ultrastar/ultrastar_parser.py`, `src/modules/musicbrainz_client.py`, `src/modules/song_lookup.py`, `src/modules/song_name_memory.py`, `src/modules/song_database_limit.py`, `src/modules/lookup_budget.py`, `src/modules/instance_id.py`, `src/modules/Audio/video_platform.py`, `src/gui/browser_tab.py`, `src/gui/settings_tab.py`, `src/gui/song_lookups.py`, `tools/chart_benchmark.py`, `conftest.py`, `pytest/`, `docs/`, `README.md`
+- **Changes charts:** yes — the lines placed where they are not sung, the octaves of held tones, the refit's short notes (#243)
+- **Needs the owner:** agrees to the benchmark run on the GPU PC (CLAUDE.md, "Benchmarks are asked for"); decides on its comparison
+- **Model:** Opus — code of another fork
+
+MrDix merged #240 to #243 after #239 (taken in the owner's check of the
+forks, 2026-12-18), all of them without a change of the dependencies:
+
+- #243 leaves out the lyrics lines that are not sung where the alignment
+  placed them (a fast line none of whose words the transcription heard, a
+  line of plain lyrics that is not heard), and ends a word of more than 2 s
+  where other words are heard; the octave passes give the notes of a held
+  tone one octave; the score chart refit joins a fluttering tone into one
+  note, leaves out short pieces and keeps sure pitch classes.
+- #240 tries a busy song database every 15 s for up to 20 minutes (1 minute
+  with a name to fall back on) and puts an id per installation into the user
+  agent (`instance_id.py`).
+- #241 remembers a complete lookup for 24 hours, lets one process at a time
+  look up a video (a lock per video in the settings folder), and has the GUI
+  look a shown video up in the background (`song_lookup.py`,
+  `gui/song_lookups.py`); no test may ask the real song database.
+- #242 keeps a "no such song" answer for 24 hours and removes the quick
+  lookup (`lookup_budget.py` goes).
+
+The step:
+
+- MrDix's `main` up to #243 (`7a8ddea`) merged into the branch in one
+  merge, as U9 and U11 (merged with `--merge`; a newer `origin/main` comes
+  in with `git merge`). A pull request he merges after it is not merged
+  here, nor reverted.
+- A trial merge on U11's branch of 2026-12-18 conflicts in `UltraSinger.py`,
+  `common_print.py` and `README.md`. New options go into the option table
+  of C7, the GUI runner's arguments through `gui_args`, new settings into
+  the info file (C6); `common_print.py` keeps this fork's side with MrDix's
+  new help; his README text goes into the T4 pages under `docs/`. MrDix's
+  module and function names are kept.
+- The lookup memory changes the benchmark's conversions: a song looked up
+  in the last 24 hours takes the remembered answer, and the waits for a busy
+  song database grow to 20 minutes. `docs/chart-benchmark.md` says whether a
+  run reuses the lookups of the run before, and the benchmark keeps them
+  apart where that would mix into the comparison.
+- The C1 copies are rewritten (`UPDATE_CHART_FIXTURES=1`); their diff in the
+  pull request shows what #243 changes.
+- The chart benchmark of the branch against the newest baseline (after
+  U11's, so it measures #243 alone), on the full set on the GPU PC
+  (CLAUDE.md, "Chart gate"); the owner decides on its comparison in a
+  question dialogue. A decline still merges `7a8ddea` and reverts what the
+  owner declines in the same pull request, as U7 says.
+
+Done when `7a8ddea` is an ancestor of `main`, the benchmark comparison and
+the owner's answer are in the pull request, and the full suite passes.
+
 ### U3 · A silence split keeps the word whole (upstream #338)
 
 - **Status:** todo
@@ -1309,6 +1366,13 @@ train next (more songs from `songs/own`, in chunks, or another model).
   conflicts): a de-reverb filter after the vocal separation, MMS forced
   alignment next to wav2vec2, and the `#GAP` checked against the onset of the
   singing.
+- **The Silero VAD for Whisper** (rakuri255's #340, owner 2026-12-18): its
+  `--whisper_vad_onset`/`--whisper_vad_offset` are here already as
+  `--vad_onset`/`--vad_offset` (0.35/0.20, lowered for singing); only the
+  choice of `silero` next to `pyannote` is new. Not now: Whisper transcribes
+  only where Qwen3-ASR does not fit. Revisit as a `--vad_method` option,
+  tested on the CPU set with `--transcriber whisper`, if Whisper matters
+  more again.
 - **`Ultrastar/coverter` stays as it is.** rakuri255 renamed it to
   `converter`; MrDix, which this fork syncs with, keeps `coverter`. Revisit
   if MrDix renames it.

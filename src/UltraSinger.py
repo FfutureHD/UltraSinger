@@ -318,7 +318,7 @@ def run(settings: Settings) -> tuple[str, Score, Score]:
     detected_key, detected_mode = detect_key_from_audio(process_data.process_data_paths.processing_audio_path)
     if detected_key is None:
         # The muted audio is silent throughout: no key, and no notes quantized to one
-        print(f"{ULTRASINGER_HEAD} {gold_highlighted('Note:')} no key found, the vocal is silent")
+        print(f"{ULTRASINGER_HEAD} {gold_highlighted('Note:')} no key found, the vocal is silent: no notes are quantized to a key")
     elif process_data.media_info.music_key is None:
         process_data.media_info.music_key = f"{detected_key} {detected_mode}"
 

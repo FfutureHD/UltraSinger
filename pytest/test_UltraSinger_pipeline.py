@@ -72,7 +72,7 @@ def _transcription(words, language):
 
 def _run(process_data, pitched_data, transcribe, *, early_lyrics=None, fast_language=("en", 0.95),
          align=None, plain_align=None, remote=None, lyrics_check=None, mocks=None,
-         audio_paths=("vocals.wav", "vocals_mute.wav"), **settings_values):
+         audio_paths=("vocals.wav", "vocals_mute.wav"), key=("C", "major"), **settings_values):
     """Run run() with fakes. Returns the notes it wrote, its output and the output folder's files.
 
     ``align``/``plain_align``: fake alignment of synced/plain lyrics (the remote text is aligned
@@ -113,7 +113,7 @@ def _run(process_data, pitched_data, transcribe, *, early_lyrics=None, fast_lang
                 ("InitProcessData", lambda settings: process_data),
                 ("setup_cache_folder", lambda data, settings: folder),
                 ("CreateProcessAudio", lambda data, settings: audio_paths),
-                ("detect_key_from_audio", lambda path: ("C", "major")),
+                ("detect_key_from_audio", lambda path: key),
                 ("pitch_audio", lambda data, settings: pitched_data),
                 ("TranscribeAudio", transcribe),
                 ("check_lyrics_language", lyrics_check or (lambda lyrics, language, confident: (True, None))),
@@ -170,6 +170,17 @@ class TestKeyFromMutedVocal(unittest.TestCase):
         pitched = _pitch_track([(0.0, 0.5, "C4"), (0.6, 1.0, "D4")])
         _run(_process_data(), pitched, _transcription(words, "en"), mocks=mocks, bpm_override=60.0)
         mocks["detect_key_from_audio"].assert_called_once_with("vocals_mute.wav")
+
+    def test_a_silent_vocal_has_no_key_and_nothing_quantized(self):
+        # The muted vocal is silent throughout: detect_key_from_audio finds no key
+        process_data = _process_data()
+        words = [("one ", 0.0, 0.5), ("two ", 0.6, 1.0)]
+        pitched = _pitch_track([(0.0, 0.5, "C#4"), (0.6, 1.0, "D4")])
+        notes, out, _ = _run(process_data, pitched, _transcription(words, "en"), key=(None, None),
+                             bpm_override=60.0, quantize_to_key=True)
+        self.assertIsNone(process_data.media_info.music_key)
+        self.assertIn("no key found", out)
+        self.assertEqual([n[3] for n in notes], ["C♯4", "D4"])  # not moved into a key
 
 
 class TestEmptyTranscription(unittest.TestCase):

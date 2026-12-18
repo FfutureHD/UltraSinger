@@ -52,6 +52,10 @@ class KeyDetectorTest(unittest.TestCase):
 
         self.assertEqual(("A", "minor"), detect_key_from_audio(self._write(audio)))
 
+    def test_silent_audio_has_no_key(self):
+        # A vocal muted throughout (an instrumental): run() quantizes nothing then
+        self.assertEqual((None, None), detect_key_from_audio(self._write(np.zeros(10 * SAMPLE_RATE))))
+
     def test_detects_major_key(self):
         g_major = [("G3", 1.0), ("B3", 0.5), ("D4", 0.75), ("C4", 0.25), ("A3", 0.25),
                    ("G3", 0.75), ("F#3", 0.25), ("E3", 0.25), ("D3", 0.5), ("G3", 1.0)]

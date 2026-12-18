@@ -316,7 +316,10 @@ def run(settings: Settings) -> tuple[str, Score, Score]:
     # Detect key (use muted audio: its silent frames are left out, the bleed of the
     # un-muted audio where nobody sings would count as much as the singing)
     detected_key, detected_mode = detect_key_from_audio(process_data.process_data_paths.processing_audio_path)
-    if process_data.media_info.music_key is None:
+    if detected_key is None:
+        # The muted audio is silent throughout: no key, and no notes quantized to one
+        print(f"{ULTRASINGER_HEAD} {gold_highlighted('Note:')} no key found, the vocal is silent")
+    elif process_data.media_info.music_key is None:
         process_data.media_info.music_key = f"{detected_key} {detected_mode}"
 
     placement = place_lyrics(process_data, settings, _placement_steps(), detected_key, detected_mode)

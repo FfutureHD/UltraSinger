@@ -922,10 +922,13 @@ The step:
   apart where that would mix into the comparison.
 - The benchmark waits less (owner, 2026-12-18): on U11's full-set run 62 of
   99 songs waited the full 10 minutes, about 14 h in all, and 20 minutes
-  would make it a day. A limit on the lookup's wait that only
-  `tools/chart_benchmark.py` sets (a few minutes, passed to the conversion);
-  a conversion of its own keeps MrDix's 20 minutes. A song not found in
-  time is named by its file, as before.
+  would make it a day. The lookup's longest wait becomes an option of the
+  conversion (in the option table, the help and `docs/cli-reference.md`,
+  default MrDix's 20 minutes) that `tools/chart_benchmark.py` sets to a few
+  minutes. A song not found in time is named by its file, as before. A
+  shorter wait can change which songs are found, and with them their synced
+  lyrics: the comparison lists the songs whose lookup result differs from
+  the baseline's and gives the metrics without them too, as U11's did.
 - The C1 copies are rewritten (`UPDATE_CHART_FIXTURES=1`); their diff in the
   pull request shows what #243 changes.
 - The chart benchmark of the branch against the newest baseline (after

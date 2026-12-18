@@ -554,7 +554,7 @@ too, the option is documented and tested, and the full suite passes.
 
 ### T8 · Benchmark runs named as their baseline named the songs
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** —
 - **Areas:** `tools/chart_benchmark.py`, `tools/remote_benchmark.py`, `src/UltraSinger.py`, `src/Settings.py`, `src/modules/options.py`, `src/modules/musicbrainz_client.py`, `pytest/tools/test_chart_benchmark.py`, `pytest/tools/test_remote_benchmark.py`, `pytest/modules/test_options.py`, `pytest/test_UltraSinger_pipeline.py`, `docs/cli-reference.md`, `docs/chart-benchmark.md`, `docs/benchmark-baseline.md`
 - **Changes charts:** no — the option is off by default; only benchmark runs set it

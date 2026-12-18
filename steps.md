@@ -1027,7 +1027,7 @@ taken: here the MIDI export skips a note without length and the writer
 
 - **Status:** todo
 - **Depends on:** S3
-- **Areas:** `src/modules/Audio/key_detector.py`, `pytest/modules/Audio/test_key_detector.py`
+- **Areas:** `src/modules/Audio/key_detector.py`, `src/UltraSinger.py`, `src/modules/lyrics_placement.py`, `pytest/modules/Audio/test_key_detector.py`, `pytest/test_UltraSinger_pipeline.py`
 - **Changes charts:** yes — the key decides the notes of `quantize_to_key` and of the vocal runs, and is written in `#TAGS`
 - **Needs the owner:** —
 - **Model:** Opus — code of another fork

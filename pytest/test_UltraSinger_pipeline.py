@@ -75,6 +75,7 @@ def _run(process_data, pitched_data, transcribe, *, early_lyrics=None, fast_lang
          audio_paths=("vocals.wav", "vocals_mute.wav"), key=("C", "major"), **settings_values):
     """Run run() with fakes. Returns the notes it wrote, its output and the output folder's files.
 
+    ``key``: what the fake detect_key_from_audio finds,
     ``align``/``plain_align``: fake alignment of synced/plain lyrics (the remote text is aligned
     as plain lyrics), ``remote``: fake remote speech-to-text (returns a RemoteTranscription),
     ``mocks``: a dict that receives the mocks of TranscribeAudio, the plain-lyrics alignment and

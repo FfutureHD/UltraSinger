@@ -590,9 +590,9 @@ run waiting, up to 10 or 20 minutes per song: U11's full set took about
   (`--names-from <label>` on `run`, in the commands of
   `docs/benchmark-baseline.md`), so no run of the benchmark waits for the
   song database; `--lookup` looks the songs up anyway. A baseline whose
-  lookups mostly went unanswered (`main-f85d488`: the song database answered
-  503 for most songs) hands on names from the file names, without year and
-  genres; they stay the same from run to run, which is the point.
+  lookups often went unanswered (`main-f85d488`: 62 of 99 full-set songs
+  waited the full 10 minutes) hands on their names from the file names,
+  without year and genres; they stay the same from run to run, which is the point.
 - The lyrics search (LRCLIB) still goes online, with the same name.
 - `docs/chart-benchmark.md` and `docs/benchmark-baseline.md` say that the
   runs take the names of their baseline, and how to look up anyway.

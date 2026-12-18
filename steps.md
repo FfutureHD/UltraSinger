@@ -1025,7 +1025,7 @@ taken: here the MIDI export skips a note without length and the writer
 
 ### U5 · The key from the whole song (upstream #333)
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** S3
 - **Areas:** `src/modules/Audio/key_detector.py`, `src/UltraSinger.py`, `src/modules/lyrics_placement.py`, `pytest/modules/Audio/test_key_detector.py`, `pytest/test_UltraSinger_pipeline.py`
 - **Changes charts:** yes — the key decides the notes of `quantize_to_key` and of the vocal runs, and is written in `#TAGS`

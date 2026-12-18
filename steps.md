@@ -780,7 +780,7 @@ passes.
 
 ### U11 · MrDix's sung words, song lookup and training buttons merged in
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** U9, U10
 - **Areas:** `src/UltraSinger.py`, `src/Settings.py`, `src/modules/common_print.py`, `src/modules/options.py`, `src/modules/Midi/`, `src/modules/Segmentation/`, `src/modules/Refinement/ptakf_refit.py`, `src/modules/Pitcher/unpitched_notes.py`, `src/modules/Speech_Recognition/`, `src/modules/Ultrastar/`, `src/modules/musicbrainz_client.py`, `src/modules/name_matching.py`, `src/modules/os_helper.py`, `src/modules/file_lock.py`, `src/modules/lookup_budget.py`, `src/modules/song_database_limit.py`, `src/modules/song_name_memory.py`, `src/modules/Audio/video_platform.py`, `src/gui/`, `tools/chart_benchmark.py`, `run_gui_on_*`, `install/`, `conftest.py`, `pytest/`, `docs/`, `README.md`
 - **Changes charts:** yes — the words, the `~` notes and their lines (#238)

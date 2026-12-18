@@ -1,0 +1,33 @@
+name: Mypy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  mypy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Install uv
+      uses: astral-sh/setup-uv@v5
+      with:
+        # the uv release the install scripts use
+        version: "0.12.24"
+        python-version: "3.12"
+        enable-cache: true
+        cache-dependency-glob: "uv.lock"
+
+    - name: Install mypy
+      # The files to check and the settings are in pyproject.toml, [tool.mypy];
+      # the dev group alone is enough: no torch, no Qt (their imports are Any).
+      run: uv sync --only-group dev --no-install-project
+
+    - name: Type checking the new code with mypy
+      run: uv run --no-sync mypy

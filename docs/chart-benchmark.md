@@ -66,8 +66,9 @@ python tools/remote_benchmark.py run agent/my-step --label my-step --baseline ba
 
 A run with `--baseline` names every song as the baseline's run named it (see
 "Song names" below), `--names-from LABEL` as the run of another label did (a
-new baseline of `main`: the baseline before it), `--lookup` (not with `--names-from`) looks
-the songs up in the song database anyway (for a step that changes the lookup itself). The
+new baseline of `main`: the baseline before it), `--lookup` (not with
+`--names-from`) looks the songs up in the song database anyway (for a step
+that changes the lookup itself). The
 label of the names is checked before any GPU time is spent.
 
 * `sync BRANCH` fetches the branch (it must be pushed), switches the PyTorch
@@ -126,9 +127,9 @@ song database and takes no cover from it (no metric reads the cover); the
 lyrics search still goes online, with the same name. A song that the label has
 no chart of is looked up as before. `result.json` records the arguments of the
 conversion and the label the name came from. A run cannot take the names of
-its own label, nor names from a label made with `--title_note`, whose note its
-`#TITLE` has (as far as its `result.json` files record the arguments, which
-the runs made before this option do not). The names stay fixed from baseline to baseline, including those
+its own label, nor names from a label made with `--title_note`, whose note
+its `#TITLE` has (as far as its `result.json` files record the arguments,
+which the runs made before this option do not). The names stay fixed from baseline to baseline, including those
 that the lookup of an earlier baseline could not find (the file name then, without
 year and genres).
 

@@ -816,7 +816,7 @@ class TestNamesFrom:
         seen = self._convert(monkeypatch, work, "--names-from", "base")
         assert seen == [([], "base", None)]
         out = capsys.readouterr().out
-        assert "song_001: no chart in base, looked up" in out and "1 songs looked up" in out
+        assert "song_001: no chart in base, looked up" in out and "looked up: 1 song that base has no chart of" in out
 
     def test_without_it_the_song_is_looked_up(self, tmp_path, monkeypatch):
         assert self._convert(monkeypatch, self._work(tmp_path)) == [([], None, None)]

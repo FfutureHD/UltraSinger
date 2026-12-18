@@ -1685,7 +1685,8 @@ def cmd_convert(args) -> int:
         print(f"[{i}/{len(songs)}] {song['id']}: rc={res['returncode']} {res['seconds']}s "
               f"{'ok' if res['txt'] else 'NO OUTPUT'}", flush=True)
     if looked_up:
-        print(f"{looked_up} songs looked up: {names_from} has no chart of them", flush=True)
+        print(f"looked up: {looked_up} song{'s' if looked_up != 1 else ''} that {names_from} has no chart of",
+              flush=True)
     return 0
 
 

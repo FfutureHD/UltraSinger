@@ -587,15 +587,17 @@ run waiting, up to 10 or 20 minutes per song: U11's full set took about
   names came from; the run's own label is refused, and so is a label made
   with `--title_note`.
 - `remote_benchmark.py run --baseline <label>` takes the names of that
-  label, and a new baseline of `main` those of the baseline before it
-  (`--names-from <label>` on `run`, in the commands of
-  `docs/benchmark-baseline.md`), so no run of the benchmark waits for the
-  song database; `--lookup` looks the songs up anyway, whatever else is
-  given. Before any GPU time, `run` checks that the label of the names has
-  its runs on the PC, as it checks the baseline's report. A baseline whose
-  lookups often went unanswered (`main-f85d488`: 62 of 99 full-set songs
-  waited the full 10 minutes) hands on their names from the file names,
-  without year and genres; they stay the same from run to run, which is the point.
+  label. A new baseline of `main` takes those of the baseline before it
+  (owner, 2026-12-18): `run` takes `--names-from <label>` too, and the
+  commands of `docs/benchmark-baseline.md` give it. So no run of the
+  benchmark waits for the song database, and the names stay fixed from
+  baseline to baseline. `--lookup` looks the songs up anyway, whatever else
+  is given (a step that changes the lookup itself). Before any GPU time,
+  `run` checks that the label of the names has its runs on the PC, as it
+  checks the baseline's report.
+- A baseline whose lookups often went unanswered (`main-f85d488`: 62 of 99
+  full-set songs waited the full 10 minutes) hands on their names from the
+  file names, without year and genres. They stay so from run to run.
 - The lyrics search (LRCLIB) still goes online, with the same name.
 - `docs/chart-benchmark.md` and `docs/benchmark-baseline.md` say that the
   runs take the names of their baseline, and how to look up anyway.

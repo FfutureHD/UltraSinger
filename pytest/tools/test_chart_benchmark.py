@@ -810,6 +810,14 @@ class TestNamesFrom:
         assert seen == [([], "base", ["--song_artist", "Some Artist", "--song_title", "Some Title",
                                       "--song_year", "1999", "--song_genre", "Pop, Rock"])]
 
+    def test_songs_without_a_chart_are_looked_up_and_counted(self, tmp_path, monkeypatch, capsys):
+        work = self._work(tmp_path)
+        (work / "runs" / "base" / "song_001" / "result.json").unlink()
+        seen = self._convert(monkeypatch, work, "--names-from", "base")
+        assert seen == [([], "base", None)]
+        out = capsys.readouterr().out
+        assert "song_001: no chart in base, looked up" in out and "1 songs looked up" in out
+
     def test_without_it_the_song_is_looked_up(self, tmp_path, monkeypatch):
         assert self._convert(monkeypatch, self._work(tmp_path)) == [([], None, None)]
 

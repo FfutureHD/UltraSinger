@@ -2900,6 +2900,7 @@ def main(argv: list[str]) -> None:
         init_settings(argv)
         if settings.interactive_mode:
             init_settings_interactive(settings)
+            _check_song_name(settings)  # against the input it asked for
         # After the interactive mode: its answers (Force CPU, FFmpeg path, batch
         # size) decide what is checked and set up here
         check_requirements(settings)

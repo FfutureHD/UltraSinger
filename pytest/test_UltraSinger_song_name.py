@@ -60,6 +60,18 @@ class TestRefused:
             us.init_settings(argv)
         assert "the song's name" in str(error.value)
 
+    def test_also_for_the_input_of_the_interactive_mode(self, monkeypatch, capsys):
+        def ask(settings):
+            settings.input_file_path = "song.txt"
+        monkeypatch.setattr(us, "print_version", lambda version: None)
+        monkeypatch.setattr("modules.proxy_setup.setup_proxy_environment", lambda: None)
+        monkeypatch.setattr(us, "init_settings_interactive", ask)
+        monkeypatch.setattr(us, "run", lambda settings: pytest.fail("run without a usable song name"))
+        with pytest.raises(SystemExit) as stop:
+            us.main(["--interactive", *NAME])
+        assert stop.value.code == 1
+        assert "is only for a local audio or video file" in capsys.readouterr().out
+
 
 class TestFileInput:
     def _infos(self, tmp_path, monkeypatch, *argv):

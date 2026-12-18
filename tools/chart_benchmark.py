@@ -1668,6 +1668,7 @@ def cmd_convert(args) -> int:
     songs = _load_songs(workdir)
     extra = split_args(args.args or "")
     names_from = _names_label(workdir, label, args.names_from, extra)
+    looked_up = 0
     for i, song in enumerate(songs, 1):
         if args.only and song["id"] not in args.only:
             continue
@@ -1675,6 +1676,7 @@ def cmd_convert(args) -> int:
         if names_from:
             name_args = song_name_args(workdir / "runs" / names_from / song["id"])
             if name_args is None and not (workdir / "runs" / label / song["id"] / "result.json").exists():
+                looked_up += 1
                 print(f"  {song['id']}: no chart in {names_from}, looked up", flush=True)
         res = convert_song(song, workdir / "runs" / label / song["id"], extra, args.python,
                            args.keep_audio, args.timeout or None, names_from, name_args)
@@ -1682,6 +1684,8 @@ def cmd_convert(args) -> int:
             print(f"  {song['id']}: timed out after {args.timeout} s", flush=True)
         print(f"[{i}/{len(songs)}] {song['id']}: rc={res['returncode']} {res['seconds']}s "
               f"{'ok' if res['txt'] else 'NO OUTPUT'}", flush=True)
+    if looked_up:
+        print(f"{looked_up} songs looked up: {names_from} has no chart of them", flush=True)
     return 0
 
 

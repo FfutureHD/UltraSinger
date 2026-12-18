@@ -355,11 +355,12 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--label", help="name of the run (default: the branch name)")
     s.add_argument("--baseline", help="label of an earlier run on the PC to compare with; "
                                       "its charts name the songs, unless --names-from or --lookup")
-    s.add_argument("--names-from", metavar="LABEL",
-                   help="name the songs as the run of LABEL did, without a lookup in the song database "
-                        "(for a new baseline: the baseline before it)")
-    s.add_argument("--lookup", action="store_true",
-                   help="look the songs up in the song database, whatever --baseline or --names-from say")
+    names = s.add_mutually_exclusive_group()
+    names.add_argument("--names-from", metavar="LABEL",
+                       help="name the songs as the run of LABEL did, without a lookup in the song database "
+                            "(for a new baseline: the baseline before it)")
+    names.add_argument("--lookup", action="store_true",
+                       help="look the songs up in the song database, whatever --baseline says")
     s.add_argument("--count", type=_positive, help="only the first N songs of the set")
     s.add_argument("--args", default="", help="extra UltraSinger arguments, as for chart_benchmark convert")
     s.add_argument("--max-gpu-used", type=float, default=DEFAULT_MAX_GPU_USED_PCT,

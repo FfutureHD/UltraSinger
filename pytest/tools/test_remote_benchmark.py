@@ -226,6 +226,12 @@ def _run_with(tmp_path, monkeypatch, *argv):
     return [body for _, body in fake.calls]
 
 
+def test_lookup_and_names_from_are_not_given_together(tmp_path, capsys):
+    with pytest.raises(SystemExit):
+        rb.main(["run", "agent/x", "--names-from", "older", "--lookup"])
+    assert "not allowed with argument" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("argv, names", [
     (["--baseline", "base"], "base"),
     (["--names-from", "older"], "older"),  # a new baseline: the names of the one before

@@ -66,8 +66,8 @@ python tools/remote_benchmark.py run agent/my-step --label my-step --baseline ba
 
 A run with `--baseline` names every song as the baseline's run named it (see
 "Song names" below), `--names-from LABEL` as the run of another label did (a
-new baseline of `main`: the baseline before it), `--lookup` looks the songs up
-in the song database anyway (for a step that changes the lookup itself). The
+new baseline of `main`: the baseline before it), `--lookup` (not with `--names-from`) looks
+the songs up in the song database anyway (for a step that changes the lookup itself). The
 label of the names is checked before any GPU time is spent.
 
 * `sync BRANCH` fetches the branch (it must be pushed), switches the PyTorch

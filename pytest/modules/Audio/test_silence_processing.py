@@ -187,5 +187,89 @@ class SilenceProcessingTest(unittest.TestCase):
         self.assertEqual(result[3].end, 7.0)
         self.assertEqual(result[3].is_word_end, True)
 
+    def test_split_syllable_in_the_middle_of_a_word_keeps_the_word(self):
+        #
+        # |    **                      | silence_parts_list
+        # |  00**0000                  | "Start" of "Start-ing", split
+        # |          0000              | "ing "
+        # |0 1 2 3 4 5 6 7 8 9 10 11 12| time
+
+        # Arrange
+
+        silence_parts_list = [(2.0, 3.0)]
+        transcribed_data = [
+            TranscribedData(word="Start", confidence=0.95, start=1.0, end=5.0, is_hyphen=True, is_word_end=False),
+            TranscribedData(word="ing ", confidence=0.95, start=5.0, end=7.0, is_hyphen=True, is_word_end=True),
+        ]
+
+        # Act
+        result = remove_silence(silence_parts_list, transcribed_data)
+
+        # Assert
+        self.assertEqual(len(result), 3)
+
+        self.assertEqual(result[0].word, "Start")
+        self.assertEqual(result[0].end, 2.0)
+        self.assertEqual(result[0].is_word_end, False)
+
+        # The piece goes on with the word: no "~ " that would end it there
+        self.assertEqual(result[1].word, "~")
+        self.assertEqual(result[1].start, 3.0)
+        self.assertEqual(result[1].end, 5.0)
+        self.assertEqual(result[1].is_word_end, False)
+
+        self.assertEqual(result[2].word, "ing ")
+        self.assertEqual(result[2].is_word_end, True)
+
+    def test_split_syllable_in_the_middle_of_a_word_multiple_silences(self):
+        #
+        # |    **  **                  | silence_parts_list
+        # |  00**00**00                | "Start" of "Start-ing", split twice
+        # |0 1 2 3 4 5 6 7 8 9 10 11 12| time
+
+        # Arrange
+
+        silence_parts_list = [(2.0, 3.0), (4.0, 5.0)]
+        transcribed_data = [
+            TranscribedData(word="Start", confidence=0.95, start=1.0, end=6.0, is_hyphen=True, is_word_end=False),
+        ]
+
+        # Act
+        result = remove_silence(silence_parts_list, transcribed_data)
+
+        # Assert
+        self.assertEqual([d.word for d in result], ["Start", "~", "~"])
+        self.assertEqual([d.is_word_end for d in result], [False, False, False])
+        self.assertEqual(result[2].start, 5.0)
+        self.assertEqual(result[2].end, 6.0)
+
+    def test_short_last_piece_ends_the_word_only_at_a_word_end(self):
+        #
+        # |    **  ****                | silence_parts_list (the second to 4.95)
+        # |  00**00****                | the last piece is too short to keep
+        # |0 1 2 3 4 5 6 7 8 9 10 11 12| time
+
+        # Arrange
+
+        silence_parts_list = [(2.0, 3.0), (4.0, 4.95)]
+        in_the_middle = [
+            TranscribedData(word="Start", confidence=0.95, start=1.0, end=5.0, is_word_end=False),
+        ]
+        at_the_end = [
+            TranscribedData(word="Start ", confidence=0.95, start=1.0, end=5.0, is_word_end=True),
+        ]
+
+        # Act
+        result_middle = remove_silence(silence_parts_list, in_the_middle)
+        result_end = remove_silence(silence_parts_list, at_the_end)
+
+        # Assert
+        self.assertEqual([d.word for d in result_middle], ["Start", "~"])
+        self.assertEqual(result_middle[1].is_word_end, False)
+
+        # The piece before the short one takes the word end
+        self.assertEqual([d.word for d in result_end], ["Start", "~ "])
+        self.assertEqual(result_end[1].is_word_end, True)
+
 if __name__ == "__main__":
     unittest.main()

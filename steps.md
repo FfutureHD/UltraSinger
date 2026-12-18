@@ -924,16 +924,18 @@ The step:
   would make it a day. The lookup's longest wait becomes an option of the
   conversion (in the option table and `NEWER_FLAGS` of
   `pytest/modules/test_options.py`, the help and `docs/cli-reference.md`,
-  default MrDix's 20 minutes) that `tools/chart_benchmark.py` sets to a few
-  minutes. A song not found in time is named by its file, as before. A
+  default MrDix's 20 minutes; the CLI only, not in the GUI) that
+  `tools/chart_benchmark.py` sets to a few minutes; it caps every wait of
+  the lookup, a `Retry-After` too. A song not found in time is named by its file, as before. A
   shorter wait can change which songs are found, and with them their synced
   lyrics: the comparison lists the songs whose lookup result differs from
   the baseline's and gives the metrics without them too, as U11's did.
 - The C1 copies are rewritten (`UPDATE_CHART_FIXTURES=1`); their diff in the
   pull request shows what #243 changes.
 - The chart benchmark of the branch against the newest baseline (after
-  U11's, and U12's when it is merged first, so it measures #243 alone), on the full set on the GPU PC
-  (CLAUDE.md, "Chart gate"); the owner decides on its comparison in a
+  U11's, and U12's when it is merged first, so it measures #243 and the
+  lookup, the songs of another lookup result kept apart), on the full set
+  on the GPU PC (CLAUDE.md, "Chart gate"); the owner decides on its comparison in a
   question dialogue. A decline still merges `7a8ddea` and reverts what the
   owner declines in the same pull request, as U7 says.
 

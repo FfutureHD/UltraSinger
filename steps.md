@@ -82,6 +82,7 @@ flowchart LR
   S3 --> V1
   U11 --> V1
   U11 --> T6 --> T7
+  T8 --> U13
 ```
 
 T4 depends on nothing; it runs alone (see the step).
@@ -551,6 +552,42 @@ Done when a few songs of the full set give byte-identical charts with the
 worker and with a process per song, the C1 test passes through the worker
 too, the option is documented and tested, and the full suite passes.
 
+### T8 · Benchmark runs named as their baseline named the songs
+
+- **Status:** todo
+- **Depends on:** —
+- **Areas:** `tools/chart_benchmark.py`, `tools/remote_benchmark.py`, `src/UltraSinger.py`, `src/Settings.py`, `src/modules/options.py`, `src/modules/musicbrainz_client.py`, `pytest/tools/test_chart_benchmark.py`, `pytest/tools/test_remote_benchmark.py`, `pytest/modules/test_options.py`, `pytest/test_UltraSinger_pipeline.py`, `docs/cli-reference.md`, `docs/chart-benchmark.md`, `docs/benchmark-baseline.md`
+- **Changes charts:** no — the option is off by default; only benchmark runs set it
+- **Needs the owner:** agrees to the test run on the GPU PC (CLAUDE.md, "Benchmarks are asked for")
+
+A benchmark converts local files named "Artist - Title", and the conversion
+looks each one up in the song database (MusicBrainz) for its name, year and
+genres. The lookups of two runs differ: between `main-fa2cfbe` and
+`main-e343a84` 15 of 99 full-set songs got another result, in U11's run 28,
+and the name decides the lyrics search, so the difference mixes into the
+comparison. With MrDix's retries (U11, U13) a busy song database also keeps a
+run waiting, up to 10 or 20 minutes per song: U11's full set took about
+14 h. The owner wants the runs named as their baseline named them
+(2026-12-18).
+
+- The conversion gets an option that hands it the song's name (artist,
+  title, and the year and genres when there are any) and skips the lookup
+  of the name; the cover is not looked up then either. It is in the option
+  table (and `NEWER_FLAGS`), the help and `docs/cli-reference.md`, the CLI
+  only.
+- `chart_benchmark.py convert --names-from <label>` reads each song's name
+  from the `#ARTIST`, `#TITLE`, `#YEAR` and `#GENRE` of that label's chart
+  and passes it on; a song the label has no chart of is looked up as now.
+  `remote_benchmark.py run` passes it through, and `--baseline` sets it by
+  default (`--lookup` to look up anyway, as a new baseline of `main` is made).
+- The lyrics search (LRCLIB) still goes online, with the same name.
+- `docs/chart-benchmark.md` and `docs/benchmark-baseline.md` say that a
+  branch's run takes the names of its baseline.
+
+Done when a run of a few full-set songs with `--names-from main-e343a84`
+makes no song database request and names every song as the baseline did,
+the option is documented and tested, and the full suite passes.
+
 ---
 
 ## Track U — From the other forks
@@ -876,7 +913,7 @@ C1 copies and the docs match them (the "Line Splitting" section of
 ### U13 · MrDix's unsung lines left out, held-tone octaves and lookup memory merged in
 
 - **Status:** todo
-- **Depends on:** U11
+- **Depends on:** U11, T8
 - **Areas:** `src/UltraSinger.py`, `src/Settings.py`, `src/modules/common_print.py`, `src/modules/options.py`, `src/modules/Midi/midi_creator.py`, `src/modules/Refinement/ptakf_refit.py`, `src/modules/Speech_Recognition/lyrics_alignment.py`, `src/modules/Speech_Recognition/reference_lyrics_aligner.py`, `src/modules/Ultrastar/ultrastar_parser.py`, `src/modules/musicbrainz_client.py`, `src/modules/song_lookup.py`, `src/modules/song_name_memory.py`, `src/modules/song_database_limit.py`, `src/modules/lookup_budget.py`, `src/modules/instance_id.py`, `src/modules/Audio/video_platform.py`, `src/gui/browser_tab.py`, `src/gui/settings_tab.py`, `src/gui/song_lookups.py`, `tools/chart_benchmark.py`, `conftest.py`, `pytest/`, `docs/`, `README.md`
 - **Changes charts:** yes — the lines placed where they are not sung and the octaves of held tones (#243); with `--chart_style score` also the refit's short notes
 - **Needs the owner:** agrees to the benchmark run on the GPU PC (CLAUDE.md, "Benchmarks are asked for"); decides on its comparison
@@ -919,23 +956,16 @@ The step:
   `--video_url`): the benchmark converts local files and remembers nothing
   from run to run, but its waits for a busy song database grow to 20
   minutes. `docs/chart-benchmark.md` says so.
-- The benchmark waits less (owner, 2026-12-18): on U11's full-set run 62 of
-  99 songs waited the full 10 minutes, about 14 h in all, and 20 minutes
-  would make it a day. The lookup's longest wait becomes an option of the
-  conversion (in the option table and `NEWER_FLAGS` of
-  `pytest/modules/test_options.py`, the help and `docs/cli-reference.md`,
-  default MrDix's 20 minutes; the CLI only, not in the GUI) that
-  `tools/chart_benchmark.py` sets to a few minutes; it caps every wait of
-  the lookup, a `Retry-After` too. A song not found in time is named by its file, as before. A
-  shorter wait can change which songs are found, and with them their synced
-  lyrics: the comparison lists the songs whose lookup result differs from
-  the baseline's and gives the metrics without them too, as U11's did.
+- The benchmark does not wait (owner, 2026-12-18): on U11's full-set run 62
+  of 99 songs waited the full 10 minutes, about 14 h in all, and 20 minutes
+  would make it a day. The branch's runs name the songs as the baseline did
+  (T8's `--names-from`), so they make no lookup; T8's option is kept working
+  through the merge (the name it hands over goes past `song_lookup.look_up`).
 - The C1 copies are rewritten (`UPDATE_CHART_FIXTURES=1`); their diff in the
   pull request shows what #243 changes.
 - The chart benchmark of the branch against the newest baseline (after
-  U11's, and U12's when it is merged first, so it measures #243 and the
-  lookup, the songs of another lookup result kept apart), on the full set
-  on the GPU PC (CLAUDE.md, "Chart gate"); the owner decides on its comparison in a
+  U11's, and U12's when it is merged first, so it measures #243; its songs
+  named as the baseline's, T8), on the full set on the GPU PC (CLAUDE.md, "Chart gate"); the owner decides on its comparison in a
   question dialogue. A decline still merges `7a8ddea` and reverts what the
   owner declines in the same pull request, as U7 says.
 

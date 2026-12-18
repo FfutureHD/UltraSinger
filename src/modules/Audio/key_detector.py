@@ -26,12 +26,12 @@ def detect_key_from_audio(audio_path: str) -> tuple[str, str]:
     print(f"{ULTRASINGER_HEAD} Detecting musical key")
 
     # Analyze the whole song. Only looking at the beginning is unreliable, because the
-    # vocal track is (near) silent where nobody sings (often the whole intro).
+    # processed vocal track is muted where nobody sings (often the whole intro).
     y, sr = librosa.load(audio_path, sr=22050)
     hop_length = 512
     chroma = librosa.feature.chroma_cqt(y=y, sr=sr, hop_length=hop_length)
 
-    # Ignore silent frames, their chroma is just noise
+    # Ignore silent (muted) frames, their chroma is just noise
     rms = librosa.feature.rms(y=y, frame_length=2048, hop_length=hop_length)[0]
     frame_count = min(chroma.shape[1], rms.shape[0])
     voiced = rms[:frame_count] > 1e-3

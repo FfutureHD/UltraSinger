@@ -299,8 +299,8 @@ def run(settings: Settings) -> tuple[str, Score, Score]:
     process_data.process_data_paths.cache_folder_path = setup_cache_folder(process_data, settings)
 
     # Create process audio — two separate paths:
-    # whisper_audio_path: un-muted mono for Whisper, BPM, key detection
-    # processing_audio_path: muted for pitch detection (SwiftF0)
+    # whisper_audio_path: un-muted mono for Whisper, BPM
+    # processing_audio_path: muted for pitch detection (SwiftF0), key detection
     whisper_audio_path, pitch_audio_path = CreateProcessAudio(process_data, settings)
     process_data.process_data_paths.whisper_audio_path = whisper_audio_path
     process_data.process_data_paths.processing_audio_path = pitch_audio_path
@@ -313,8 +313,9 @@ def run(settings: Settings) -> tuple[str, Score, Score]:
         # Auto-detect from wav file (use un-muted audio — muting can distort librosa.tempo)
         process_data.media_info.bpm = get_bpm_from_file(process_data.process_data_paths.whisper_audio_path)
 
-    # Detect key (use un-muted audio)
-    detected_key, detected_mode = detect_key_from_audio(process_data.process_data_paths.whisper_audio_path)
+    # Detect key (use muted audio: its silent frames are left out, the bleed of the
+    # un-muted audio where nobody sings would count as much as the singing)
+    detected_key, detected_mode = detect_key_from_audio(process_data.process_data_paths.processing_audio_path)
     if process_data.media_info.music_key is None:
         process_data.media_info.music_key = f"{detected_key} {detected_mode}"
 

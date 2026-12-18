@@ -43,14 +43,12 @@ class KeyDetectorTest(unittest.TestCase):
 
         self.assertEqual(("A", "minor"), detect_key_from_audio(self._write(audio)))
 
-    def test_quiet_intro_of_another_key_is_ignored(self):
-        # The vocal track here is not muted: a quiet intro (bleed, below the silence
-        # threshold) in F# major, then the A minor melody
+    def test_detects_key_after_a_muted_minute(self):
+        # The whole song is read: a muted intro of more than the first minute, then the
+        # A minor melody
         a_minor = [("A3", 1.0), ("C4", 0.5), ("E4", 0.75), ("D4", 0.25), ("B3", 0.25),
                    ("A3", 0.75), ("G3", 0.25), ("F3", 0.25), ("E3", 0.5), ("A3", 1.0)]
-        f_sharp_major = [("F#3", 1.0), ("A#3", 1.0), ("C#4", 1.0), ("F#3", 1.0)]
-        intro = _melody(f_sharp_major, 10) * 0.002
-        audio = np.concatenate([intro, _melody(a_minor, 6)])
+        audio = np.concatenate([np.zeros(70 * SAMPLE_RATE), _melody(a_minor, 6)])
 
         self.assertEqual(("A", "minor"), detect_key_from_audio(self._write(audio)))
 

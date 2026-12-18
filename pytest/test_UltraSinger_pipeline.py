@@ -161,6 +161,17 @@ class TestPitchChangeSplitKeepsWords(unittest.TestCase):
         self.assertEqual([n[3] for n in notes], ["C4", "C4", "G4", "E4", "A4"])
 
 
+class TestKeyFromMutedVocal(unittest.TestCase):
+    """The key is detected on the muted vocal, whose silent parts it leaves out."""
+
+    def test_the_muted_audio_is_read(self):
+        mocks = {}
+        words = [("one ", 0.0, 0.5), ("two ", 0.6, 1.0)]
+        pitched = _pitch_track([(0.0, 0.5, "C4"), (0.6, 1.0, "D4")])
+        _run(_process_data(), pitched, _transcription(words, "en"), mocks=mocks, bpm_override=60.0)
+        mocks["detect_key_from_audio"].assert_called_once_with("vocals_mute.wav")
+
+
 class TestEmptyTranscription(unittest.TestCase):
     def test_stops_with_a_clear_message(self):
         with self.assertRaises(NoNotesError) as stop:

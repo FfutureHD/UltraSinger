@@ -570,23 +570,37 @@ run waiting, up to 10 or 20 minutes per song: U11's full set took about
 14 h. The owner wants the runs named as their baseline named them
 (2026-12-18).
 
-- The conversion gets an option that hands it the song's name (artist,
-  title, and the year and genres when there are any) and skips the lookup
-  of the name; the cover is not looked up then either. It is in the option
-  table (and `NEWER_FLAGS`), the help and `docs/cli-reference.md`, the CLI
-  only.
+- The conversion gets options that hand it the song's name, each part a
+  value of its own (artist, title, and the year and genres when there are
+  any; no "Artist - Title" string, which splits wrongly at an artist's own
+  " - "), and skip the lookup of the name; the cover is not looked up then
+  either (the chart has no `#COVER`, which no metric reads). The name goes
+  through the same passes as a found one (the suffixes, the cover and live
+  marks, which leave a name that has them as it is). Only for an audio or
+  video file without `--video_url`, an error otherwise, and not with
+  `--title_note`, whose note `#TITLE` already has. In the option table (and
+  `NEWER_FLAGS`), the help and `docs/cli-reference.md`, the CLI only.
 - `chart_benchmark.py convert --names-from <label>` reads each song's name
   from the `#ARTIST`, `#TITLE`, `#YEAR` and `#GENRE` of that label's chart
-  and passes it on; a song the label has no chart of is looked up as now.
-  `remote_benchmark.py run` passes it through, and `--baseline` sets it by
-  default (`--lookup` to look up anyway, as a new baseline of `main` is made).
+  (the one its `result.json` names) and passes it on; a song the label has
+  no chart of is looked up as now. `result.json` records the label the
+  names came from; the run's own label is refused.
+- `remote_benchmark.py run --baseline <label>` takes the names of that
+  label, and a new baseline of `main` those of the baseline before it
+  (`--names-from <label>` on `run`, in the commands of
+  `docs/benchmark-baseline.md`), so no run of the benchmark waits for the
+  song database; `--lookup` looks the songs up anyway. A baseline whose
+  lookups mostly went unanswered (`main-f85d488`: the song database answered
+  503 for most songs) hands on names from the file names, without year and
+  genres; they stay the same from run to run, which is the point.
 - The lyrics search (LRCLIB) still goes online, with the same name.
-- `docs/chart-benchmark.md` and `docs/benchmark-baseline.md` say that a
-  branch's run takes the names of its baseline.
+- `docs/chart-benchmark.md` and `docs/benchmark-baseline.md` say that the
+  runs take the names of their baseline, and how to look up anyway.
 
-Done when a run of a few full-set songs with `--names-from main-e343a84`
-makes no song database request and names every song as the baseline did,
-the option is documented and tested, and the full suite passes.
+Done when a run of a few full-set songs with `--names-from` the newest
+baseline makes no song database request and names every song as the
+baseline did, the options are documented and tested, and the full suite
+passes.
 
 ---
 
@@ -914,7 +928,7 @@ C1 copies and the docs match them (the "Line Splitting" section of
 
 - **Status:** todo
 - **Depends on:** U11, T8
-- **Areas:** `src/UltraSinger.py`, `src/Settings.py`, `src/modules/common_print.py`, `src/modules/options.py`, `src/modules/Midi/midi_creator.py`, `src/modules/Refinement/ptakf_refit.py`, `src/modules/Speech_Recognition/lyrics_alignment.py`, `src/modules/Speech_Recognition/reference_lyrics_aligner.py`, `src/modules/Ultrastar/ultrastar_parser.py`, `src/modules/musicbrainz_client.py`, `src/modules/song_lookup.py`, `src/modules/song_name_memory.py`, `src/modules/song_database_limit.py`, `src/modules/lookup_budget.py`, `src/modules/instance_id.py`, `src/modules/Audio/video_platform.py`, `src/gui/browser_tab.py`, `src/gui/settings_tab.py`, `src/gui/song_lookups.py`, `tools/chart_benchmark.py`, `conftest.py`, `pytest/`, `docs/`, `README.md`
+- **Areas:** `src/UltraSinger.py`, `src/Settings.py`, `src/modules/common_print.py`, `src/modules/options.py`, `src/modules/Midi/midi_creator.py`, `src/modules/Refinement/ptakf_refit.py`, `src/modules/Speech_Recognition/lyrics_alignment.py`, `src/modules/Speech_Recognition/reference_lyrics_aligner.py`, `src/modules/Ultrastar/ultrastar_parser.py`, `src/modules/musicbrainz_client.py`, `src/modules/song_lookup.py`, `src/modules/song_name_memory.py`, `src/modules/song_database_limit.py`, `src/modules/lookup_budget.py`, `src/modules/instance_id.py`, `src/modules/Audio/video_platform.py`, `src/gui/browser_tab.py`, `src/gui/settings_tab.py`, `src/gui/song_lookups.py`, `conftest.py`, `pytest/`, `docs/`, `README.md`
 - **Changes charts:** yes — the lines placed where they are not sung and the octaves of held tones (#243); with `--chart_style score` also the refit's short notes
 - **Needs the owner:** agrees to the benchmark run on the GPU PC (CLAUDE.md, "Benchmarks are asked for"); decides on its comparison
 - **Model:** Opus — code of another fork
@@ -953,9 +967,8 @@ The step:
   are kept.
 - The lookup memory, the "no such song" record and the lock per video act
   only on a video (`song_lookup.look_up` with a video id, from
-  `--video_url`): the benchmark converts local files and remembers nothing
-  from run to run, but its waits for a busy song database grow to 20
-  minutes. `docs/chart-benchmark.md` says so.
+  `--video_url`): a conversion of a local file remembers nothing from run
+  to run, and its waits for a busy song database grow to 20 minutes.
 - The benchmark does not wait (owner, 2026-12-18): on U11's full-set run 62
   of 99 songs waited the full 10 minutes, about 14 h in all, and 20 minutes
   would make it a day. The branch's runs name the songs as the baseline did

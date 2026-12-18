@@ -877,8 +877,8 @@ C1 copies and the docs match them (the "Line Splitting" section of
 
 - **Status:** todo
 - **Depends on:** U11
-- **Areas:** `src/UltraSinger.py`, `src/Settings.py`, `src/modules/common_print.py`, `src/modules/Midi/midi_creator.py`, `src/modules/Refinement/ptakf_refit.py`, `src/modules/Speech_Recognition/lyrics_alignment.py`, `src/modules/Speech_Recognition/reference_lyrics_aligner.py`, `src/modules/Ultrastar/ultrastar_parser.py`, `src/modules/musicbrainz_client.py`, `src/modules/song_lookup.py`, `src/modules/song_name_memory.py`, `src/modules/song_database_limit.py`, `src/modules/lookup_budget.py`, `src/modules/instance_id.py`, `src/modules/Audio/video_platform.py`, `src/gui/browser_tab.py`, `src/gui/settings_tab.py`, `src/gui/song_lookups.py`, `tools/chart_benchmark.py`, `conftest.py`, `pytest/`, `docs/`, `README.md`
-- **Changes charts:** yes — the lines placed where they are not sung, the octaves of held tones, the refit's short notes (#243)
+- **Areas:** `src/UltraSinger.py`, `src/Settings.py`, `src/modules/common_print.py`, `src/modules/options.py`, `src/modules/Midi/midi_creator.py`, `src/modules/Refinement/ptakf_refit.py`, `src/modules/Speech_Recognition/lyrics_alignment.py`, `src/modules/Speech_Recognition/reference_lyrics_aligner.py`, `src/modules/Ultrastar/ultrastar_parser.py`, `src/modules/musicbrainz_client.py`, `src/modules/song_lookup.py`, `src/modules/song_name_memory.py`, `src/modules/song_database_limit.py`, `src/modules/lookup_budget.py`, `src/modules/instance_id.py`, `src/modules/Audio/video_platform.py`, `src/gui/browser_tab.py`, `src/gui/settings_tab.py`, `src/gui/song_lookups.py`, `tools/chart_benchmark.py`, `conftest.py`, `pytest/`, `docs/`, `README.md`
+- **Changes charts:** yes — the lines placed where they are not sung and the octaves of held tones (#243); with `--chart_style score` also the refit's short notes
 - **Needs the owner:** agrees to the benchmark run on the GPU PC (CLAUDE.md, "Benchmarks are asked for"); decides on its comparison
 - **Model:** Opus — code of another fork
 
@@ -908,11 +908,13 @@ The step:
   in with `git merge`). A pull request he merges after it is not merged
   here, nor reverted.
 - A trial merge on U11's branch of 2026-12-18 conflicts in `UltraSinger.py`,
-  `common_print.py` and `README.md`. New options go into the option table
-  of C7, the GUI runner's arguments through `gui_args`, new settings into
-  the info file (C6); `common_print.py` keeps this fork's side with MrDix's
-  new help; his README text goes into the T4 pages under `docs/`. MrDix's
-  module and function names are kept.
+  `common_print.py` and `README.md`. The four add no option: #243's new
+  help of `--ptakf_refit_min_note_ms` and `--disable_synced_lyrics_check`
+  goes into the option table of C7 (`options.py`) and
+  `docs/cli-reference.md`, and `common_print.py` keeps this fork's side;
+  the lines left out reach the info file (C6) as in #243; his README text
+  goes into the T4 pages under `docs/`. MrDix's module and function names
+  are kept.
 - The lookup memory changes the benchmark's conversions: a song looked up
   in the last 24 hours takes the remembered answer, and the waits for a busy
   song database grow to 20 minutes. `docs/chart-benchmark.md` says whether a

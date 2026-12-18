@@ -197,10 +197,13 @@ def song_ids_script(pc: Pc, set_name: str, count: int | None) -> str:
             f'"{songs}"\n')
 
 
-def run_script(pc: Pc, set_name: str, label: str, ids: list[str], convert_args: str) -> str:
-    """Convert + evaluate the songs under ``label``."""
+def run_script(pc: Pc, set_name: str, label: str, ids: list[str], convert_args: str,
+               names_from: str | None = None) -> str:
+    """Convert + evaluate the songs under ``label``, named as the run of ``names_from`` named them."""
     workdir = f'"{pc.path("runs", set_name)}"'
     convert = ["convert", workdir, "--label", label, "--only", *ids]
+    if names_from:
+        convert += ["--names-from", names_from]
     if convert_args:
         convert += [f"--args={shlex.quote(convert_args)}"]
     # model downloads go into the work folder: the owner's own cache is not ours to fill (or to fix);
@@ -214,6 +217,12 @@ def baseline_check_script(pc: Pc, set_name: str, baseline: str) -> str:
     report = pc.path("runs", set_name, "reports", f"{baseline}.json")
     missing = f"no report {baseline} on the PC: run the baseline first"
     return f'[ -f "{report}" ] || {{ echo "{missing}" >&2; exit 1; }}\n'
+
+
+def names_check_script(pc: Pc, set_name: str, names_from: str) -> str:
+    runs = pc.path("runs", set_name, "runs", names_from)
+    missing = f"no runs of {names_from} on the PC to take the song names from (--lookup looks the songs up)"
+    return f'[ -d "{runs}" ] || {{ echo "{missing}" >&2; exit 1; }}\n'
 
 
 def compare_script(pc: Pc, set_name: str, baseline: str, label: str) -> str:
@@ -279,8 +288,13 @@ def cmd_run(args) -> int:
     ref = check_ref(args.branch)
     label = check_label(args.label or label_for(ref))
     baseline = check_label(args.baseline) if args.baseline else None
+    # the songs are named as the baseline's run named them, so no song database is asked (T8)
+    names_from = None if args.lookup else args.names_from or baseline
+    names_from = check_label(names_from) if names_from else None
     if baseline:  # before any GPU time is spent
         pc.script(baseline_check_script(pc, args.set, baseline))
+    if names_from:
+        pc.script(names_check_script(pc, args.set, names_from))
     used = require_free_gpu(pc, args.max_gpu_used)
     print(f"GPU memory in use: {used:.0f}%", flush=True)
     pc.script(sync_script(pc, origin_url(), ref))
@@ -288,7 +302,9 @@ def cmd_run(args) -> int:
     if not ids or not all(re.fullmatch(r"song_[0-9]+", i) for i in ids):
         raise RemoteError(f"the {args.set} sample on the PC lists no usable song IDs: {ids[:3]}")
     print(f"{len(ids)} songs, label {label}", flush=True)
-    pc.script(run_script(pc, args.set, label, ids, args.args))
+    if names_from:
+        print(f"song names from {names_from}", flush=True)
+    pc.script(run_script(pc, args.set, label, ids, args.args, names_from))
     paths = fetch_report(pc, args.set, label, Path(args.dest))
     if baseline:
         text = pc.script(compare_script(pc, args.set, baseline, label), capture=True)
@@ -337,7 +353,13 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("run", help="benchmark a branch on the PC and fetch the report")
     s.add_argument("branch")
     s.add_argument("--label", help="name of the run (default: the branch name)")
-    s.add_argument("--baseline", help="label of an earlier run on the PC to compare with")
+    s.add_argument("--baseline", help="label of an earlier run on the PC to compare with; "
+                                      "its charts name the songs, unless --names-from or --lookup")
+    s.add_argument("--names-from", metavar="LABEL",
+                   help="name the songs as the run of LABEL did, without a lookup in the song database "
+                        "(for a new baseline: the baseline before it)")
+    s.add_argument("--lookup", action="store_true",
+                   help="look the songs up in the song database, whatever --baseline or --names-from say")
     s.add_argument("--count", type=_positive, help="only the first N songs of the set")
     s.add_argument("--args", default="", help="extra UltraSinger arguments, as for chart_benchmark convert")
     s.add_argument("--max-gpu-used", type=float, default=DEFAULT_MAX_GPU_USED_PCT,

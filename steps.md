@@ -912,8 +912,7 @@ The step:
   help of `--ptakf_refit_min_note_ms` and `--disable_synced_lyrics_check`
   goes into the option table of C7 (`options.py`) and
   `docs/cli-reference.md`, and `common_print.py` keeps this fork's side;
-  the lines left out reach the info file (C6) as in #243; his README text
-  goes into the T4 pages under `docs/`. MrDix's module and function names
+  his README text goes into the T4 pages under `docs/`. MrDix's module and function names
   are kept.
 - The lookup memory, the "no such song" record and the lock per video act
   only on a video (`song_lookup.look_up` with a video id, from
@@ -923,7 +922,8 @@ The step:
 - The benchmark waits less (owner, 2026-12-18): on U11's full-set run 62 of
   99 songs waited the full 10 minutes, about 14 h in all, and 20 minutes
   would make it a day. The lookup's longest wait becomes an option of the
-  conversion (in the option table, the help and `docs/cli-reference.md`,
+  conversion (in the option table and `NEWER_FLAGS` of
+  `pytest/modules/test_options.py`, the help and `docs/cli-reference.md`,
   default MrDix's 20 minutes) that `tools/chart_benchmark.py` sets to a few
   minutes. A song not found in time is named by its file, as before. A
   shorter wait can change which songs are found, and with them their synced

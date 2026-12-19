@@ -1339,7 +1339,7 @@ the library's charters write them.
 
 ### N5d · Romanized lyrics for Thai, Arabic, Hebrew and Indic scripts
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** N5a, T10
 - **Areas:** `src/modules/romanization.py`, `src/modules/Speech_Recognition/phoneme_word_starts.py`, `pyproject.toml`, `uv.lock`, `README.md`
 - **Changes charts:** no

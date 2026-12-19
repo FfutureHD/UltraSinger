@@ -29,6 +29,7 @@ dependencies = [
     "unidecode",
     "pypinyin",
     "korean-romanizer",
+    "pykakasi>=2.3.0",
     "pyhyphen",
     "tqdm",
     "yt-dlp[default]>=2026.6.9",

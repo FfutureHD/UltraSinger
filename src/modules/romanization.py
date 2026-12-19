@@ -124,6 +124,18 @@ def _runs(flat: str, script: str) -> list[list[int]]:
     return runs
 
 
+def _romanized_hangul(text: str) -> str:
+    """The Revised Romanization of Hangul syllables. The library fails on a few
+    sequences no word has ("않라": KeyError); the syllables are then romanized one by one,
+    and one it fails on stays as it is."""
+    try:
+        return Romanizer(text).romanize()
+    except KeyError:
+        if len(text) == 1:
+            return text
+        return "".join(_romanized_hangul(syllable) for syllable in text)
+
+
 def _hangul_pieces(run: str) -> list[str]:
     """The Revised Romanization of a run of Hangul syllables, one piece for each syllable.
 
@@ -136,7 +148,7 @@ def _hangul_pieces(run: str) -> list[str]:
     pieces: list[str] = []
     done = ""
     for k in range(len(run)):
-        word = Romanizer(run[:k + 1]).romanize()
+        word = _romanized_hangul(run[:k + 1])
         shared = len(os.path.commonprefix([done, word]))
         cut = len(done) - shared  # what this syllable takes back of the earlier pieces
         for n in range(len(pieces) - 1, -1, -1):

@@ -162,6 +162,13 @@ class TestKorean(unittest.TestCase):
     def test_a_note_that_loses_all_its_letters_keeps_a_text(self):
         self.assertTrue(all(romanize_notes(list("있어요"))))
 
+    def test_a_sequence_the_library_fails_on_is_romanized_syllable_by_syllable(self):
+        for word in ("않라", "많마", "끊바", "괜찮파"):
+            pieces = romanize_notes(list(word))
+            self.assertEqual(len(pieces), len(word))
+            self.assertTrue(all(pieces), word)
+            self.assertEqual(_one(word, "ko"), "".join(pieces))
+
     def test_words_are_apart_and_other_text_stays(self):
         self.assertEqual(romanize_notes(["사랑", " 해", "~", "!"]), ["sarang", " hae", "~", "!"])
         self.assertEqual(_one("Oh 사랑"), "Oh sarang")

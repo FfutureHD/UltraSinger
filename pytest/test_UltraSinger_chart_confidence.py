@@ -122,6 +122,11 @@ class TestChartConfidenceStep(unittest.TestCase):
         self.assertIsInstance(result, ChartConfidence)
         self.assertEqual(fetch.call_args.args, ("owner/repo", "tok"))      # the default file of the repository
 
+    def test_a_pinned_repository_is_asked_at_its_reference(self):
+        with patch("modules.Confidence.model.fetch_chart_confidence_model", return_value=str(self.model)) as fetch:
+            self._run(segmentation_model_repo="owner/repo@v1/models/seg.pt", segmentation_model_token="tok")
+        self.assertEqual(fetch.call_args.args, ("owner/repo@v1", "tok"))
+
     def test_a_local_file_wins_over_the_repository(self):
         with patch("modules.Confidence.model.fetch_chart_confidence_model") as fetch:
             result, _ = self._run(chart_confidence_model=str(self.model), segmentation_model_repo="owner/repo")

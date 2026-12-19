@@ -309,6 +309,11 @@ class TestConversionLoadsThePluginsOfTheRepository(unittest.TestCase):
         self.assertEqual(kwargs["repository_plugins_dir"], "cache/plugins")
         self.assertEqual(kwargs["sources_dir"], "D:/sources")  # the local folder is asked all the same
 
+    def test_switched_on_for_a_pinned_repository(self):
+        kwargs, plugins = self._lookup(segmentation_model_repo="owner/repo@v1.2/models/v2.pt",
+                                       segmentation_model_token="tok", repository_plugins=True)
+        plugins.assert_called_once_with("owner/repo@v1.2", "tok")
+
     def test_switched_on_without_a_repository(self):
         kwargs, plugins = self._lookup(repository_plugins=True)
         plugins.assert_not_called()
@@ -383,6 +388,16 @@ class TestSettingsInfo(unittest.TestCase):
         self.assertIn("  Repository plugins:       no repository set\n", self._info(repository_plugins=True))
         self.assertIn("  Repository plugins:       no repository set\n",
                       self._info(repository_plugins=True, pitch_context_model_repo="other/models/pc.npz"))
+
+    def test_the_commit_of_the_plugins(self):
+        values = dict(segmentation_model_repo="owner/repo@v1.2", repository_plugins=True)
+        with patch("modules.repository_plugins.plugins_commit", return_value="c" * 40):
+            info = self._info(**values)
+        self.assertIn("  Repository plugins:       owner/repo@v1.2\n", info)
+        self.assertIn("  Plugins commit:           " + "c" * 40 + "\n", info)
+        self.assertIn("  Plugins commit:           not looked up", self._info(**values))
+        self.assertNotIn("Plugins commit", self._info(segmentation_model_repo="owner/repo"))
+        self.assertNotIn("Plugins commit", self._info(repository_plugins=True))
 
     def test_the_pitch_context_model_of_the_repository(self):
         info = self._info(segmentation_model_repo="owner/repo", pitch_context="strong")

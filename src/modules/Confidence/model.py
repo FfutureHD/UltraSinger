@@ -368,8 +368,9 @@ def fetch_chart_confidence_model(repo: str, token: str | None = None, cache: Pat
     missing = None
     told = reasons if reasons is not None else []
     try:
-        owner, name, path = repository.parse_repo_spec(repo, DEFAULT_MODEL_FILE)
-        cached = repository.cache_path(cache or repository.cache_root() / "models", owner, name, path, CACHE_KIND)
+        owner, name, path, ref = repository.parse_repo_ref(repo, DEFAULT_MODEL_FILE)
+        cached = repository.cache_path(cache or repository.cache_root() / "models", owner, name, path, CACHE_KIND,
+                                       ref)
         marker = cached.with_name(cached.name + MISSING_SUFFIX)
         if cached.is_file():
             _forget_missing(marker)
@@ -378,7 +379,7 @@ def fetch_chart_confidence_model(repo: str, token: str | None = None, cache: Pat
             if _missing_remembered(marker, token):
                 told.append(f"it had no {DEFAULT_MODEL_FILE} when asked less than an hour ago")
                 return None
-            repository.remote_file(owner, name, path, token)
+            repository.remote_file(owner, name, path, token, ref)
             _forget_missing(marker)
     except urllib.error.HTTPError as e:
         if e.code == 404:

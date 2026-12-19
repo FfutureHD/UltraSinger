@@ -88,6 +88,13 @@ uv run python src/UltraSinger.py -i "Artist - Title.mp4" --segmentation_model_re
   (`https://github.com/my-account/my-models/blob/main/models/v2.pt`; the branch
   in it is ignored, the file always comes from the default branch). A raw
   download link does not work.
+* A commit or tag is named after the repository: `my-account/my-models@v1.2` or
+  `my-account/my-models@<commit>/models/v2.pt`. The files, the pitch context and
+  chart confidence models and the plugins are then those of that commit (a
+  branch works too, but moves; a name with a slash in it, `release/1`, does not:
+  use the commit hash). Without one they are those at the head of the default
+  branch. A pinned repository has a cache of its own. In the GUI, the same in
+  **Model Repository**.
 * A private repository needs a GitHub access token with read access to the
   repository's contents (for a fine-grained token: *Contents: Read-only* on that
   repository). Set it as the `ULTRASINGER_MODEL_TOKEN` environment variable;
@@ -153,6 +160,13 @@ plugins/my_source/words.json     a file a plugin ships for itself
   cached folder (next to it, removed when the conversion ends), so a second
   conversion that updates the cache at the same time does not change the files
   under it.
+* The plugins run on your computer with your rights, and whoever may write to
+  the repository can change them. Name a commit or tag
+  (`--segmentation_model_repo owner/repo@<commit>`): the plugins are then the
+  ones you looked at, and a later change of the repository does not reach you.
+  Without one the plugins at the head of the default branch are run, with a
+  warning. The commit the plugins came from is shown, and
+  `--write_settings_info` writes it to `ultrasinger_parameter.info`.
 * Only one conversion at a time changes the cached models and plugins; it holds
   a lock of the operating system for that. On a system where files cannot be
   locked, nothing is cached: models and plugins are downloaded for each

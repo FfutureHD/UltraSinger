@@ -43,6 +43,7 @@ TOKEN_ENV = "ULTRASINGER_MODEL_TOKEN"
 OBJECT_MEDIA_TYPE = "application/vnd.github.object+json"
 RAW_MEDIA_TYPE = "application/vnd.github.raw"
 JSON_MEDIA_TYPE = "application/vnd.github+json"
+SHA_MEDIA_TYPE = "application/vnd.github.sha"
 
 # Two runs at once (two conversions of the GUI queue, a command line beside it) update the
 # same cached files. One run at a time does: the others wait this long for it, then go on
@@ -60,29 +61,40 @@ _LOCK_FOLDER_POLL_S = 0.05
 # is this old (and its lock is free)
 LEFTOVER_AGE_S = 3600.0
 
-_SPEC_RE = re.compile(r"^(?:https?://github\.com/)?([\w.-]+)/([\w.-]+?)(?:\.git)?(?:/(.+))?/?$")
+# A commit, tag or branch after the repository (``owner/repo@v1.2``); one with a slash
+# (``release/1``) cannot be told from a path, a commit hash always can be used
+_SPEC_RE = re.compile(r"^(?:https?://github\.com/)?([\w.-]+)/([\w.-]+?)(?:\.git)?(?:@([\w.+-]+))?(?:/(.+))?/?$")
 
 
 def parse_repo_spec(spec: str, default_file: str) -> tuple[str, str, str]:
-    """``owner/repo[/path]`` (or a github.com URL) -> ``(owner, repo, path)``;
-    without a path, the path is ``default_file``.
+    """``owner/repo[@ref][/path]`` (or a github.com URL) -> ``(owner, repo, path)``;
+    without a path, the path is ``default_file``. The ``ref`` is left out here
+    (see ``parse_repo_ref``).
 
     In a pasted browser URL the ``blob/<branch>/`` part (also ``tree``/``raw``)
     is dropped; the file is always taken from the default branch. Its path is
     written as the browser writes it (``my%20model.pt``) and is decoded; the
     path of a plain ``owner/repo/path`` is taken letter by letter.
     """
+    owner, repo, path, _ref = parse_repo_ref(spec, default_file)
+    return owner, repo, path
+
+
+def parse_repo_ref(spec: str, default_file: str) -> tuple[str, str, str, str | None]:
+    """``parse_repo_spec`` with the commit, tag or branch the reference names
+    (``owner/repo@<ref>``) as the fourth part; None without one (the head of
+    the default branch)."""
     spec = (spec or "").strip()
     m = _SPEC_RE.match(spec)
     if not m:
-        raise ValueError(f"not a repository reference: {spec!r} (expected owner/repo[/path])")
-    owner, repo, path = m.group(1), m.group(2), (m.group(3) or "").strip("/")
+        raise ValueError(f"not a repository reference: {spec!r} (expected owner/repo[@ref][/path])")
+    owner, repo, ref, path = m.group(1), m.group(2), m.group(3), (m.group(4) or "").strip("/")
     if re.match(r"https?://", spec):
         path = urllib.parse.unquote(re.sub(r"^(?:blob|tree|raw)/[^/]+(?:/|$)", "", path)).strip("/")
     path = path or default_file
     if _names_a_local_path(path) or any(part in ("", ".", "..") for part in path.split("/")):
         raise ValueError(f"not a file path in the repository: {path!r}")
-    return owner, repo, path
+    return owner, repo, path, ref
 
 
 def _names_a_local_path(path: str) -> bool:
@@ -103,6 +115,15 @@ def repository_of(spec: str | None) -> str | None:
     return f"{owner}/{repo}"
 
 
+def pinned_repository_of(spec: str | None) -> str | None:
+    """``repository_of`` with the ``@ref`` the reference names, when it names one."""
+    try:
+        owner, repo, _path, ref = parse_repo_ref(spec or "", "file")
+    except ValueError:
+        return None
+    return f"{owner}/{repo}" + (f"@{ref}" if ref else "")
+
+
 def cache_root() -> Path:
     """Per-user cache folder of this program."""
     if sys.platform == "win32" and os.environ.get("LOCALAPPDATA"):
@@ -110,19 +131,20 @@ def cache_root() -> Path:
     return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "ultrasinger"
 
 
-def cache_path(cache: Path, owner: str, repo: str, path: str, kind: str = "") -> Path:
+def cache_path(cache: Path, owner: str, repo: str, path: str, kind: str = "", ref: str | None = None) -> Path:
     """Cache location of a repository file: a folder per repository path (named
     by a hash of it), so that distinct paths never share a cache entry. The
     file keeps its name. Files of another ``kind`` (see ``fetch_file``) have
     entries of their own: a file that was checked as one kind of file is not
-    handed out as another.
+    handed out as another. So have the files of a ``ref`` (commit, tag or
+    branch): a pinned file is never handed out for the head of the repository.
 
     Raises:
         ValueError: The location would lie outside its folder of the cache
             (a name that is a path on this system).
     """
-    key = hashlib.sha256(f"{kind}:{owner}/{repo}/{path}".encode("utf-8") if kind
-                         else f"{owner}/{repo}/{path}".encode("utf-8")).hexdigest()[:16]
+    named = f"{owner}/{repo}" + (f"@{ref}" if ref else "") + f"/{path}"
+    key = hashlib.sha256(f"{kind}:{named}".encode("utf-8") if kind else named.encode("utf-8")).hexdigest()[:16]
     folder = cache / f"{owner}__{repo}" / key
     name = PurePosixPath(path).name
     if name in ("", ".", "..") or _names_a_local_path(name):
@@ -145,20 +167,39 @@ def _json(url: str, token: str | None, accept: str):
         return json.loads(r.read().decode("utf-8"))
 
 
-def contents_url(owner: str, repo: str, path: str) -> str:
-    return f"{API_ROOT}/repos/{owner}/{repo}/contents/{urllib.parse.quote(path)}"
+def contents_url(owner: str, repo: str, path: str, ref: str | None = None) -> str:
+    url = f"{API_ROOT}/repos/{owner}/{repo}/contents/{urllib.parse.quote(path)}"
+    return f"{url}?ref={urllib.parse.quote(ref, safe='')}" if ref else url
+
+
+def commit_of(owner: str, repo: str, ref: str | None, token: str | None) -> str:
+    """The full SHA of the commit that ``ref`` (a commit, tag or branch) names
+    now; without one, the head of the default branch.
+
+    Raises:
+        ValueError: The answer is no commit SHA.
+    """
+    url = f"{API_ROOT}/repos/{owner}/{repo}/commits/{urllib.parse.quote(ref or 'HEAD', safe='')}"
+    with urllib.request.urlopen(request(url, token, SHA_MEDIA_TYPE), timeout=TIMEOUT_S) as r:
+        sha = r.read().decode("utf-8").strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", sha):
+        raise ValueError(f"{owner}/{repo} did not answer with a commit for {ref or 'its default branch'}")
+    return sha
 
 
 def blob_url(owner: str, repo: str, sha: str) -> str:
     return f"{API_ROOT}/repos/{owner}/{repo}/git/blobs/{urllib.parse.quote(sha, safe='')}"
 
 
-def remote_file(owner: str, repo: str, path: str, token: str | None) -> tuple[str, int | None]:
-    """SHA and size in bytes (None when not reported) of the file in the repository."""
+def remote_file(owner: str, repo: str, path: str, token: str | None,
+                ref: str | None = None) -> tuple[str, int | None]:
+    """SHA and size in bytes (None when not reported) of the file in the
+    repository, as it is at ``ref`` (a commit, tag or branch; default: the
+    head of the default branch)."""
     # The object media type is documented for files up to 100 MB (the default
     # one only up to 1 MB). Above 1 MB the content is left out, which is fine
     # as only the SHA and the size are needed here.
-    meta = _json(contents_url(owner, repo, path), token, OBJECT_MEDIA_TYPE)
+    meta = _json(contents_url(owner, repo, path, ref), token, OBJECT_MEDIA_TYPE)
     if not isinstance(meta, dict) or meta.get("type") != "file":
         raise ValueError(f"{path} is not a file in {owner}/{repo}")
     size = meta.get("size")
@@ -188,8 +229,10 @@ class RemoteFile:
     link: bool = False
 
 
-def remote_folder(owner: str, repo: str, path: str, token: str | None) -> list[RemoteFile]:
-    """The files in a folder of the repository and in its subfolders.
+def remote_folder(owner: str, repo: str, path: str, token: str | None,
+                  ref: str | None = None) -> list[RemoteFile]:
+    """The files in a folder of the repository and in its subfolders, as it is
+    at ``ref`` (a commit, tag or branch; default: the head of the default branch).
 
     Raises:
         UnusableFolder: ``path`` is no folder, or it has more files than the
@@ -199,7 +242,7 @@ def remote_folder(owner: str, repo: str, path: str, token: str | None) -> list[R
             its files is not found after, that is an error like any other.
     """
     try:
-        meta = _json(contents_url(owner, repo, path), token, OBJECT_MEDIA_TYPE)
+        meta = _json(contents_url(owner, repo, path, ref), token, OBJECT_MEDIA_TYPE)
     except urllib.error.HTTPError as e:
         if e.code == 404:
             raise MissingFolder(f"{path} is not found in {owner}/{repo}") from e
@@ -773,8 +816,8 @@ def fetch_file(spec: str, default_file: str, what: str, check: Callable[[Path], 
     """
     token = token or os.environ.get(TOKEN_ENV) or None
     try:
-        owner, repo, path = parse_repo_spec(spec, default_file)
-        target = cache_path(cache or cache_root() / "models", owner, repo, path, kind)
+        owner, repo, path, ref = parse_repo_ref(spec, default_file)
+        target = cache_path(cache or cache_root() / "models", owner, repo, path, kind, ref)
     except (ValueError, OSError) as e:
         print(f"{ULTRASINGER_HEAD} {gold_highlighted('Warning:')} {e}")
         return None
@@ -783,15 +826,15 @@ def fetch_file(spec: str, default_file: str, what: str, check: Callable[[Path], 
     try:
         with cache_lock(target.with_name(target.name + ".lock"), what) as locked:
             if locked:
-                return _fetch(owner, repo, path, token, target, what, check)
-            return _fetch_own(owner, repo, path, token, target, what, check)
+                return _fetch(owner, repo, path, token, target, what, check, ref)
+            return _fetch_own(owner, repo, path, token, target, what, check, ref)
     finally:
         # (the folder of the repository in the cache, when nothing was cached in it)
         remove_empty_folder(target.parent.parent)
 
 
 def _fetch(owner: str, repo: str, path: str, token: str | None, target: Path, what: str,
-           check: Callable[[Path], None] | None) -> str | None:
+           check: Callable[[Path], None] | None, ref: str | None = None) -> str | None:
     """``fetch_file`` for the cache location ``target``, for the run that
     holds its lock."""
     sha_file = target.with_name(target.name + ".sha")
@@ -802,10 +845,10 @@ def _fetch(owner: str, repo: str, path: str, token: str | None, target: Path, wh
             return _unnoted(target, sha_file, what)
         if cached_sha is not None:
             _tidy(target, sha_file)
-        sha, size = remote_file(owner, repo, path, token)
+        sha, size = remote_file(owner, repo, path, token, ref)
         if sha != cached_sha:
             updating = True
-            _update(contents_url(owner, repo, path), token, target, sha_file, sha, size, check,
+            _update(contents_url(owner, repo, path, ref), token, target, sha_file, sha, size, check,
                     f"{what} {blue_highlighted(f'{owner}/{repo}/{path}')}", what)
         # The path is handed out, not an open file: another run may replace the copy before the
         # caller opens it. That is no harm: the only writer of this path is download(), which puts
@@ -853,7 +896,7 @@ atexit.register(_remove_own_downloads)
 
 
 def _fetch_own(owner: str, repo: str, path: str, token: str | None, target: Path, what: str,
-               check: Callable[[Path], None] | None) -> str | None:
+               check: Callable[[Path], None] | None, ref: str | None = None) -> str | None:
     """``fetch_file`` for a run that could not take the lock of the cache
     location ``target``. It changes nothing there: no copy, no note, nothing
     that was left. It reads the cached copy (another run may replace it and
@@ -867,12 +910,12 @@ def _fetch_own(owner: str, repo: str, path: str, token: str | None, target: Path
 
     before = cached()
     try:
-        sha, size = remote_file(owner, repo, path, token)
+        sha, size = remote_file(owner, repo, path, token, ref)
         if before == sha and cached() == sha:  # (read before the repository was asked, and after)
             return str(target)
         print(f"{ULTRASINGER_HEAD} Downloading {what} {blue_highlighted(f'{owner}/{repo}/{path}')} "
               f"for this run (the cached copy is not changed without its lock)")
-        return str(_own_download(contents_url(owner, repo, path), token, target, sha, size, check))
+        return str(_own_download(contents_url(owner, repo, path, ref), token, target, sha, size, check))
     except Exception as e:  # noqa: BLE001 - fall back to the cache, never abort the conversion
         if cached() is not None:
             print(f"{ULTRASINGER_HEAD} {gold_highlighted('Warning:')} could not check {owner}/{repo} for a newer "

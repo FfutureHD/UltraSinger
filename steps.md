@@ -696,8 +696,8 @@ passes.
 the install scripts (0.12.24) and newer rewrite the markers of the whole file
 on `uv lock` (board #275), so T5 locked with `uvx uv@0.11.6 lock` to keep its
 diff to its own packages. N1, N5b, N5c and N5d add dependencies, and each would
-carry the rewrite or need the old uv. N5c, claimed before this step was
-planned, locks with the old uv as T5 did; this step waits for it. The lock
+carry the rewrite or need the old uv. N5c (merged, #58) locked with the old uv as
+T5 did; this step waited for it. The lock
 is written once with the uv of CI, in a pull request of its own: the same packages at the same versions
 (`uv export` before and after shows it), no other change. The environment of
 `CLAUDE.md` says which uv locks.

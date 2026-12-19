@@ -15,16 +15,24 @@ ends between the two.
 Chinese is pinyin with tone marks (``pypinyin``, which reads a character by the
 word it is in), Korean the Revised Romanization (``korean-romanizer``). A
 character is one syllable; a note of several characters has them apart by a
-space. Han characters of a song in Japanese or Korean are left alone.
+space. Han characters of a song in Korean are left alone.
+
+Japanese is Hepburn without macrons ("ou", "aa": how the charters write it).
+Kana read as they are; ``pykakasi`` gives the reading of the kanji (of a word,
+not of each character), which is shared out over the characters, and the
+particles "は", "へ", "を" are read "wa", "e", "o".
 """
 
 from __future__ import annotations
 
+import functools
 import os
 import re
 import unicodedata
+from collections.abc import Callable
 
 import langcodes
+import pykakasi
 from korean_romanizer.romanizer import Romanizer
 from pypinyin import Style, pinyin
 
@@ -110,18 +118,180 @@ _ACCENTED = re.compile("[\u0370-\u03ff\u0400-\u04ff\u1f00-\u1fff][\u0300-\u036f]
 
 _KANA = re.compile("[\u3040-\u30ff]")
 
+_SMALL_KANA = "ゃゅょぁぃぅぇぉゎ"
+# Sounds of loan words that pykakasi writes by the letters ("ティ" is "tei")
+_LOAN_MORAE = {
+    "てぃ": "ti", "でぃ": "di", "とぅ": "tu", "どぅ": "du", "うぃ": "wi", "うぇ": "we",
+    "うぉ": "wo", "ゔぁ": "va", "ゔぃ": "vi", "ゔぇ": "ve", "ゔぉ": "vo", "ゔ": "vu",
+}
+_PARTICLE_SOUND = {"は": "わ", "へ": "え"}
+
 
 def _runs(flat: str, script: str) -> list[list[int]]:
     """The positions of ``flat`` in runs of letters of one script, a run ending at any other character."""
+    return _runs_where(flat, lambda ch: _script(ch) == script)
+
+
+def _runs_where(flat: str, belongs: Callable[[str], bool]) -> list[list[int]]:
+    """The positions of ``flat`` in runs of characters that ``belongs``, a run ending at any other character."""
     runs: list[list[int]] = []
     for i, ch in enumerate(flat):
-        if _script(ch) != script:
+        if not belongs(ch):
             continue
         if runs and runs[-1][-1] == i - 1:
             runs[-1].append(i)
         else:
             runs.append([i])
     return runs
+
+
+@functools.lru_cache(maxsize=1)
+def _kakasi() -> pykakasi.kakasi:
+    return pykakasi.kakasi()
+
+
+def _is_kana(ch: str) -> bool:
+    """A hiragana or katakana letter or the long-vowel mark ("・" and the like are no letters)."""
+    return "\u3041" <= ch <= "\u3096" or "\u30a1" <= ch <= "\u30fa" or ch == "\u30fc"
+
+
+def _is_japanese(ch: str) -> bool:
+    return _is_kana(ch) or ch == "々" or _script(ch) == "han"
+
+
+def _hiragana(text: str) -> str:
+    return "".join(chr(ord(c) - 0x60) if "\u30a1" <= c <= "\u30f6" else c for c in text)
+
+
+def _morae(text: str, positions: list[int]) -> list[tuple[list[int], str]]:
+    """The morae of hiragana ``text`` (whose characters are at ``positions``), each with the
+    positions of its characters: a small kana belongs to the one before it."""
+    morae: list[tuple[list[int], str]] = []
+    for ch, position in zip(text, positions):
+        if ch in _SMALL_KANA and morae and morae[-1][1][-1] not in "っー":
+            morae[-1][0].append(position)
+            morae[-1] = (morae[-1][0], morae[-1][1] + ch)
+        else:
+            morae.append(([position], ch))
+    return morae
+
+
+def _kanji_shares(count: int, chars: list[str], same_note: bool) -> list[int]:
+    """How many of ``count`` morae of a kanji word's reading go to each of its characters:
+    all to the first when they share a note, else by the length of each one's own reading."""
+    if same_note or len(chars) == 1:
+        return [count] + [0] * (len(chars) - 1)
+    own: list[int] = []
+    for c in chars:  # "々" repeats the character before it
+        own.append(own[-1] if c == "々" and own else max(1, len(_kakasi().convert(c)[0]["hira"])))
+    shares, left = [], count
+    for n, size in enumerate(own):
+        share = left if n == len(own) - 1 else min(left, max(1, round(size * count / sum(own))))
+        shares.append(share)
+        left -= share
+    return shares
+
+
+def _segment_morae(orig: str, hira: str, positions: list[int], note_of: list[int],
+                   particle: bool) -> list[tuple[list[int], str]]:
+    """The morae of one word of the text, ``orig`` read as ``hira`` by pykakasi."""
+    morae = _word_morae(orig, hira, positions, note_of)
+    if particle and morae and orig[-1] in _PARTICLE_SOUND and morae[-1][1] == orig[-1]:
+        morae[-1] = (morae[-1][0], _PARTICLE_SOUND[orig[-1]])
+    return morae
+
+
+def _word_morae(orig: str, hira: str, positions: list[int],
+                note_of: list[int]) -> list[tuple[list[int], str]]:
+    if all(_is_kana(c) for c in orig):
+        return _morae(_hiragana(orig), positions)
+    # the kana of the word stand as they are, the kanji between them take the rest of the reading
+    blocks: list[tuple[bool, list[int]]] = []
+    for n, c in enumerate(orig):
+        if blocks and blocks[-1][0] == _is_kana(c):
+            blocks[-1][1].append(n)
+        else:
+            blocks.append((_is_kana(c), [n]))
+    morae: list[tuple[list[int], str]] = []
+    at = 0
+    for b, (kana, indexes) in enumerate(blocks):
+        if kana:
+            text = _hiragana("".join(orig[n] for n in indexes))
+            if not hira.startswith(text, at):
+                break
+            at += len(text)
+            morae += _morae(text, [positions[n] for n in indexes])
+            continue
+        nxt = blocks[b + 1] if b + 1 < len(blocks) else None
+        if nxt:
+            text = _hiragana("".join(orig[n] for n in nxt[1]))
+            end = hira.find(text, at + 1) if b + 2 < len(blocks) else (
+                len(hira) - len(text) if hira.endswith(text) and len(hira) - len(text) > at else -1)
+        else:
+            end = len(hira)
+        if end <= at:
+            break
+        reading = _morae(hira[at:end], [0] * (end - at))
+        chars = [orig[n] for n in indexes]
+        same_note = len({note_of[positions[n]] for n in indexes}) == 1
+        left = 0
+        for n, share in zip(indexes, _kanji_shares(len(reading), chars, same_note)):
+            morae += [([positions[n]], m[1]) for m in reading[left:left + share]]
+            if not share:
+                morae.append(([positions[n]], ""))
+            left += share
+        at = end
+    else:
+        return morae
+    # the reading does not fit the word: all of it to the first character, the kana as they are
+    return [([positions[0]], m[1]) for m in _morae(hira, [0] * len(hira))] + [([p], "") for p in positions[1:]]
+
+
+def _romaji(morae: list[tuple[list[int], str]]) -> dict[int, str]:
+    """Hepburn letters of the morae of a run of Japanese, by position."""
+    out: dict[int, str] = {position: "" for positions, _ in morae for position in positions}
+    sounds: list[str] = []
+    for j, (_, kana) in enumerate(morae):
+        if kana in ("", "っ", "ー", "ん"):
+            sounds.append("")
+        elif kana in _LOAN_MORAE:
+            sounds.append(_LOAN_MORAE[kana])
+        else:
+            hepburn = _kakasi().convert(kana)[0]["hepburn"] if kana != "を" else "o"
+            sounds.append(hepburn if hepburn.isascii() and hepburn.isalpha() else kana)
+    previous = ""
+    for j, ((positions, kana), sound) in enumerate(zip(morae, sounds)):
+        if kana == "ん":
+            sound = "n"
+        elif kana == "ー":
+            sound = previous[-1] if previous and previous[-1] in "aiueo" else ""
+        elif kana == "っ":
+            following = next((s for s in sounds[j + 1:j + 2] if s), "")
+            sound = "t" if not following or following[0] in "aiueo" or following.startswith("ch") else following[0]
+        if len(set(positions)) == 1 or len(sound) < 2:
+            out[positions[0]] += sound
+        else:  # a kana and its small one in two notes
+            out[positions[0]] += sound[:-1]
+            out[positions[1]] += sound[-1]
+        previous = sound or previous
+    return out
+
+
+def _japanese(flat: str, note_of: list[int]) -> dict[int, str]:
+    """The Latin letters of the kana and kanji of ``flat``, by position."""
+    out: dict[int, str] = {}
+    for run in _runs_where(flat, _is_japanese):
+        text = "".join(flat[i] for i in run)
+        morae: list[tuple[list[int], str]] = []
+        at = 0
+        for word in _kakasi().convert(text):
+            orig = word["orig"]
+            positions = run[at:at + len(orig)]
+            particle = at > 0 or len(orig) > 1
+            morae += _segment_morae(orig, word["hira"], positions, note_of, particle)
+            at += len(orig)
+        out.update(_romaji(morae))
+    return out
 
 
 def _romanized_hangul(text: str) -> str:
@@ -166,7 +336,9 @@ def _han_and_hangul(flat: str, note_of: list[int], language: str) -> dict[int, s
     """The Latin letters of the Chinese and Korean characters of ``flat``, by position."""
     out: dict[int, str] = {}
     # the Han characters of a song in Japanese (named, or with kana) or Korean are not Chinese
-    if language not in ("ja", "ko") and not _KANA.search(flat):
+    if language == "ja" or (language != "ko" and _KANA.search(flat)):
+        out.update(_japanese(flat, note_of))
+    elif language != "ko":
         for run in _runs(flat, "han"):
             readings = pinyin("".join(flat[i] for i in run), style=Style.TONE)
             for i, syllables in zip(run, readings):
@@ -314,5 +486,5 @@ def write_romanized_chart(chart_path: str, language: str | None = None) -> str |
         print(f"{ULTRASINGER_HEAD} Romanized chart: {blue_highlighted(output)}")
     else:
         print(f"{ULTRASINGER_HEAD} {gold_highlighted('Note:')} --romanize: the lyrics have no letters "
-              "to romanize (only Cyrillic, Greek, Chinese and Korean so far), no second chart")
+              "to romanize (only Cyrillic, Greek, Chinese, Japanese and Korean so far), no second chart")
     return output

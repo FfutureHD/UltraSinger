@@ -252,7 +252,7 @@ def place_lyrics(process_data, settings, steps: PlacementSteps, detected_key, de
 
     # Allowed keys for quantization
     allowed_notes_for_key = None
-    if settings.quantize_to_key and not process_data.ignore_audio:
+    if settings.quantize_to_key and not process_data.ignore_audio and detected_key is not None:
         allowed_notes_for_key = steps.get_allowed_notes_for_key(detected_key, detected_mode)
 
     # Create Midi_Segments

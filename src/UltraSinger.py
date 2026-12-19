@@ -299,8 +299,8 @@ def run(settings: Settings) -> tuple[str, Score, Score]:
     process_data.process_data_paths.cache_folder_path = setup_cache_folder(process_data, settings)
 
     # Create process audio — two separate paths:
-    # whisper_audio_path: un-muted mono for Whisper, BPM, key detection
-    # processing_audio_path: muted for pitch detection (SwiftF0)
+    # whisper_audio_path: un-muted mono for Whisper, BPM
+    # processing_audio_path: muted for pitch detection (SwiftF0), key detection
     whisper_audio_path, pitch_audio_path = CreateProcessAudio(process_data, settings)
     process_data.process_data_paths.whisper_audio_path = whisper_audio_path
     process_data.process_data_paths.processing_audio_path = pitch_audio_path
@@ -313,9 +313,13 @@ def run(settings: Settings) -> tuple[str, Score, Score]:
         # Auto-detect from wav file (use un-muted audio — muting can distort librosa.tempo)
         process_data.media_info.bpm = get_bpm_from_file(process_data.process_data_paths.whisper_audio_path)
 
-    # Detect key (use un-muted audio)
-    detected_key, detected_mode = detect_key_from_audio(process_data.process_data_paths.whisper_audio_path)
-    if process_data.media_info.music_key is None:
+    # Detect key (use muted audio: its silent frames are left out, the bleed of the
+    # un-muted audio where nobody sings would count as much as the singing)
+    detected_key, detected_mode = detect_key_from_audio(process_data.process_data_paths.processing_audio_path)
+    if detected_key is None:
+        # The muted audio is silent throughout: no key, and no notes quantized to one
+        print(f"{ULTRASINGER_HEAD} {gold_highlighted('Note:')} no key found, the vocal is silent: no notes are quantized to a key")
+    elif process_data.media_info.music_key is None:
         process_data.media_info.music_key = f"{detected_key} {detected_mode}"
 
     placement = place_lyrics(process_data, settings, _placement_steps(), detected_key, detected_mode)
@@ -2590,8 +2594,8 @@ def CreateProcessAudio(process_data, settings: Settings) -> tuple[str, str]:
 
     Returns two paths:
     - whisper_audio_path: denoised mono audio (no muting) for Whisper transcription,
-      BPM detection, key detection, and silence-based transcription cleanup.
-    - pitch_audio_path: muted audio for pitch detection (SwiftF0).
+      BPM detection, and silence-based transcription cleanup.
+    - pitch_audio_path: muted audio for pitch detection (SwiftF0) and key detection.
 
     Muting zeroes silent sections which helps pitch detection focus on singing,
     but destroys onset information that WhisperX's forced alignment needs.

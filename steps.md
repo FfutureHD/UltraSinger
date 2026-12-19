@@ -687,7 +687,7 @@ passes.
 
 ### T10 · The lock file in the format of today's uv
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** N5b, N5c
 - **Areas:** `uv.lock`, `CLAUDE.md`
 - **Changes charts:** no

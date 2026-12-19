@@ -114,9 +114,9 @@ label of the names is checked before any GPU time is spent.
   of the GPU's memory is in use, then runs `convert` and `evaluate` under the
   label and `compare` against `--baseline`. `--count N` takes the first N songs
   of the set, `--args` and `--jobs` are passed on to `convert`. `convert` is
-  resumable: run the same command again after an interrupted session. Use a new label for a
-  different number of songs: `evaluate` reports every song that has a result
-  under the label. The comparison with `--baseline` (checked before any GPU
+  resumable: run the same command again after an interrupted session. Use a
+  new label for a different number of songs: `evaluate` reports every song
+  that has a result under the label. The comparison with `--baseline` (checked before any GPU
   time is spent) is printed and saved as `<set>-<baseline>-vs-<label>.txt`.
 * `fetch LABEL` copies `<set>-<label>.md` and `.json` of the report to
   `../UltraSinger-benchmark-reports` (`--dest`, never inside the repository).

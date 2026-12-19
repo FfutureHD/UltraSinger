@@ -188,6 +188,8 @@ APPENDED_MIN_SHARE = 0.1
 APPENDED_MIN_NOTES = 20
 APPENDED_SEARCH_MARGIN_MS = 10000
 DEFAULT_TIMEOUT_S = 3600
+# Exit code of a Windows process stopped by Ctrl-C (STATUS_CONTROL_C_EXIT)
+WINDOWS_CTRL_C_EXIT = 0xC000013A
 # Parallel conversions (convert --jobs): a job reserves its peak of GPU memory
 # and RAM for as long as it runs, as the other jobs take theirs later. Its GPU
 # peak: Qwen3-ASR (5.3 GiB with eight pieces at a time) or Whisper at a batch
@@ -1317,7 +1319,7 @@ def convert_song(song: dict, run_dir: Path, extra_args: list[str], python: str,
         stderr = _as_text(exc.stderr) + f"\nTIMEOUT after {timeout_s} s\n"
     log = re.sub(r"\x1b\[[0-9;]*m", "", _as_text(stdout) + _as_text(stderr))
     (run_dir / "log.txt").write_text(log, encoding="utf-8")
-    if returncode in (-signal.SIGINT, -signal.SIGTERM):
+    if returncode in (-signal.SIGINT, -signal.SIGTERM, WINDOWS_CTRL_C_EXIT):
         # Stopped (Ctrl-C reaches the conversions of a parallel run while their
         # threads go on): no result, so that a resumed run converts it. One the
         # system killed (out of memory) is a failed conversion.

@@ -933,6 +933,19 @@ class TestParallelJobs:
         cb.run_jobs([self._job(i) for i in range(1, 4)], 3, None, None, run, lambda job, result: None, 0.1)
         assert all(b - a >= 0.09 for a, b in zip(times, times[1:]))
 
+    def test_a_failing_job_ends_the_run_after_the_running_ones(self):
+        ended = []
+
+        def run(job):
+            if job.index == 1:
+                raise KeyboardInterrupt("stopped")
+            time.sleep(0.05)
+            return job.index
+        with pytest.raises(KeyboardInterrupt):
+            cb.run_jobs([self._job(i) for i in range(1, 4)], 2, None, None, run,
+                        lambda job, result: ended.append(result), 0.0)
+        assert 3 not in ended  # no job starts after it
+
     def test_gpu_memory_of_a_job(self):
         assert cb.job_gpu_gib(None) == cb.JOB_GPU_GIB + cb.CUDA_CONTEXT_GIB
         assert cb.job_gpu_gib(180) == cb.JOB_GPU_GIB + cb.CUDA_CONTEXT_GIB
@@ -1025,6 +1038,11 @@ class TestParallelJobs:
         with pytest.raises(KeyboardInterrupt):
             cb.convert_song(song, tmp_path / "run", [], "python")
         assert not (tmp_path / "run" / "result.json").exists()
+        # Ctrl-C on Windows: a positive exit code
+        monkeypatch.setattr(cb.subprocess, "run",
+                            lambda cmd, **kwargs: cb.subprocess.CompletedProcess(cmd, 0xC000013A, "", ""))
+        with pytest.raises(KeyboardInterrupt):
+            cb.convert_song(song, tmp_path / "run", [], "python")
         # Killed by the system (out of memory): failed, the run goes on
         monkeypatch.setattr(cb.subprocess, "run", lambda cmd, **kwargs: cb.subprocess.CompletedProcess(cmd, -9, "", ""))
         assert cb.convert_song(song, tmp_path / "run", [], "python")["returncode"] == -9

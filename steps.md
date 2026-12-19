@@ -95,6 +95,7 @@ flowchart LR
   T10 --> N5d
   N5b --> N5e
   T10 --> N5e
+  N5d --> N5f
 ```
 
 T4 depends on nothing; it runs alone (see the step).
@@ -1395,6 +1396,23 @@ What can be done, to be measured in this order:
 
 Done when the sample's score is in the pull request for both readers, the
 choice follows it, and the suite passes.
+
+### N5f · Arabic and Hebrew with their vowels, from the audio's phonemes
+
+- **Status:** todo
+- **Depends on:** N5d
+- **Areas:** `src/modules/romanization.py`, `src/modules/Speech_Recognition/phoneme_word_starts.py`, `docs/experimental-features.md`
+- **Changes charts:** no
+- **Needs the owner:** a few Arabic and Hebrew songs (kept outside the repository, like the library; it has none) and the CPU test run on them (CLAUDE.md, "Benchmarks are asked for")
+
+N5d romanizes these scripts with `uroman`, which writes the consonants only
+(`مرحبا` is `mrhba`), as the scripts do. The phoneme model of
+`phoneme_word_starts.py` hears the vowels. A test on four clips found Thai
+close to the charters' spelling and the model drifting into Mandarin sounds in
+places. Measure on the supplied songs whether the vowels it hears, put into
+`uroman`'s consonants note by note, read better than the consonants alone; keep
+it as an option of `--romanize` only if they do, and say so in the docs
+otherwise.
 
 ### N6a · A song from a Deezer link
 

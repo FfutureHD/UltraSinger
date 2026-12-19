@@ -1353,7 +1353,7 @@ display gets a romanization.
 
 ### N6a · A song from a Deezer link
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** C5
 - **Areas:** `src/modules/Audio/streaming_platform.py`, `src/modules/Audio/video_platform.py`, `src/modules/musicbrainz_client.py`, `src/UltraSinger.py`, `src/modules/common_print.py`, `pytest/modules/test_musicbrainz_client.py`, `pytest/test_UltraSinger.py`, `pytest/test_UltraSinger_cli.py`, `README.md`
 - **Changes charts:** no — inputs that work today stay byte-identical (C1); a Deezer link is a new input: its check is the matching test, its charts are benchmarked in N6c (owner, board #97: the reference charts fit the library's own audio, not YouTube's)

@@ -1,0 +1,333 @@
+"""A song named by a link to a streaming service (Deezer).
+
+The link names the song: Deezer's public API (no key) gives the artist, the
+title, the length, the ISRC and the cover. No audio comes from the service
+(it is protected, and taking it from there breaks its terms and the law
+against circumventing copy protection): the audio is the video of the same
+recording on YouTube Music, then YouTube (see ``matching_videos``).
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from typing import Any, Callable
+
+import yt_dlp
+
+from modules.Audio.video_platform import (
+    DownloadLimits,
+    _FilteredLogger,
+    _apply_po_token,
+    download_from_video_platform,
+    get_video_info,
+    video_title_from_info,
+)
+from modules.console_colors import ULTRASINGER_HEAD, blue_highlighted, gold_highlighted
+from modules.errors import InputError
+from modules.musicbrainz_client import SongInfo, search_musicbrainz, song_info_by_isrc
+from modules.name_matching import (
+    MIN_MATCH_SIMILARITY,
+    artist_from_channel,
+    is_live_title,
+    similarity,
+    titles_match,
+)
+from modules.ProcessData import MediaInfo
+
+_API_URL = "https://api.deezer.com"
+_REQUEST_TIMEOUT_S = 15
+_MAX_RETRIES = 3
+# Answers of a busy or briefly unavailable server; the request is tried again
+_RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
+# Deezer's error codes inside an answer with HTTP status 200: 4 is the quota
+# (a short pause helps), 800 "no data" (no such track)
+_QUOTA_ERROR = 4
+_QUOTA_PAUSE_S = 5.0
+_NO_DATA_ERROR = 800
+_DEEZER_HOSTS = ("deezer.com", "www.deezer.com")
+_SHORT_LINK_HOST = "link.deezer.com"
+# Firebase dynamic links, shut down in 2025: they lead nowhere any more
+_DEAD_LINK_HOSTS = ("deezer.page.link", "dzr.page.link")
+_TRACK_PATH_RE = re.compile(r"^/(?:[a-z]{2}(?:-[a-z]{2,4})?/)?track/(\d+)/?$", re.IGNORECASE)
+# The most that the audio may be off the track's length, in seconds
+MAX_LENGTH_DIFFERENCE_S = 3.0
+# Candidate videos of one search that are looked at in full (one request each)
+_MAX_CANDIDATES = 6
+# YouTube Music's search filter "Songs"
+_SONGS_FILTER = "EgWKAQIIAWoMEA4QChADEAQQCRAF"
+
+
+@dataclass
+class DeezerTrack:
+    """The track of a Deezer link, as the public API names it."""
+    id: int
+    artist: str
+    title: str
+    # The title without "Remastered 2011" and the like: what a video is searched by
+    title_short: str
+    duration: float
+    isrc: str = ""
+    cover_url: str = ""
+    # The release date of the track's album (a compilation's date is not the song's)
+    release_date: str = ""
+    # Every artist of the track, the main one first
+    artists: list[str] = field(default_factory=list)
+
+
+def is_streaming_link(path: str) -> bool:
+    """Whether the input (-i) is a link of Deezer (also the ones that end with
+    an error: an artist's, a playlist's, a dead link)."""
+    host = (urllib.parse.urlparse(path.strip()).hostname or "").lower()
+    return host in _DEEZER_HOSTS or host == _SHORT_LINK_HOST or host in _DEAD_LINK_HOSTS
+
+
+def deezer_track_id(link: str) -> int:
+    """The id of the track that a Deezer link names (``deezer.com/<lang>/track/<id>``,
+    with or without ``www.`` and the language, query parameters dropped); a
+    short link (``link.deezer.com/s/...``) is resolved first.
+
+    Raises:
+        InputError: for a link that names no track."""
+    link = link.strip()
+    parsed = urllib.parse.urlparse(link)
+    host = (parsed.hostname or "").lower()
+    if host in _DEAD_LINK_HOSTS:
+        raise InputError(f"{ULTRASINGER_HEAD} the link {blue_highlighted(link)} is a Firebase link of Deezer, "
+                         f"which no longer works: open it in the browser and give the link of the track "
+                         f"(deezer.com/track/<id>)")
+    if host == _SHORT_LINK_HOST:
+        parsed = urllib.parse.urlparse(_resolved(link))
+        host = (parsed.hostname or "").lower()
+    if host not in _DEEZER_HOSTS:
+        raise InputError(f"{ULTRASINGER_HEAD} the link {blue_highlighted(link)} is no link of a Deezer track")
+    match = _TRACK_PATH_RE.match(parsed.path)
+    if match:
+        return int(match.group(1))
+    kind = next((k for k in ("playlist", "album", "artist", "podcast", "episode", "show")
+                 if f"/{k}/" in f"{parsed.path}/"), None)
+    if kind in ("playlist", "album"):
+        raise InputError(f"{ULTRASINGER_HEAD} {blue_highlighted(link)} is a Deezer {kind}: give the link of "
+                         f"one track")
+    raise InputError(f"{ULTRASINGER_HEAD} {blue_highlighted(link)} is no link of a Deezer track"
+                     + (f" (a Deezer {kind} cannot be converted)" if kind else ""))
+
+
+def _resolved(link: str) -> str:
+    """Where a short link of Deezer leads: the address that its redirects end at."""
+    request = urllib.request.Request(link, method="GET", headers={"User-Agent": "UltraSinger/1.0"})
+    try:
+        with urllib.request.urlopen(request, timeout=_REQUEST_TIMEOUT_S) as response:
+            return response.geturl()
+    except (urllib.error.URLError, TimeoutError, OSError) as error:
+        raise InputError(f"{ULTRASINGER_HEAD} the short link {blue_highlighted(link)} cannot be opened ({error})")
+
+
+def _get_json(url: str, opener: Callable[..., Any] = urllib.request.urlopen,
+              sleep: Callable[[float], None] = time.sleep) -> dict:
+    """The JSON answer of Deezer's API. A busy server (HTTP 429, 5xx) and the
+    quota error (HTTP 200 with an ``error`` object, code 4) are tried again
+    after a pause; other errors in the body (800 no data) end with an InputError."""
+    request = urllib.request.Request(url, headers={"User-Agent": "UltraSinger/1.0"})
+    failure = ""
+    for attempt in range(_MAX_RETRIES + 1):
+        if attempt:
+            sleep(_QUOTA_PAUSE_S * attempt)
+        try:
+            with opener(request, timeout=_REQUEST_TIMEOUT_S) as response:
+                answer = json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as error:
+            failure = f"HTTP {error.code}"
+            if error.code in _RETRY_STATUS:
+                continue
+            raise InputError(f"{ULTRASINGER_HEAD} Deezer does not answer ({failure})")
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError) as error:
+            failure = str(error)
+            continue
+        error_object = answer.get("error") if isinstance(answer, dict) else None
+        if not error_object:
+            return answer
+        code = error_object.get("code")
+        failure = f"{error_object.get('message', 'error')}, code {code}"
+        if code == _QUOTA_ERROR:
+            continue
+        if code == _NO_DATA_ERROR:
+            raise InputError(f"{ULTRASINGER_HEAD} Deezer has no such track (private, removed or a wrong link)")
+        raise InputError(f"{ULTRASINGER_HEAD} Deezer refused the request ({failure})")
+    raise InputError(f"{ULTRASINGER_HEAD} Deezer does not answer ({failure})")
+
+
+def get_deezer_track(track_id: int, **kwargs: Any) -> DeezerTrack:
+    """The track with this id, from Deezer's public API."""
+    data = _get_json(f"{_API_URL}/track/{track_id}", **kwargs)
+    artist = ((data.get("artist") or {}).get("name") or "").strip()
+    title = (data.get("title") or "").strip()
+    if not artist or not title:
+        raise InputError(f"{ULTRASINGER_HEAD} Deezer gave no artist or title for the track {track_id}")
+    album = data.get("album") or {}
+    artists = [artist] + [name for name in (c.get("name", "").strip() for c in data.get("contributors") or [])
+                          if name and name != artist]
+    return DeezerTrack(
+        id=track_id, artist=artist, title=title,
+        title_short=(data.get("title_short") or title).strip(),
+        duration=float(data.get("duration") or 0),
+        isrc=(data.get("isrc") or "").strip().upper(),
+        cover_url=album.get("cover_xl") or album.get("cover_big") or "",
+        release_date=(data.get("release_date") or album.get("release_date") or "").strip(),
+        artists=artists,
+    )
+
+
+def _search_urls(track: DeezerTrack) -> list[str]:
+    """The searches, in order: YouTube Music's songs, all its results, then YouTube."""
+    query = f"{track.artist} {track.title_short}"
+    quoted = urllib.parse.quote_plus(query)
+    return [
+        f"https://music.youtube.com/search?q={quoted}&sp={_SONGS_FILTER}",
+        f"https://music.youtube.com/search?q={quoted}",
+        f"ytsearch10:{query}",
+    ]
+
+
+def _list_candidates(search: str, cookiefile: str | None, po_token: str | None) -> list[dict]:
+    """The videos of a search, listed flat (no request for each): their id, URL
+    and title, and the length where the search knows it."""
+    options = _apply_po_token({"cookiefile": cookiefile, "logger": _FilteredLogger(),
+                               "extract_flat": True, "skip_download": True}, po_token)
+    try:
+        with yt_dlp.YoutubeDL(options) as ydl:
+            info = ydl.extract_info(search, download=False)
+    except yt_dlp.utils.YoutubeDLError as error:
+        print(f"{ULTRASINGER_HEAD} {gold_highlighted('Warning:')} the search {search.split('?')[0]} failed "
+              f"({str(error).splitlines()[0] if str(error) else error}) - the next one is tried")
+        return []
+    return [e for e in (info or {}).get("entries") or []
+            if e and e.get("id") and "/browse/" not in (e.get("url") or "") and e.get("ie_key", "Youtube") == "Youtube"]
+
+
+def _same_artist(track: DeezerTrack, info: dict) -> bool:
+    """Whether the video is by an artist of the track: its ``artist`` (several
+    ones may be named, "A, B") or its channel (a "Topic" channel without its
+    addition, see ``artist_from_channel``) is one of them."""
+    names = [n.strip() for n in re.split(r",|&|\band\b|\bx\b", info.get("artist") or "", flags=re.IGNORECASE)]
+    names.append((info.get("artist") or "").strip())
+    names.append(artist_from_channel((info.get("channel") or info.get("uploader") or "").strip()))
+    return any(similarity(name, artist, artist=True) >= MIN_MATCH_SIMILARITY
+               for name in names if name for artist in track.artists)
+
+
+def video_matches(track: DeezerTrack, info: dict) -> bool:
+    """Whether the video (its yt-dlp info) is the recording of the track: the
+    title and the artist match, it is no live take, and its length is within
+    ``MAX_LENGTH_DIFFERENCE_S`` of the track's."""
+    _, video_track, video_title, _ = video_title_from_info(info, verbose=False)
+    if not any(titles_match(wanted, found) for wanted in (track.title_short, track.title)
+               for found in (video_track, video_title)):
+        return False
+    if not _same_artist(track, info):
+        return False
+    if is_live_title(video_title, track.title_short):
+        return False
+    length = info.get("duration")
+    return length is not None and abs(float(length) - track.duration) <= MAX_LENGTH_DIFFERENCE_S
+
+
+def matching_videos(track: DeezerTrack, cookiefile: str | None = None,
+                    po_token: str | None = None) -> Iterator[tuple[str, dict]]:
+    """The videos of the track's recording, as (URL, yt-dlp info), the best
+    search's first: YouTube Music's songs, all its results, then YouTube. The
+    searches list the candidates flat; only a candidate whose listed title
+    matches (and, where listed, whose length fits) is extracted in full, up to
+    ``_MAX_CANDIDATES`` for each search, and the next search is made only when
+    the caller asks for more."""
+    seen: set[str] = set()
+    for search in _search_urls(track):
+        looked_at = 0
+        for entry in _list_candidates(search, cookiefile, po_token):
+            if entry["id"] in seen or looked_at >= _MAX_CANDIDATES:
+                continue
+            seen.add(entry["id"])
+            title = entry.get("title") or ""
+            if title and not (titles_match(track.title_short, title) or search.startswith("ytsearch")):
+                continue
+            listed_length = entry.get("duration")
+            if listed_length and abs(float(listed_length) - track.duration) > MAX_LENGTH_DIFFERENCE_S:
+                continue
+            looked_at += 1
+            url = entry.get("url") or f"https://www.youtube.com/watch?v={entry['id']}"
+            try:
+                info = get_video_info(url, cookiefile, po_token)
+            except yt_dlp.utils.YoutubeDLError:
+                continue
+            if video_matches(track, info):
+                yield url, info
+
+
+def _download_cover(url: str, opener: Callable[..., Any] = urllib.request.urlopen) -> bytes | None:
+    """The cover image at ``url``, or None (the song then gets the video's
+    thumbnail, as without a cover from the song database)."""
+    try:
+        with opener(urllib.request.Request(url, headers={"User-Agent": "UltraSinger/1.0"}),
+                    timeout=_REQUEST_TIMEOUT_S) as response:
+            return response.read() or None
+    except (urllib.error.URLError, TimeoutError, OSError) as error:
+        print(f"{ULTRASINGER_HEAD} {gold_highlighted('Warning:')} the cover of Deezer could not be loaded ({error})")
+        return None
+
+
+def song_of_track(track: DeezerTrack) -> SongInfo:
+    """The song as the chart names it: Deezer's artist, title and cover; the
+    year and genres from MusicBrainz by the track's ISRC, then from its
+    search by name for what the ISRC lacked (an unknown ISRC, 404, goes
+    straight to it), the album date of Deezer last (wrong for compilations)."""
+    found = song_info_by_isrc(track.isrc, track.duration) if track.isrc else None
+    year, genres = (found.year, found.genres) if found else (None, None)
+    if not (year and genres):
+        named = search_musicbrainz(track.title_short, track.artist, duration=track.duration)
+        if named.found:
+            year, genres = year or named.year, genres or named.genres
+    year = year or (track.release_date[:4] if track.release_date[:4].isdigit() else None)
+    song = SongInfo(title=track.title_short, artist=track.artist, year=year, genres=genres, found=True)
+    if track.cover_url:
+        song.cover_image_data = _download_cover(track.cover_url)
+        if song.cover_image_data:
+            song.cover_url = track.cover_url
+    return song
+
+
+def download_from_streaming_link(link: str, output_folder_path: str, cookiefile: str | None = None, *,
+                                 keep_audio_in_video: bool = False,
+                                 po_token: str | None = None,
+                                 limits: DownloadLimits = DownloadLimits(),
+                                 title_note: str | None = None) -> tuple[str, str, str, MediaInfo]:
+    """The song of a Deezer track link, downloaded from the video that matches
+    it (see ``matching_videos``); the same result as ``download_from_video_platform``.
+    A video that fails to download (blocked in the country, age-restricted,
+    members only) gives way to the next one.
+
+    Raises:
+        InputError: for a link that is no track's, a track Deezer does not know,
+            and a track without a matching video (the audio can be given as a
+            local file)."""
+    track = get_deezer_track(deezer_track_id(link))
+    print(f"{ULTRASINGER_HEAD} Deezer track: {blue_highlighted(track.artist)} - "
+          f"{blue_highlighted(track.title_short)} ({track.duration:.0f} s)")
+    song = song_of_track(track)
+    for url, info in matching_videos(track, cookiefile, po_token):
+        print(f"{ULTRASINGER_HEAD} Audio from the video {blue_highlighted(url)}")
+        try:
+            return download_from_video_platform(
+                url, output_folder_path, cookiefile, keep_audio_in_video=keep_audio_in_video,
+                po_token=po_token, limits=limits, title_note=title_note, song_info=song, info=info)
+        except yt_dlp.utils.YoutubeDLError as error:
+            print(f"{ULTRASINGER_HEAD} {gold_highlighted('Warning:')} the video cannot be downloaded "
+                  f"({str(error).splitlines()[0] if str(error) else error}) - the next one is tried")
+    raise InputError(
+        f"{ULTRASINGER_HEAD} no video on YouTube Music or YouTube matches {track.artist} - {track.title_short} "
+        f"({track.duration:.0f} s): give the audio as a local file (-i) instead")

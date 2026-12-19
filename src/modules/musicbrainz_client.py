@@ -487,6 +487,20 @@ def search_musicbrainz(title: str, artist, quick: bool = False, duration: float 
         return _search_musicbrainz(title, artist, quick, duration)
 
 
+def _begin_lookup(quick: bool = False) -> None:
+    """Starts a lookup: its budgets of failed time are full, and the song
+    database has not failed to answer yet."""
+    _lookup.failed_seconds = 0.0
+    _lookup.budget = QUICK_FAILED_REQUESTS_SECONDS if quick else FAILED_REQUESTS_SECONDS
+    _lookup.pauses = QUICK_RETRY_PAUSES_SECONDS if quick else RETRY_PAUSES_SECONDS
+    _lookup.server_error_seconds = 0.0
+    _lookup.server_error_budget = QUICK_SERVER_ERROR_SECONDS if quick else SERVER_ERROR_SECONDS
+    _lookup.server_error_pauses = QUICK_SERVER_ERROR_PAUSES_SECONDS if quick else SERVER_ERROR_PAUSES_SECONDS
+    _lookup.cover_server_error_seconds = 0.0
+    _lookup.unanswered = False
+    musicbrainzngs.set_useragent("UltraSinger", Settings.APP_VERSION, "https://github.com/rakuri255/UltraSinger")
+
+
 def _search_musicbrainz(title: str, artist, quick: bool = False, duration: float | None = None) -> SongInfo:
     """The song in the song database: its artist, title, year, genres and cover.
 
@@ -503,15 +517,7 @@ def _search_musicbrainz(title: str, artist, quick: bool = False, duration: float
     # Musicbrainz API documentation
     # https://python-musicbrainzngs.readthedocs.io/en/latest/api/
 
-    _lookup.failed_seconds = 0.0
-    _lookup.budget = QUICK_FAILED_REQUESTS_SECONDS if quick else FAILED_REQUESTS_SECONDS
-    _lookup.pauses = QUICK_RETRY_PAUSES_SECONDS if quick else RETRY_PAUSES_SECONDS
-    _lookup.server_error_seconds = 0.0
-    _lookup.server_error_budget = QUICK_SERVER_ERROR_SECONDS if quick else SERVER_ERROR_SECONDS
-    _lookup.server_error_pauses = QUICK_SERVER_ERROR_PAUSES_SECONDS if quick else SERVER_ERROR_PAUSES_SECONDS
-    _lookup.cover_server_error_seconds = 0.0
-    _lookup.unanswered = False
-    musicbrainzngs.set_useragent("UltraSinger", Settings.APP_VERSION, "https://github.com/rakuri255/UltraSinger")
+    _begin_lookup(quick)
 
     # remove from search_string "official video"
     # todo: do we need filter?
@@ -578,6 +584,26 @@ def _search_musicbrainz(title: str, artist, quick: bool = False, duration: float
 
     return SongInfo(title=title, artist=artist, year=year, genres=genres, cover_image_data=image_data,
                     cover_url=image_url, found=True)
+
+
+def song_info_by_isrc(isrc: str, length: float | None = None) -> SongInfo | None:
+    """The year and genres of the recording with this ISRC (the artist, the
+    title and the cover are left out: the caller has them from elsewhere),
+    or None when the song database does not know the ISRC (404) or does not
+    answer: there is nothing to take, and the caller searches by name. Of
+    several recordings with the ISRC the one of ``length`` seconds is taken,
+    else the first; the year is that of its earliest official release (see
+    ``__get_year``), the genres its tags, from a second request."""
+    _begin_lookup()
+    result = __musicbrainz_request(lambda: musicbrainzngs.get_recordings_by_isrc(isrc, includes=["releases"]))
+    recordings = ((result or {}).get('isrc') or {}).get('recording-list') or []
+    if not recordings:
+        return None
+    recording = next((r for r in recordings if length and _has_length(r, length)), recordings[0])
+    year = __get_year(_releases_of([recording]))
+    tagged = __musicbrainz_request(lambda: musicbrainzngs.get_recording_by_id(recording['id'], includes=["tags"]))
+    genres = __get_genres(tagged['recording']) if tagged and 'recording' in tagged else None
+    return SongInfo(title=recording.get('title', ''), artist='', year=year, genres=genres, found=True)
 
 
 def _releases_of(recordings) -> list:

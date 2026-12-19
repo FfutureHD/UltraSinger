@@ -1230,6 +1230,43 @@ class TestDownloadedFile(unittest.TestCase):
         self.assertIn("the thumbnail could not be downloaded", log.getvalue())
 
 
+class TestKnownSong(unittest.TestCase):
+    """A song that is known already (a streaming link's) is taken as it is."""
+
+    def _download(self, **kwargs):
+        song = SongInfo(title="Known Title", artist="Known Artist", year="2001", genres="pop,", found=True,
+                        cover_image_data=b"IMAGE", cover_url="https://cdn.invalid/c.jpg")
+        info = {"title": "Other Name (Official Video)", "language": "en", "thumbnail": "https://t.invalid/t.jpg"}
+        with tempfile.TemporaryDirectory() as out, \
+                patch.object(video_platform, "get_video_info", side_effect=AssertionError("extracted again")), \
+                patch.object(video_platform, "find_song", side_effect=AssertionError("looked up")), \
+                patch.object(video_platform, "__download_video_with_audio", return_value="v.mp4"), \
+                patch.object(video_platform, "separate_audio_video",
+                             return_value=("a.ogg", "v.mp4", "ogg", "mp4")), \
+                patch.object(video_platform, "save_image") as save, \
+                patch.object(video_platform, "__download_thumbnail") as thumbnail, \
+                redirect_stdout(io.StringIO()):
+            result = video_platform.download_from_video_platform(
+                "https://fakeUrl", out, song_info=song, info=info, **kwargs)
+        return result, save, thumbnail
+
+    def test_the_song_is_not_looked_up_nor_the_video_extracted_again(self):
+        (basename, _, _, media_info), save, thumbnail = self._download()
+        self.assertEqual(basename, "Known Artist - Known Title")
+        self.assertEqual((media_info.artist, media_info.title, media_info.year, media_info.genre),
+                         ("Known Artist", "Known Title", "2001", "pop,"))
+        # The cover is the service's, not the video's thumbnail
+        self.assertEqual(save.call_args.args[0], b"IMAGE")
+        thumbnail.assert_not_called()
+        self.assertFalse(media_info.cover_from_video)
+        self.assertEqual(media_info.cover_url, "https://cdn.invalid/c.jpg")
+
+    def test_the_title_note_still_applies(self):
+        (basename, _, _, media_info), _, _ = self._download(title_note="Duet")
+        self.assertEqual(media_info.title, "Known Title")
+        self.assertIn("Duet", basename)
+
+
 class TestFailedDownloadFolder(unittest.TestCase):
     """A download that fails takes its new song folder along: the next try makes
     a folder of its own ("Artist - Title (1)", ...)."""

@@ -31,6 +31,16 @@ Note that if you run into a yt-dlp error such as `Sign in to confirm you’re no
 
 Downloads with an account's cookies can get that account restricted or locked by the platform: use at most a throwaway account, never your main account.
 
+#### Deezer track link
+
+```commandline
+-i https://www.deezer.com/track/3135556
+```
+
+The link names the song: artist, title, length, ISRC and cover come from Deezer's public API (no account or key), the year and genres from MusicBrainz by the ISRC. No audio comes from Deezer, and nothing is decrypted: the audio of a streaming service is protected, and taking it from there breaks its terms and the law against circumventing copy protection. The audio is the video of the same recording on YouTube Music, then YouTube, taken when its title and artist match, it is no live take and its length is within 3 seconds of the track's (`--cookiefile` and the PO token work as for a video link). A video that cannot be downloaded (blocked in your country, age-restricted, members only) gives way to the next. The run says which video it took; when none matches, it ends with an error: give the audio as a local file instead.
+
+Links with or without `www.` and a language (`deezer.com/en/track/<id>`) and short links (`link.deezer.com/s/…`) work; the old `deezer.page.link` links do not, and artist, podcast, album and playlist links are not tracks.
+
 ### UltraStar (re-pitch)
 
 This re-pitches the notes of an UltraStar txt file from its audio and writes the chart with the new pitches into a new song folder, as `Artist - Title.txt`. Normal and golden notes get new pitches; freestyle and rap notes keep theirs. Like a converted song, the new chart gets a [game score](score.md#-ultrastar-score-calculation). The cover, background and video files the chart names are copied along; when the cover is missing, a cover found online is saved and written into the new chart.

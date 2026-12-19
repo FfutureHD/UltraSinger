@@ -53,6 +53,7 @@ from modules.Audio.video_platform import (
     download_from_video_platform,
     strip_unmatched_suffixes,
 )
+from modules.Audio.streaming_platform import download_from_streaming_link, is_streaming_link
 from modules.Audio.bpm import get_bpm_from_file
 from modules.name_matching import is_special_version, with_cover_mark, with_live_mark
 
@@ -1967,7 +1968,7 @@ def InitProcessData(settings: Settings):
         )
 
     elif is_url(settings.input_file_path):
-        # Video URL input
+        # Video URL input, or the link of a Deezer track (its audio is the matching video's)
         print(f"{ULTRASINGER_HEAD} {gold_highlighted('Full Automatic Mode')}")
         process_data = ProcessData(ignore_audio=settings.ignore_audio)
         (
@@ -1975,7 +1976,8 @@ def InitProcessData(settings: Settings):
             process_data.output_folder_path,
             process_data.process_data_paths.audio_output_file_path,
             process_data.media_info
-        ) = download_from_video_platform(
+        ) = (download_from_streaming_link if is_streaming_link(settings.input_file_path)
+             else download_from_video_platform)(
             settings.input_file_path, settings.output_folder_path, settings.cookiefile,
             keep_audio_in_video=settings.keep_audio_in_video,
             po_token=settings.yt_po_token,

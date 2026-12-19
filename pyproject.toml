@@ -111,6 +111,7 @@ ignore_missing_imports = true
 follow_imports = "silent"
 check_untyped_defs = true
 files = [
+    "src/modules/Audio/streaming_platform.py",
     "src/modules/errors.py",
     "src/modules/lyrics_placement.py",
     "src/modules/progress.py",

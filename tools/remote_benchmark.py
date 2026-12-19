@@ -198,12 +198,15 @@ def song_ids_script(pc: Pc, set_name: str, count: int | None) -> str:
 
 
 def run_script(pc: Pc, set_name: str, label: str, ids: list[str], convert_args: str,
-               names_from: str | None = None) -> str:
-    """Convert + evaluate the songs under ``label``, named as the run of ``names_from`` named them."""
+               names_from: str | None = None, jobs: int = 1) -> str:
+    """Convert + evaluate the songs under ``label``, named as the run of ``names_from`` named them,
+    ``jobs`` songs at once."""
     workdir = f'"{pc.path("runs", set_name)}"'
     convert = ["convert", workdir, "--label", label, "--only", *ids]
     if names_from:
         convert += ["--names-from", names_from]
+    if jobs > 1:
+        convert += ["--jobs", str(jobs)]
     if convert_args:
         convert += [f"--args={shlex.quote(convert_args)}"]
     # model downloads go into the work folder: the owner's own cache is not ours to fill (or to fix);
@@ -304,7 +307,7 @@ def cmd_run(args) -> int:
     print(f"{len(ids)} songs, label {label}", flush=True)
     if names_from:
         print(f"song names from {names_from}", flush=True)
-    pc.script(run_script(pc, args.set, label, ids, args.args, names_from))
+    pc.script(run_script(pc, args.set, label, ids, args.args, names_from, args.jobs))
     paths = fetch_report(pc, args.set, label, Path(args.dest))
     if baseline:
         text = pc.script(compare_script(pc, args.set, baseline, label), capture=True)
@@ -363,6 +366,8 @@ def build_parser() -> argparse.ArgumentParser:
                        help="look the songs up in the song database, whatever --baseline says")
     s.add_argument("--count", type=_positive, help="only the first N songs of the set")
     s.add_argument("--args", default="", help="extra UltraSinger arguments, as for chart_benchmark convert")
+    s.add_argument("--jobs", type=_positive, default=1,
+                   help="convert up to N songs at once, as for chart_benchmark convert (default 1)")
     s.add_argument("--max-gpu-used", type=float, default=DEFAULT_MAX_GPU_USED_PCT,
                    help="do not start when more of the GPU memory is in use "
                         f"(percent, default {DEFAULT_MAX_GPU_USED_PCT:g})")

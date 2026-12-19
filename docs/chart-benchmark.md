@@ -36,12 +36,49 @@ uv run python tools/chart_benchmark.py evaluate "D:\ChartBench" --label new
 uv run python tools/chart_benchmark.py compare "D:\ChartBench" baseline new
 ```
 
-`convert` is resumable: songs that already have a result are skipped. A song that
-takes longer than `--timeout` seconds (default 3600, `0` = no limit) is recorded as
-failed and the batch continues. All commands refuse a work directory inside the
+`convert` is resumable: songs that already have a result are skipped. A
+conversion stopped by Ctrl-C or SIGTERM leaves no result and ends the batch
+(with `--jobs`, once the running conversions have ended); it is converted on
+the next run. A song that takes longer than `--timeout` seconds (default 3600,
+`0` = no limit) is recorded as failed and the batch continues. All commands refuse a work directory inside the
 repository. By default
 only the generated TXT and the cached pitch data are kept per song (a few hundred
 KB); pass `--keep-audio` to keep stems, audio and video as well.
+
+### Several songs at once
+
+`convert --jobs N` converts up to N songs at once (default 1: one after the
+other). A conversion keeps the GPU busy for only part of its time (the start of
+the process, the song lookup, loading the models and much of the work run on
+one CPU core), so the jobs start a minute apart, at different stages.
+
+* **The charts are those of a run with one job.** Some choices of the pipeline
+  go by the free GPU memory: Qwen3-ASR or Whisper and its batch size, the
+  lead-vocal separation, the alignment over the whole song or in pieces. In a
+  parallel run every job makes them by the memory that was free when the run
+  started, as if it had the GPU to itself, not by what the other jobs hold at
+  that moment. Whisper transcribes at a batch size of 8 (unless `--args` gives
+  `--whisper_batch_size`): a smaller batch takes longer but finds the same
+  words, and the default of 16 would take memory from the other jobs (a run
+  with `--force_cpu` keeps it). The memory a job takes as free is that of the
+  run's start less about 0.5 GB for its CUDA context, close to what a
+  conversion alone would find: a song right at one of the limits may still
+  choose otherwise. A job whose alignment runs out of memory aligns in pieces,
+  and its `log.txt` says so.
+* **A job starts only when the memory holds it.** Each job reserves its peak
+  for as long as it runs, as the others take theirs later: about 7 GB of GPU
+  memory, more for a song longer than about 5 minutes (the alignment over the
+  whole song grows with its length), and 4.2 GB of RAM. A song that the free
+  memory does not hold next to the running jobs waits for them; one it does not
+  hold even alone runs when no other does. On a 16-GB card, about two jobs run
+  at once. With `--args --force_cpu` only the RAM counts.
+* **Times.** The per-song times of a parallel run do not compare with those of
+  a serial one. Each `convert` writes the number of jobs, the songs it
+  converted and its total time to `runs/<label>/convert.json`, and the report
+  of `evaluate` gives them.
+
+The free GPU memory is read with `nvidia-smi` (the first GPU); without it,
+`--jobs` needs `--args --force_cpu`.
 
 ---
 
@@ -78,10 +115,10 @@ label of the names is checked before any GPU time is spent.
 * `run` refuses to start while more than `--max-gpu-used` percent (default 50)
   of the GPU's memory is in use, then runs `convert` and `evaluate` under the
   label and `compare` against `--baseline`. `--count N` takes the first N songs
-  of the set, `--args` is passed on to `convert`. `convert` is resumable: run
-  the same command again after an interrupted session. Use a new label for a
-  different number of songs: `evaluate` reports every song that has a result
-  under the label. The comparison with `--baseline` (checked before any GPU
+  of the set, `--args` and `--jobs` are passed on to `convert`. `convert` is
+  resumable: run the same command again after an interrupted session. Use a
+  new label for a different number of songs: `evaluate` reports every song
+  that has a result under the label. The comparison with `--baseline` (checked before any GPU
   time is spent) is printed and saved as `<set>-<baseline>-vs-<label>.txt`.
 * `fetch LABEL` copies `<set>-<label>.md` and `.json` of the report to
   `../UltraSinger-benchmark-reports` (`--dest`, never inside the repository).

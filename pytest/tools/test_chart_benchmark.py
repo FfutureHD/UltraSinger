@@ -10,6 +10,8 @@ import json
 import os
 import subprocess
 import sys
+import threading
+import time
 from dataclasses import replace
 from pathlib import Path
 
@@ -847,6 +849,222 @@ class TestNamesFrom:
         assert res["args"] == ["--x"] and res["names_from"] == "base"
         res = cb.convert_song(song, tmp_path / "run2", [], "python", names_from="base", name_args=None)
         assert res["names_from"] is None  # no chart in base: looked up
+
+
+class TestParallelJobs:
+    """convert --jobs: several songs at once, within the GPU memory and RAM."""
+
+    @staticmethod
+    def _job(index, gpu_gib=7.0):
+        return cb.Job(index, {"id": f"song_{index:03d}"}, None, gpu_gib)
+
+    def _run(self, jobs, workers, gpu_budget=None, ram_budget=None, stagger_s=0.02):
+        """Run the jobs, each until the test lets it end; the order of starts and ends."""
+        events, lock = [], threading.Lock()
+        release = {job.index: threading.Event() for job in jobs}
+
+        def run(job):
+            with lock:
+                events.append(("start", job.index))
+            release[job.index].wait(5)
+            return job.index
+
+        def done(job, result):
+            events.append(("end", result))
+
+        def let_one_end():
+            # End the earliest running job, once the jobs that can start have started
+            time.sleep(0.05)
+            with lock:
+                started = [i for kind, i in events if kind == "start"]
+                ended = {i for kind, i in events if kind == "end"}
+            running = [i for i in started if i not in ended and not release[i].is_set()]
+            if running:
+                release[running[0]].set()
+
+        stop = threading.Event()
+
+        def driver():
+            while not stop.is_set():
+                let_one_end()
+        thread = threading.Thread(target=driver)
+        thread.start()
+        try:
+            cb.run_jobs(jobs, workers, gpu_budget, ram_budget, run, done, stagger_s)
+        finally:
+            stop.set()
+            thread.join()
+        return events
+
+    @staticmethod
+    def _most_at_once(events):
+        running = most = 0
+        for kind, _ in events:
+            running += 1 if kind == "start" else -1
+            most = max(most, running)
+        return most
+
+    def test_every_job_runs_once(self):
+        events = self._run([self._job(i) for i in range(1, 6)], 3)
+        assert sorted(i for kind, i in events if kind == "start") == [1, 2, 3, 4, 5]
+        assert sorted(i for kind, i in events if kind == "end") == [1, 2, 3, 4, 5]
+        assert [i for kind, i in events if kind == "start"] == [1, 2, 3, 4, 5]  # in order
+        assert self._most_at_once(events) <= 3
+
+    def test_the_gpu_memory_limits_the_jobs(self):
+        # 15 GiB hold two jobs of 7 GiB, not three
+        events = self._run([self._job(i) for i in range(1, 6)], 3, gpu_budget=15.0)
+        assert self._most_at_once(events) == 2
+
+    def test_the_ram_limits_the_jobs(self):
+        events = self._run([self._job(i) for i in range(1, 4)], 3, ram_budget=cb.JOB_RAM_GIB * 1.5)
+        assert self._most_at_once(events) == 1
+
+    def test_a_song_too_big_for_the_budget_runs_alone(self):
+        events = self._run([self._job(1), self._job(2, gpu_gib=20.0), self._job(3)], 3, gpu_budget=15.0)
+        start_2, end_1 = events.index(("start", 2)), events.index(("end", 1))
+        assert end_1 < start_2 < events.index(("start", 3)) and events.index(("end", 2)) < events.index(("start", 3))
+
+    def test_the_jobs_start_apart(self):
+        times = []
+
+        def run(job):
+            times.append(time.monotonic())
+        cb.run_jobs([self._job(i) for i in range(1, 4)], 3, None, None, run, lambda job, result: None, 0.1)
+        assert all(b - a >= 0.09 for a, b in zip(times, times[1:]))
+
+    def test_a_failing_job_ends_the_run_after_the_running_ones(self):
+        ended = []
+
+        def run(job):
+            if job.index == 1:
+                raise KeyboardInterrupt("stopped")
+            time.sleep(0.05)
+            return job.index
+        with pytest.raises(KeyboardInterrupt):
+            cb.run_jobs([self._job(i) for i in range(1, 4)], 2, None, None, run,
+                        lambda job, result: ended.append(result), 0.0)
+        assert 3 not in ended  # no job starts after it
+
+    def test_gpu_memory_of_a_job(self):
+        assert cb.job_gpu_gib(None) == cb.JOB_GPU_GIB + cb.CUDA_CONTEXT_GIB
+        assert cb.job_gpu_gib(180) == cb.JOB_GPU_GIB + cb.CUDA_CONTEXT_GIB
+        # A long song: its alignment over the whole song needs more
+        assert cb.job_gpu_gib(600) == pytest.approx(10 * cb.ALIGN_GIB_PER_MIN + cb.CUDA_CONTEXT_GIB)
+
+    def test_whisper_batch_size_of_a_parallel_run(self):
+        assert cb.parallel_args(["--x"]) == ["--x", "--whisper_batch_size", str(cb.PARALLEL_WHISPER_BATCH)]
+        assert cb.parallel_args(["--whisper_batch_size", "4"]) == ["--whisper_batch_size", "4"]
+        assert cb.parallel_args(["--whisper_batch_size=4"]) == ["--whisper_batch_size=4"]
+
+    def test_the_setting_has_the_pipelines_name(self):
+        from modules.DeviceDetection.device_detection import GPU_FREE_ENV
+        assert cb.GPU_FREE_ENV == GPU_FREE_ENV
+
+    def _work(self, tmp_path, count=3):
+        work = tmp_path / "work"
+        songs = []
+        for i in range(1, count + 1):
+            media = tmp_path / "lib" / f"song{i}.mp3"
+            media.parent.mkdir(parents=True, exist_ok=True)
+            media.write_bytes(b"x")
+            songs.append({"id": f"song_{i:03d}", "media": str(media), "audio": str(media)})
+        work.mkdir()
+        (work / "songs.json").write_text(json.dumps(songs), encoding="utf-8")
+        return work
+
+    def _convert(self, monkeypatch, work, *argv, gpu=15.0):
+        seen = []
+
+        def fake_convert(song, run_dir, extra_args, python, keep_audio, timeout, names_from, name_args):
+            seen.append((song["id"], extra_args, os.environ.get(cb.GPU_FREE_ENV)))
+            run_dir.mkdir(parents=True, exist_ok=True)
+            (run_dir / "result.json").write_text("{}", encoding="utf-8")
+            return {"returncode": 0, "seconds": 0, "txt": "x"}
+        monkeypatch.setattr(cb, "convert_song", fake_convert)
+        monkeypatch.setattr(cb, "gpu_free_gib", lambda: gpu)
+        monkeypatch.setattr(cb, "available_ram_gib", lambda: 64.0)
+        monkeypatch.setattr(cb, "media_seconds", lambda path: 200.0)
+        monkeypatch.setattr(cb, "JOB_STAGGER_S", 0.0)
+        monkeypatch.delenv(cb.GPU_FREE_ENV, raising=False)
+        cb.main(["convert", str(work), "--label", "branch", *argv])
+        return seen
+
+    def test_convert_with_jobs(self, tmp_path, monkeypatch, capsys):
+        work = self._work(tmp_path)
+        seen = self._convert(monkeypatch, work, "--jobs", "2")
+        assert sorted(s for s, _, _ in seen) == ["song_001", "song_002", "song_003"]
+        # Whisper's batch size pinned, every job chooses by the memory of a conversion alone
+        assert all(args == ["--whisper_batch_size", "8"] for _, args, _ in seen)
+        assert all(free == f"{15.0 - cb.CUDA_CONTEXT_GIB:.2f}" for _, _, free in seen)
+        assert cb.GPU_FREE_ENV not in os.environ
+        assert json.loads((work / "runs" / "branch" / "convert.json").read_text(encoding="utf-8")) == [
+            {"jobs": 2, "songs": 3, "seconds": 0}]
+        assert "[3/3] song_003: rc=0" in capsys.readouterr().out
+
+    def test_one_job_converts_as_before(self, tmp_path, monkeypatch):
+        work = self._work(tmp_path)
+        seen = self._convert(monkeypatch, work)
+        assert seen == [(f"song_00{i}", [], None) for i in (1, 2, 3)]
+        assert json.loads((work / "runs" / "branch" / "convert.json").read_text(encoding="utf-8")) == [
+            {"jobs": 1, "songs": 3, "seconds": 0}]
+
+    def test_a_resumed_run_adds_a_session(self, tmp_path, monkeypatch):
+        work = self._work(tmp_path)
+        self._convert(monkeypatch, work, "--only", "song_001")
+        seen = self._convert(monkeypatch, work, "--jobs", "3")
+        assert [s for s, _, _ in seen if s == "song_001"] == ["song_001"]  # read back, not run in a job
+        sessions = json.loads((work / "runs" / "branch" / "convert.json").read_text(encoding="utf-8"))
+        assert [(s["jobs"], s["songs"]) for s in sessions] == [(1, 1), (3, 2)]
+        # Nothing left to convert: no session
+        self._convert(monkeypatch, work, "--jobs", "3")
+        assert len(json.loads((work / "runs" / "branch" / "convert.json").read_text(encoding="utf-8"))) == 2
+
+    def test_on_the_cpu_no_gpu_memory_is_needed(self, tmp_path, monkeypatch):
+        seen = self._convert(monkeypatch, self._work(tmp_path), "--jobs", "2", "--args", "--force_cpu", gpu=None)
+        # Nor is Whisper's batch size made smaller
+        assert len(seen) == 3 and all(free is None and args == ["--force_cpu"] for _, args, free in seen)
+
+    def test_nothing_left_to_convert_reads_no_gpu(self, tmp_path, monkeypatch):
+        work = self._work(tmp_path)
+        self._convert(monkeypatch, work)
+        assert len(self._convert(monkeypatch, work, "--jobs", "2", gpu=None)) == 3  # read back, not refused
+
+    def test_a_conversion_stopped_by_a_signal_leaves_no_result(self, tmp_path, monkeypatch):
+        # Ctrl-C stops the conversions of a parallel run while their threads go on: a resumed run converts them
+        monkeypatch.setattr(cb.subprocess, "run", lambda cmd, **kwargs: cb.subprocess.CompletedProcess(cmd, -2, "", ""))
+        song = {"id": "song_001", "media": str(tmp_path / "a.mp3"), "audio": str(tmp_path / "a.mp3")}
+        (tmp_path / "a.mp3").write_bytes(b"x")
+        with pytest.raises(KeyboardInterrupt):
+            cb.convert_song(song, tmp_path / "run", [], "python")
+        assert not (tmp_path / "run" / "result.json").exists()
+        # Ctrl-C on Windows: a positive exit code
+        monkeypatch.setattr(cb.subprocess, "run",
+                            lambda cmd, **kwargs: cb.subprocess.CompletedProcess(cmd, 0xC000013A, "", ""))
+        with pytest.raises(KeyboardInterrupt):
+            cb.convert_song(song, tmp_path / "run", [], "python")
+        # Killed by the system (out of memory): failed, the run goes on
+        monkeypatch.setattr(cb.subprocess, "run", lambda cmd, **kwargs: cb.subprocess.CompletedProcess(cmd, -9, "", ""))
+        assert cb.convert_song(song, tmp_path / "run", [], "python")["returncode"] == -9
+
+    def test_refused_without_the_free_gpu_memory(self, tmp_path, monkeypatch):
+        with pytest.raises(SystemExit, match="nvidia-smi"):
+            self._convert(monkeypatch, self._work(tmp_path), "--jobs", "2", gpu=None)
+
+    def test_jobs_must_be_positive(self, tmp_path, monkeypatch):
+        with pytest.raises(SystemExit):
+            self._convert(monkeypatch, self._work(tmp_path), "--jobs", "0")
+
+    def test_the_report_gives_the_sessions(self):
+        summary = cb.summarize([])
+        md = cb.format_summary_md("base", summary, [], [{"jobs": 3, "songs": 99, "seconds": 6000},
+                                                         {"jobs": 1, "songs": 1, "seconds": 150}])
+        assert "Converted: 99 songs with 3 jobs in 6000 s" in md and "Converted: 1 song with 1 job in" in md
+        assert "Converted" not in cb.format_summary_md("base", summary, [])
+
+    def test_ram_is_read(self):
+        ram = cb.available_ram_gib()
+        assert ram is None or ram > 0
 
 
 class TestInputName:

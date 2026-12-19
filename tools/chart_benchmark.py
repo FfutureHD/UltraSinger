@@ -156,11 +156,13 @@ import random
 import re
 import shlex
 import shutil
+import signal
 import statistics
 import subprocess
 import sys
 import time
 import unicodedata
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -186,6 +188,23 @@ APPENDED_MIN_SHARE = 0.1
 APPENDED_MIN_NOTES = 20
 APPENDED_SEARCH_MARGIN_MS = 10000
 DEFAULT_TIMEOUT_S = 3600
+# Exit code of a Windows process stopped by Ctrl-C (STATUS_CONTROL_C_EXIT)
+WINDOWS_CTRL_C_EXIT = 0xC000013A
+# Parallel conversions (convert --jobs): a job reserves its peak of GPU memory
+# and RAM for as long as it runs, as the other jobs take theirs later. Its GPU
+# peak: Qwen3-ASR (5.3 GiB with eight pieces at a time) or Whisper at a batch
+# size of PARALLEL_WHISPER_BATCH, or the alignment of the whole song, which
+# grows with its length (PyTorch reserved 6.8 GB for 337 s); each process
+# also holds a CUDA context. Estimates, not measured per stage.
+JOB_GPU_GIB = 6.5
+ALIGN_GIB_PER_MIN = 1.3
+CUDA_CONTEXT_GIB = 0.5
+JOB_RAM_GIB = 4.2
+# Jobs start this far apart, so that they are at different stages
+JOB_STAGGER_S = 60.0
+# Whisper's batch size follows the GPU's total memory (16 from 7.5 GB, about
+# 8 GB of memory); a smaller one only transcribes more slowly, with the same words
+PARALLEL_WHISPER_BATCH = 8
 # Repeated lines (see repeat_consistency): lines with at least this many words whose
 # text occurs more than once. Notes of two occurrences pair when their starts (and
 # lengths) differ by at most this many ms - one fixed tolerance for every chart, as
@@ -1300,6 +1319,11 @@ def convert_song(song: dict, run_dir: Path, extra_args: list[str], python: str,
         stderr = _as_text(exc.stderr) + f"\nTIMEOUT after {timeout_s} s\n"
     log = re.sub(r"\x1b\[[0-9;]*m", "", _as_text(stdout) + _as_text(stderr))
     (run_dir / "log.txt").write_text(log, encoding="utf-8")
+    if returncode in (-signal.SIGINT, -signal.SIGTERM, WINDOWS_CTRL_C_EXIT):
+        # Stopped (Ctrl-C reaches the conversions of a parallel run while their
+        # threads go on): no result, so that a resumed run converts it. One the
+        # system killed (out of memory) is a failed conversion.
+        raise KeyboardInterrupt(f"{song['id']}: conversion stopped by signal {-returncode}")
     txt = _song_output_txt(out) if out.exists() and not timed_out else None
     result = {"returncode": returncode, "seconds": round(time.time() - t0),
               "txt": str(txt) if txt else None, "timed_out": timed_out,
@@ -1309,6 +1333,136 @@ def convert_song(song: dict, run_dir: Path, extra_args: list[str], python: str,
         prune_run_output(out)
     marker.write_text(json.dumps(result, indent=1), encoding="utf-8")
     return result
+
+
+# The name of device_detection.GPU_FREE_ENV (imported from there, the tool
+# would load PyTorch)
+GPU_FREE_ENV = "ULTRASINGER_GPU_FREE_GIB"
+
+
+@dataclass
+class Job:
+    """One song of a parallel ``convert``, with the memory it reserves while it runs."""
+    index: int
+    song: dict
+    name_args: list[str] | None
+    gpu_gib: float
+
+
+def media_seconds(path: Path) -> float | None:
+    """Length of a media file by ffprobe; None when it cannot be read."""
+    try:
+        proc = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+                               str(path)], capture_output=True, encoding="utf-8", errors="replace", timeout=60)
+        return float(proc.stdout.strip())
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return None
+
+
+def job_gpu_gib(seconds: float | None) -> float:
+    """GPU memory a conversion of a song this long reserves (see JOB_GPU_GIB);
+    an unknown length counts as an ordinary song."""
+    align = ALIGN_GIB_PER_MIN * seconds / 60 if seconds else 0.0
+    return max(JOB_GPU_GIB, align) + CUDA_CONTEXT_GIB
+
+
+def gpu_free_gib() -> float | None:
+    """Free memory of the first GPU by nvidia-smi (what the processes of other
+    programs leave), in GiB; None when it cannot be read."""
+    try:
+        proc = subprocess.run(["nvidia-smi", "-i", "0", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+                              capture_output=True, encoding="utf-8", errors="replace", timeout=60)
+        return float(proc.stdout.strip()) / 1024 if proc.returncode == 0 else None
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return None
+
+
+def available_ram_gib() -> float | None:
+    """RAM that new processes can take without swapping, in GiB; None where it
+    cannot be read (neither Linux nor Windows)."""
+    if sys.platform == "win32":
+        import ctypes
+
+        class MemoryStatus(ctypes.Structure):
+            _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                        ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                        ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                        ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                        ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+
+        status = MemoryStatus(dwLength=ctypes.sizeof(MemoryStatus))
+        if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):  # type: ignore[attr-defined]
+            return None
+        return status.ullAvailPhys / 2 ** 30
+    try:
+        with open("/proc/meminfo", encoding="utf-8") as f:
+            for line in f:
+                if line.startswith("MemAvailable:"):
+                    return int(line.split()[1]) / 2 ** 20
+    except (OSError, ValueError, IndexError):
+        pass
+    return None
+
+
+def parallel_args(extra: list[str]) -> list[str]:
+    """The UltraSinger arguments of a parallel run on the GPU: Whisper at batch
+    size PARALLEL_WHISPER_BATCH, unless the arguments give one."""
+    if any(a.split("=", 1)[0] == "--whisper_batch_size" for a in extra):
+        return extra
+    return [*extra, "--whisper_batch_size", str(PARALLEL_WHISPER_BATCH)]
+
+
+def run_jobs(jobs: list[Job], workers: int, gpu_budget: float | None, ram_budget: float | None,
+             run, done, stagger_s: float = JOB_STAGGER_S, clock=time.monotonic, sleep=time.sleep) -> None:
+    """``run(job)`` for each job, in order, at most ``workers`` at once and each
+    start ``stagger_s`` after the one before; ``done(job, result)`` as each ends.
+
+    A job starts only when the GPU memory (``gpu_budget`` GiB, None: not
+    counted) and the RAM (``ram_budget`` GiB, JOB_RAM_GIB a job) hold it next
+    to the jobs that run; one that the budget does not hold even alone runs
+    when no other does.
+    """
+    pending, running = list(jobs), {}
+    last_start = None
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        while pending or running:
+            wait_s = None
+            if pending and len(running) < workers:
+                fits = not running or (
+                    (gpu_budget is None or sum(j.gpu_gib for j in running.values()) + pending[0].gpu_gib <= gpu_budget)
+                    and (ram_budget is None or (len(running) + 1) * JOB_RAM_GIB <= ram_budget))
+                if fits:
+                    wait_s = 0.0 if last_start is None else last_start + stagger_s - clock()
+                    if wait_s <= 0:
+                        job = pending.pop(0)
+                        running[pool.submit(run, job)] = job
+                        last_start = clock()
+                        continue
+            if not running:
+                sleep(wait_s)
+                continue
+            finished, _ = wait(running, timeout=wait_s, return_when=FIRST_COMPLETED)
+            for future in finished:
+                done(running.pop(future), future.result())
+
+
+def record_conversion(label_dir: Path, entry: dict) -> None:
+    """Add a ``convert`` session (its jobs, songs and total time) to the
+    label's ``convert.json``: per-song times of a parallel run do not compare
+    with those of a serial one."""
+    path = label_dir / "convert.json"
+    sessions = load_conversions(label_dir)
+    label_dir.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(sessions + [entry], indent=1), encoding="utf-8")
+
+
+def load_conversions(label_dir: Path) -> list[dict]:
+    """The ``convert`` sessions of a label (see ``record_conversion``); none when not readable."""
+    try:
+        sessions = json.loads((label_dir / "convert.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return sessions if isinstance(sessions, list) else []
 
 
 # ---------------------------------------------------------------------------
@@ -1466,12 +1620,18 @@ def summarize(rows: list[dict]) -> dict:
     }
 
 
-def format_summary_md(label: str, summary: dict, rows: list[dict]) -> str:
+def format_summary_md(label: str, summary: dict, rows: list[dict], conversions: list[dict] | None = None) -> str:
     lines = [f"# Chart benchmark: {label}", "",
              f"Reliable songs: {summary['songs_reliable']} of {summary['songs_total']} "
              f"(unreliable reference: {summary['songs_unreliable_reference']}, "
-             f"failed: {summary['songs_failed']})", "",
-             "| Metric | Median |", "|---|---|"]
+             f"failed: {summary['songs_failed']})", ""]
+    # Per-song times of a parallel run do not compare with a serial one's: the run's own
+    for c in conversions or []:
+        lines.append(f"Converted: {c.get('songs')} song{'s' if c.get('songs') != 1 else ''} with {c.get('jobs')} "
+                     f"job{'s' if c.get('jobs') != 1 else ''} in {c.get('seconds')} s")
+    if conversions:
+        lines.append("")
+    lines += ["| Metric | Median |", "|---|---|"]
     lines += [f"| {k} | {v} |" for k, v in summary["median"].items()]
     cols = ["chart_agreement_pct", "chart_precision_pct", "chart_f1_pct", "onset_hit_100_pct",
             "note_count_ratio", "pitch_agree_pct", "extra_time_pct", "oracle_pitch_pct",
@@ -1669,6 +1829,7 @@ def cmd_convert(args) -> int:
     extra = split_args(args.args or "")
     names_from = _names_label(workdir, label, args.names_from, extra)
     looked_up = 0
+    todo = []
     for i, song in enumerate(songs, 1):
         if args.only and song["id"] not in args.only:
             continue
@@ -1678,16 +1839,66 @@ def cmd_convert(args) -> int:
             if name_args is None and not (workdir / "runs" / label / song["id"] / "result.json").exists():
                 looked_up += 1
                 print(f"  {song['id']}: no chart in {names_from}, looked up", flush=True)
-        res = convert_song(song, workdir / "runs" / label / song["id"], extra, args.python,
-                           args.keep_audio, args.timeout or None, names_from, name_args)
+        todo.append(Job(i, song, name_args, 0.0))
+
+    def report(job: Job, res: dict) -> None:
         if res.get("timed_out"):
-            print(f"  {song['id']}: timed out after {args.timeout} s", flush=True)
-        print(f"[{i}/{len(songs)}] {song['id']}: rc={res['returncode']} {res['seconds']}s "
+            print(f"  {job.song['id']}: timed out after {args.timeout} s", flush=True)
+        print(f"[{job.index}/{len(songs)}] {job.song['id']}: rc={res['returncode']} {res['seconds']}s "
               f"{'ok' if res['txt'] else 'NO OUTPUT'}", flush=True)
+
+    def convert(job: Job) -> dict:
+        return convert_song(job.song, workdir / "runs" / label / job.song["id"], extra, args.python,
+                            args.keep_audio, args.timeout or None, names_from, job.name_args)
+
+    t0 = time.time()
+    new = [job for job in todo if not (workdir / "runs" / label / job.song["id"] / "result.json").exists()]
+    if args.jobs == 1:
+        for job in todo:
+            report(job, convert(job))
+    else:
+        if "--force_cpu" not in extra:
+            extra = parallel_args(extra)
+        for job in todo:
+            if job not in new:  # converted before: its result is read back
+                report(job, convert(job))
+        if new:
+            _convert_in_parallel(new, args.jobs, extra, convert, report)
+    if new:
+        record_conversion(workdir / "runs" / label, {"jobs": args.jobs, "songs": len(new),
+                                                     "seconds": round(time.time() - t0)})
     if looked_up:
         print(f"looked up: {looked_up} song{'s' if looked_up != 1 else ''} that {names_from} has no chart of",
               flush=True)
     return 0
+
+
+def _convert_in_parallel(jobs: list[Job], workers: int, extra: list[str], convert, report) -> None:
+    """Convert the songs of ``jobs`` with ``workers`` jobs at once, within the
+    free GPU memory and RAM (``convert --jobs``)."""
+    gpu_budget = None
+    if "--force_cpu" not in extra:
+        gpu_budget = gpu_free_gib()
+        if gpu_budget is None:
+            raise SystemExit("--jobs: the free GPU memory cannot be read (nvidia-smi); "
+                             "on the CPU, pass --args --force_cpu")
+    ram_budget = available_ram_gib()
+    for job in jobs:
+        job.gpu_gib = job_gpu_gib(media_seconds(choose_input(job.song))) if gpu_budget is not None else 0.0
+    print(f"{workers} jobs at most: "
+          + (f"{gpu_budget:.1f} GB of GPU memory free, " if gpu_budget is not None else "")
+          + (f"{ram_budget:.1f} GB of RAM available" if ram_budget is not None else "RAM not known"), flush=True)
+    previous = os.environ.get(GPU_FREE_ENV)
+    if gpu_budget is not None:
+        # Each job chooses by the memory that a conversion alone would find free
+        os.environ[GPU_FREE_ENV] = f"{gpu_budget - CUDA_CONTEXT_GIB:.2f}"
+    try:
+        run_jobs(jobs, workers, gpu_budget, ram_budget, convert, report, JOB_STAGGER_S)
+    finally:
+        if previous is None:
+            os.environ.pop(GPU_FREE_ENV, None)
+        else:
+            os.environ[GPU_FREE_ENV] = previous
 
 
 def _names_label(workdir: Path, label: str, names_from: str | None, extra: list[str]) -> str | None:
@@ -1727,11 +1938,12 @@ def cmd_evaluate(args) -> int:
         print(f"{row['id']}: {row.get('status')} agreement={row.get(PRIMARY_METRIC)} "
               f"onset100={row.get('onset_hit_100_pct')} ref_fit={row.get('ref_fit_pct')}", flush=True)
     summary = summarize(rows)
+    conversions = load_conversions(workdir / "runs" / label)
     out = _reports_dir(workdir, args.reports_dir)
     out.mkdir(parents=True, exist_ok=True)
-    (out / f"{label}.json").write_text(json.dumps({"label": label, "summary": summary, "songs": rows},
-                                                  indent=1), encoding="utf-8")
-    md = format_summary_md(label, summary, rows)
+    (out / f"{label}.json").write_text(json.dumps({"label": label, "summary": summary, "songs": rows,
+                                                   "conversions": conversions}, indent=1), encoding="utf-8")
+    md = format_summary_md(label, summary, rows, conversions)
     (out / f"{label}.md").write_text(md, encoding="utf-8")
     print(md)
     return 0
@@ -1761,6 +1973,13 @@ def cmd_compare(args) -> int:
     return 0
 
 
+def _positive(value: str) -> int:
+    number = int(value)
+    if number < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return number
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = p.add_subparsers(dest="command", required=True)
@@ -1787,6 +2006,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="seconds per song before a conversion is recorded as failed (0 = no limit)")
     c.add_argument("--keep-audio", action="store_true",
                    help="keep audio/video/stems of the output (default: keep only TXT and JSON)")
+    c.add_argument("--jobs", type=_positive, default=1,
+                   help="convert up to N songs at once, as the free GPU memory and RAM allow (default 1)")
     c.set_defaults(func=cmd_convert)
 
     e = sub.add_parser("evaluate", help="measure generated charts against the reference charts")

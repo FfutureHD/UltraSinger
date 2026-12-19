@@ -25,6 +25,11 @@ the PC's 32 threads (table below). The baseline is made with the default
 settings, so a branch is run with no other `--args`; a pull request that
 compares other settings says so.
 
+`--jobs 2` converts two songs at once, with the charts of a run with one job
+("Several songs at once" in [chart-benchmark.md](chart-benchmark.md)): a branch
+may be run with it against a baseline run without. Its conversion times are
+the run's total, in its report.
+
 Once a chart-changing pull request is merged, main is run again on every set
 and its numbers go on top of this page as the new baseline, under the label
 `main-<commit>`. A change of the sets (songs or mix) is a new baseline too.

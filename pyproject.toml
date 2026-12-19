@@ -98,13 +98,15 @@ enable = [
 # add, not of the old code: a new file of src/ or tools/ goes into ``files``
 # (pytest/test_type_checked_files.py fails until it is there); the old ones are
 # in pytest/fixtures/files_before_type_checking.txt. The heavy dependencies are
-# not installed in CI: their imports are Any.
+# not installed in CI: their imports are Any (locally, with them installed,
+# mypy may find more).
 [tool.mypy]
 python_version = "3.12"
 mypy_path = "src"
 explicit_package_bases = true
 ignore_missing_imports = true
 follow_imports = "silent"
+check_untyped_defs = true
 files = [
     "src/modules/errors.py",
     "src/modules/lyrics_placement.py",

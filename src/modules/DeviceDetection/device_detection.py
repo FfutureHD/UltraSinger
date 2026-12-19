@@ -19,6 +19,10 @@ nondeterministic_warnings: list[str] = []
 
 _original_showwarning = None
 
+# GiB of GPU memory that free_gpu_memory() takes as free at the start of the
+# process instead of reading it (see there)
+GPU_FREE_ENV = "ULTRASINGER_GPU_FREE_GIB"
+
 
 def _capture_deterministic_warning(message, category, filename, lineno, file=None, line=None):
     """Custom warning handler that captures deterministic-algorithm warnings."""
@@ -141,9 +145,17 @@ def free_gpu_memory() -> int | None:
     The memory the driver reports free plus what PyTorch keeps cached but
     unused. Raises ``RuntimeError`` when there is a GPU but its memory cannot
     be read.
+
+    With ``GPU_FREE_ENV`` set (by the chart benchmark's parallel jobs, not an
+    option for users) the GPU counts as one of the process's own with that
+    many GiB free at its start, less what the process has allocated since:
+    what the other jobs hold at the moment does not change the choices made
+    by the free memory.
     """
     if not torch.cuda.is_available():
         return None
+    if pinned := os.environ.get(GPU_FREE_ENV):
+        return max(0, int(float(pinned) * 2 ** 30) - torch.cuda.memory_allocated())
     free, _total = torch.cuda.mem_get_info()
     return free + torch.cuda.memory_reserved() - torch.cuda.memory_allocated()
 

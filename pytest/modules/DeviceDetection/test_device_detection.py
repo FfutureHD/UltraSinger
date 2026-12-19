@@ -6,6 +6,7 @@ import pytest
 import torch
 
 from modules.DeviceDetection.device_detection import (
+    GPU_FREE_ENV,
     auto_whisper_batch_size,
     free_gpu_memory,
     is_out_of_memory,
@@ -94,6 +95,26 @@ class TestFreeGpuMemory:
              patch("torch.cuda.mem_get_info", side_effect=RuntimeError("driver in a bad state")):
             with pytest.raises(RuntimeError):
                 free_gpu_memory()
+
+    def test_pinned_free_memory_is_not_read(self, monkeypatch):
+        # The benchmark's parallel jobs: the other jobs' memory must not change the choices
+        monkeypatch.setenv(GPU_FREE_ENV, "1.5")
+        with patch("torch.cuda.is_available", return_value=True), \
+             patch("torch.cuda.mem_get_info", return_value=(10, 4000)) as mem_get_info, \
+             patch("torch.cuda.memory_allocated", return_value=2 ** 29):
+            assert free_gpu_memory() == 2 ** 30
+        mem_get_info.assert_not_called()
+
+    def test_pinned_free_memory_used_up(self, monkeypatch):
+        monkeypatch.setenv(GPU_FREE_ENV, "1")
+        with patch("torch.cuda.is_available", return_value=True), \
+             patch("torch.cuda.memory_allocated", return_value=2 ** 31):
+            assert free_gpu_memory() == 0
+
+    def test_pinned_free_memory_without_a_gpu(self, monkeypatch):
+        monkeypatch.setenv(GPU_FREE_ENV, "8")
+        with patch("torch.cuda.is_available", return_value=False):
+            assert free_gpu_memory() is None
 
     def test_release_hands_back_the_cache(self):
         with patch("torch.cuda.is_available", return_value=True), \

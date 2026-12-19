@@ -208,6 +208,12 @@ def test_run_end_to_end_with_a_fake_pc(tmp_path, monkeypatch, capsys):
     assert (tmp_path / "out" / "full-set-base-vs-agent-x.txt").exists()
 
 
+def test_run_script_passes_the_jobs_on():
+    script = rb.run_script(pc(FakeSsh()), "cpu-set", "new", ["song_001"], "", jobs=3)
+    assert "--jobs 3" in script
+    assert "--jobs" not in rb.run_script(pc(FakeSsh()), "cpu-set", "new", ["song_001"], "")
+
+
 def test_run_script_names_the_songs_from_a_label():
     script = rb.run_script(pc(FakeSsh()), "cpu-set", "new", ["song_001"], "", names_from="base")
     assert "--names-from base" in script.splitlines()[1]

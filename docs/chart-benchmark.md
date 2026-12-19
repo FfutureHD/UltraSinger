@@ -43,6 +43,36 @@ repository. By default
 only the generated TXT and the cached pitch data are kept per song (a few hundred
 KB); pass `--keep-audio` to keep stems, audio and video as well.
 
+### Several songs at once
+
+`convert --jobs N` converts up to N songs at once (default 1: one after the
+other). A conversion keeps the GPU busy for only part of its time (the start of
+the process, the song lookup, loading the models and much of the work run on
+one CPU core), so the jobs start a minute apart, at different stages.
+
+* **The charts are those of a run with one job.** Some choices of the pipeline
+  go by the free GPU memory: Qwen3-ASR or Whisper and its batch size, the
+  lead-vocal separation, the alignment over the whole song or in pieces. In a
+  parallel run every job makes them by the memory that was free when the run
+  started, as if it had the GPU to itself, not by what the other jobs hold at
+  that moment. Whisper transcribes at a batch size of 8 (unless `--args` gives
+  `--whisper_batch_size`): a smaller batch takes longer but finds the same
+  words, and the default of 16 would take memory from the other jobs.
+* **A job starts only when the memory holds it.** Each job reserves its peak
+  for as long as it runs, as the others take theirs later: about 7 GB of GPU
+  memory, more for a song longer than about 5 minutes (the alignment over the
+  whole song grows with its length), and 4.2 GB of RAM. A song that the free
+  memory does not hold next to the running jobs waits for them; one it does not
+  hold even alone runs when no other does. On a 16-GB card, about two jobs run
+  at once. With `--args --force_cpu` only the RAM counts.
+* **Times.** The per-song times of a parallel run do not compare with those of
+  a serial one. Each `convert` writes the number of jobs, the songs it
+  converted and its total time to `runs/<label>/convert.json`, and the report
+  of `evaluate` gives them.
+
+The free GPU memory is read with `nvidia-smi` (the first GPU); without it,
+`--jobs` needs `--args --force_cpu`.
+
 ---
 
 ## Running it on the GPU PC
@@ -78,7 +108,7 @@ label of the names is checked before any GPU time is spent.
 * `run` refuses to start while more than `--max-gpu-used` percent (default 50)
   of the GPU's memory is in use, then runs `convert` and `evaluate` under the
   label and `compare` against `--baseline`. `--count N` takes the first N songs
-  of the set, `--args` is passed on to `convert`. `convert` is resumable: run
+  of the set, `--args` and `--jobs` are passed on to `convert`. `convert` is resumable: run
   the same command again after an interrupted session. Use a new label for a
   different number of songs: `evaluate` reports every song that has a result
   under the label. The comparison with `--baseline` (checked before any GPU

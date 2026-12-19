@@ -27,6 +27,8 @@ dependencies = [
     "python-Levenshtein",
     "pretty-midi",
     "unidecode",
+    "pypinyin",
+    "korean-romanizer",
     "pyhyphen",
     "tqdm",
     "yt-dlp[default]>=2026.6.9",

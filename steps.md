@@ -1225,7 +1225,7 @@ depends on the word: scored against the roughly 1700 Japanese songs of
 
 ### N5c · Romanized lyrics for Chinese and Korean
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** N5a
 - **Areas:** `src/modules/romanization.py`, `pyproject.toml`, `uv.lock`, `README.md`
 - **Changes charts:** no

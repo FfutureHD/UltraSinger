@@ -273,6 +273,10 @@ class TestOtherScripts(unittest.TestCase):
         notes = romanize_notes(["ครับ", "ครับ"], "th")
         self.assertEqual(notes, ["khrap", "khrap"])
 
+    def test_fullwidth_and_halfwidth_letters_are_romanized_too(self):
+        self.assertEqual(romanize_notes(["ＡＢ"]), ["AB"])
+        self.assertEqual(romanize_notes(["ｱｲ"]), ["ai"])
+
     def test_other_text_stays(self):
         self.assertEqual(romanize_notes(["Hello ", "สวัสดี", "!", "é"]), ["Hello ", "swatdii", "!", "é"])
 

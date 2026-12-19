@@ -381,6 +381,7 @@ _OWN_SCRIPTS = {"LATIN", "CYRILLIC", "GREEK", "CJK", "IDEOGRAPHIC", "HANGUL", "H
 
 @functools.lru_cache(maxsize=1)
 def _uroman() -> uroman.Uroman:
+    """The romanizer of ``uroman``, loaded once (it reads its tables at the start)."""
     return uroman.Uroman()
 
 
@@ -440,7 +441,8 @@ def romanize_notes(texts: list[str], language: str | None = None) -> list[str]:
     a letter decide how it is written, also across a note's end, but two
     letters read as one sound (Greek "αι", "ου") are two notes' syllables when
     a note ends between them. A Chinese character is read by its word, a
-    Korean word is romanized as a whole, also across a note's end. A letter of
+    Korean word is romanized as a whole, also across a note's end. A letter of any other
+    script is romanized by ``uroman``, a note at a time. A letter of
     no script that is changed (Latin, digits, "~", punctuation) stays.
     """
     language = _language_code(language)
@@ -450,13 +452,13 @@ def romanize_notes(texts: list[str], language: str | None = None) -> list[str]:
     out = [""] * len(flat)  # the Latin letters of each character of ``flat``
     low = "".join(c.lower() if len(c.lower()) == 1 else c for c in flat)  # as long as ``flat``
     skip = set()
-    east_asian = _han_and_hangul(flat, note_of, language)
-    east_asian.update(_other_scripts(flat, note_of, language))
+    by_script = _han_and_hangul(flat, note_of, language)
+    by_script.update(_other_scripts(flat, note_of, language))
     for i, ch in enumerate(flat):
         if i in skip:
             continue
-        if i in east_asian:
-            out[i] = east_asian[i]
+        if i in by_script:
+            out[i] = by_script[i]
             continue
         script = _script(ch)
         prev = low[i - 1] if i and flat[i - 1].isalpha() else ""

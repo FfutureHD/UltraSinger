@@ -153,6 +153,7 @@ class TestPitchContextModelSpec:
 
     def test_the_reference_of_the_repository_is_kept(self):
         assert pcs.repo_spec(None, "owner/repo@v1/models/v2.pt") == "owner/repo@v1"
+        assert pcs.describe("owner/repo@v1") == "owner/repo@v1/pitch_context.npz"
 
     def test_no_repository(self):
         assert pcs.repo_spec(None, None) is None

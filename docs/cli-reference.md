@@ -131,7 +131,10 @@ _Not all options working now!_
                             set (--segmentation_model_repo).
     --repository_plugins    Download the folder plugins of the repository (--segmentation_model_repo) and load
                             the plugins in it (plugins/name.lyrics.py: a lyrics source). Plugins are programs
-                            that run with your rights: only use this with a repository that you control.
+                            that run with your rights: only use this with a repository that you control,
+                            and name a commit (--segmentation_model_repo owner/repo@<commit>): the plugins
+                            are then those you looked at; without one the head of the default branch is run,
+                            with a warning. The commit used is shown and written to the info file.
                             Off by default.
     --disable_lyrics_lookup Disable LRCLIB lyrics lookup. Enabled by default, fetches verified reference
                             lyrics to correct Whisper transcription errors. No API key needed. When LRCLIB

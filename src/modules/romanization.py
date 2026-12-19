@@ -130,13 +130,20 @@ def _hangul_pieces(run: str) -> list[str]:
     The words are romanized as a whole, so the end of a syllable follows the
     next one ("각" is "gak" alone); a syllable's piece is what the word's
     romanization grows by. Where the next syllable rewrites the end of the
-    earlier ones ("있어" is "isseo"), the pieces before it stay and the new
-    piece is the rest, so the pieces always make up the whole word.
+    earlier ones ("있어" is "isseo", not "it" and "seo"), it takes that end back
+    from them, so the pieces always make up the whole word.
     """
     pieces, done = [], ""
     for k in range(len(run)):
         word = Romanizer(run[:k + 1]).romanize()
         shared = len(os.path.commonprefix([done, word]))
+        cut = len(done) - shared  # what this syllable takes back of the earlier pieces
+        for n in range(len(pieces) - 1, -1, -1):
+            if cut <= 0:
+                break
+            drop = min(cut, len(pieces[n]))
+            pieces[n] = pieces[n][:len(pieces[n]) - drop]
+            cut -= drop
         pieces.append(word[shared:])
         done = word
     return pieces

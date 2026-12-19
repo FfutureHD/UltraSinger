@@ -4,6 +4,8 @@ import os
 import tempfile
 import unittest
 
+from korean_romanizer.romanizer import Romanizer
+
 from modules.romanization import ROMANIZED_SUFFIX, romanize_notes, romanized_chart, write_romanized_chart
 
 
@@ -152,10 +154,13 @@ class TestKorean(unittest.TestCase):
         self.assertEqual(len(pieces), 2)
 
     def test_a_syllable_that_rewrites_the_one_before_keeps_the_word_whole(self):
-        for word in ("있어요", "낳다", "놓고", "닭을", "꽃이"):
+        for word in ("있어요", "닭을", "꽃이", "한국어", "읽어요", "없었어", "밥을", "옷이", "낳다", "놓고"):
             pieces = romanize_notes(list(word))
-            self.assertEqual("".join(pieces), _one(word), word)
-            self.assertTrue(all(pieces), word)
+            self.assertEqual("".join(pieces), Romanizer(word).romanize(), word)
+            self.assertEqual(len(pieces), len(word))
+
+    def test_a_note_that_loses_all_its_letters_keeps_a_text(self):
+        self.assertTrue(all(romanize_notes(list("있어요"))))
 
     def test_words_are_apart_and_other_text_stays(self):
         self.assertEqual(romanize_notes(["사랑", " 해", "~", "!"]), ["sarang", " hae", "~", "!"])

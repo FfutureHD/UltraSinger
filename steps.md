@@ -1529,7 +1529,7 @@ train next (more songs from `songs/own`, in chunks, or another model).
 - **Depends on:** V1
 - **Areas:** `src/UltraSinger.py`, `src/Settings.py`, `src/modules/options.py`, `src/modules/Confidence/`, `tools/chart_benchmark.py`, `tools/confidence_tables.py`, `pytest/modules/Confidence/`, `pytest/modules/test_options.py`, `pytest/tools/test_chart_benchmark.py`, `pytest/tools/test_confidence_tables.py`, `docs/chart-confidence.md`, `docs/chart-benchmark.md`
 - **Changes charts:** no — the features are written next to the chart only when the benchmark asks for them
-- **Needs the owner:** —
+- **Needs the owner:** agrees to the test run with V1's model on the GPU PC (CLAUDE.md, "Benchmarks are asked for")
 
 MrDix's chart confidence (#230, U1) rates a chart only with a segmentation
 model and a trained `chart_confidence.npz`, and #238's notes without lyrics

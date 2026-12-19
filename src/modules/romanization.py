@@ -15,7 +15,7 @@ ends between the two.
 Chinese is pinyin with tone marks (``pypinyin``, which reads a character by the
 word it is in), Korean the Revised Romanization (``korean-romanizer``). A
 syllable is one note's text; a note of several characters has them apart by a
-space. Han characters of a song in Japanese are left alone.
+space. Han characters of a song in Japanese or Korean are left alone.
 """
 
 from __future__ import annotations
@@ -108,6 +108,9 @@ def _case(source: str, out: str, before: str, after: str) -> str:
 _ACCENTED = re.compile("[\u0370-\u03ff\u0400-\u04ff\u1f00-\u1fff][\u0300-\u036f]+")
 
 
+_KANA = re.compile("[\u3040-\u30ff]")
+
+
 def _runs(flat: str, script: str) -> list[list[int]]:
     """The positions of ``flat`` in runs of letters of one script, a run ending at any other character."""
     runs: list[list[int]] = []
@@ -126,13 +129,15 @@ def _hangul_pieces(run: str) -> list[str]:
 
     The words are romanized as a whole, so the end of a syllable follows the
     next one ("각" is "gak" alone); a syllable's piece is what the word's
-    romanization grows by, and a syllable whose earlier pieces the next one
-    rewrites is romanized alone.
+    romanization grows by. Where the next syllable rewrites the end of the
+    earlier ones ("있어" is "isseo"), the pieces before it stay and the new
+    piece is the rest, so the pieces always make up the whole word.
     """
     pieces, done = [], ""
-    for k, syllable in enumerate(run):
+    for k in range(len(run)):
         word = Romanizer(run[:k + 1]).romanize()
-        pieces.append(word[len(done):] if word.startswith(done) else Romanizer(syllable).romanize())
+        shared = len(os.path.commonprefix([done, word]))
+        pieces.append(word[shared:])
         done = word
     return pieces
 
@@ -140,12 +145,13 @@ def _hangul_pieces(run: str) -> list[str]:
 def _han_and_hangul(flat: str, note_of: list[int], language: str) -> dict[int, str]:
     """The Latin letters of the Chinese and Korean characters of ``flat``, by position."""
     out: dict[int, str] = {}
-    if language != "ja":  # the Han characters of a Japanese song are read in Japanese
+    # the Han characters of a song in Japanese (named, or with kana) or Korean are not Chinese
+    if language not in ("ja", "ko") and not _KANA.search(flat):
         for run in _runs(flat, "han"):
-            for i, syllables in zip(run, pinyin("".join(flat[i] for i in run), style=Style.TONE)):
-                apart = " " if out and i - 1 in out and note_of[i - 1] == note_of[i] else ""
-                if apart:
-                    out[i - 1] += apart
+            readings = pinyin("".join(flat[i] for i in run), style=Style.TONE)
+            for i, syllables in zip(run, readings):
+                if i - 1 in out and note_of[i - 1] == note_of[i]:
+                    out[i - 1] += " "
                 out[i] = syllables[0]
     for run in _runs(flat, "hangul"):
         for i, piece in zip(run, _hangul_pieces("".join(flat[i] for i in run))):

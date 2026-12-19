@@ -128,8 +128,10 @@ class TestChinese(unittest.TestCase):
     def test_text_around_stays(self):
         self.assertEqual(romanize_notes(["Oh ", "你", "，", "~"]), ["Oh ", "nǐ", "，", "~"])
 
-    def test_han_of_a_song_in_japanese_stays(self):
+    def test_han_of_a_song_in_japanese_or_korean_stays(self):
         self.assertEqual(_one("愛", "ja"), "愛")
+        self.assertEqual(_one("愛", "ko"), "愛")
+        self.assertEqual(romanize_notes(["私", "は"]), ["私", "は"])  # kana: Japanese, whatever the language
         self.assertEqual(_one("愛", "zh"), "ài")
 
 
@@ -146,6 +148,12 @@ class TestKorean(unittest.TestCase):
         pieces = romanize_notes(["값", "이"])
         self.assertEqual("".join(pieces), "gapsi")
         self.assertEqual(len(pieces), 2)
+
+    def test_a_syllable_that_rewrites_the_one_before_keeps_the_word_whole(self):
+        for word in ("있어요", "낳다", "놓고", "닭을", "꽃이"):
+            pieces = romanize_notes(list(word))
+            self.assertEqual("".join(pieces), _one(word), word)
+            self.assertTrue(all(pieces), word)
 
     def test_words_are_apart_and_other_text_stays(self):
         self.assertEqual(romanize_notes(["사랑", " 해", "~", "!"]), ["sarang", " hae", "~", "!"])

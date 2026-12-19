@@ -222,8 +222,8 @@ _Not all options working now!_
                                 UltraStar Deluxe does not show well can be sung by anyone. Cyrillic (Russian,
                                 Ukrainian, Belarusian, Bulgarian, Serbian, Macedonian) and Greek in the
                                 spelling of community charts (zh, kh, ch, sh, ts, yu, ya), Chinese as pinyin
-                                with tone marks and Korean in Revised Romanization. Lyrics in Latin letters
-                                get no second chart. Disabled by default.
+                                with tone marks, Japanese and Korean in Hepburn and Revised Romanization.
+                                Lyrics in Latin letters get no second chart. Disabled by default.
 
     [vocal runs]
     --vocal_runs_as_notes       Vocal runs, riffs and acrobatics as notes (harder): split a note where the

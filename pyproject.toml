@@ -53,6 +53,7 @@ dependencies = [
     # chardet 6+/7+ breaks an implicit dependency of requests and can prevent
     # UltraSinger from starting (upstream fix, rakuri255/UltraSinger#324)
     "chardet<6.0.0",
+    "pykakasi>=2.3.0",
 ]
 
 [project.optional-dependencies]

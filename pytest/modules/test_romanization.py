@@ -153,7 +153,7 @@ class TestJapanese(unittest.TestCase):
     def test_a_double_consonant_is_the_first_letter_of_the_next_sound(self):
         self.assertEqual(romanize_notes(["きって"], "ja"), ["kitte"])
         self.assertEqual(romanize_notes(["き", "っ", "て"], "ja"), ["ki", "t", "te"])
-        self.assertEqual(romanize_notes(["ま", "っ", "ち"], "ja"), ["ma", "t", "chi"])
+        self.assertEqual(romanize_notes(["ま", "っ", "ち"], "ja"), ["ma", "c", "chi"])
 
     def test_kanji_with_their_okurigana(self):
         self.assertEqual(romanize_notes(["食", "べ", "る"], "ja"), ["ta", "be", "ru"])
@@ -165,7 +165,7 @@ class TestJapanese(unittest.TestCase):
         self.assertEqual(romanize_notes(["時", "々"], "ja"), ["toki", "doki"])
 
     def test_the_particles(self):
-        self.assertEqual(romanize_notes(["私", "は", "君", "を"], "ja")[1::2], ["wa", "o"])
+        self.assertEqual(romanize_notes(["私", "は", "君", "を"], "ja")[1::2], ["wa", "wo"])
         self.assertEqual(romanize_notes(["今", "日", "は"], "ja"), ["kon", "nichi", "wa"])
         self.assertEqual(romanize_notes(["東京", "へ", "行", "く"], "ja")[1], "e")
         self.assertEqual(romanize_notes(["は", "な"], "ja"), ["ha", "na"])  # not a particle: the start of a word

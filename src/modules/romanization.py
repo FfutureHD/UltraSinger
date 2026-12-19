@@ -20,7 +20,7 @@ space. Han characters of a song in Korean are left alone.
 Japanese is Hepburn without macrons ("ou", "aa": how the charters write it).
 Kana read as they are; ``pykakasi`` gives the reading of the kanji (of a word,
 not of each character), which is shared out over the characters, and the
-particles "は", "へ", "を" are read "wa", "e", "o".
+particles "は" and "へ" are read "wa" and "e" ("を" stays "wo", as the charters write it).
 """
 
 from __future__ import annotations
@@ -257,7 +257,7 @@ def _romaji(morae: list[tuple[list[int], str]]) -> dict[int, str]:
         elif kana in _LOAN_MORAE:
             sounds.append(_LOAN_MORAE[kana])
         else:
-            hepburn = _kakasi().convert(kana)[0]["hepburn"] if kana != "を" else "o"
+            hepburn = _kakasi().convert(kana)[0]["hepburn"]
             sounds.append(hepburn if hepburn.isascii() and hepburn.isalpha() else kana)
     previous = ""
     for j, ((positions, kana), sound) in enumerate(zip(morae, sounds)):
@@ -267,7 +267,9 @@ def _romaji(morae: list[tuple[list[int], str]]) -> dict[int, str]:
             sound = previous[-1] if previous and previous[-1] in "aiueo" else ""
         elif kana == "っ":
             following = next((s for s in sounds[j + 1:j + 2] if s), "")
-            sound = "t" if not following or following[0] in "aiueo" or following.startswith("ch") else following[0]
+            sound = "t" if not following or following[0] in "aiueo" else following[0]
+            if following.startswith("ch"):
+                sound = "c"  # "cchi", as the charters write it
         if len(set(positions)) == 1 or len(sound) < 2:
             out[positions[0]] += sound
         else:  # a kana and its small one in two notes

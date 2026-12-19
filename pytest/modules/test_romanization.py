@@ -256,6 +256,49 @@ class TestJapaneseReadings(unittest.TestCase):
         self.assertLessEqual(len(wrong), len(JAPANESE_LINES) // 8, wrong)
 
 
+class TestOtherScripts(unittest.TestCase):
+    def test_thai_a_note_at_a_time(self):
+        self.assertEqual(romanize_notes(["สวัส", "ดี"], "th"), ["swat", "dii"])
+
+    def test_arabic_and_hebrew_come_without_vowels(self):
+        self.assertEqual(romanize_notes(["مر", "حبا"]), ["mr", "hba"])
+        self.assertEqual(romanize_notes(["של", "ום"]), ["shl", "vm"])
+
+    def test_indic_and_other_scripts(self):
+        self.assertEqual(romanize_notes(["न", "म", "स्ते"], "hi"), ["na", "ma", "ste"])
+        self.assertEqual(romanize_notes(["ሰ", "ላ", "ም"]), ["sa", "laa", "me"])
+        self.assertEqual(romanize_notes(["გა", "მარ"]), ["ga", "mar"])
+
+    def test_marks_stay_with_their_letter_and_notes_apart(self):
+        notes = romanize_notes(["ครับ", "ครับ"], "th")
+        self.assertEqual(notes, ["khrap", "khrap"])
+
+    def test_fullwidth_and_halfwidth_letters_are_romanized_too(self):
+        self.assertEqual(romanize_notes(["ＡＢ"]), ["AB"])
+        self.assertEqual(romanize_notes(["ｱｲ"]), ["ai"])
+
+    def test_joiners_stay_in_the_word_and_out_of_the_letters(self):
+        self.assertNotIn("\u200c", romanize_notes(["می\u200cخواهم"], "fa")[0])
+        self.assertNotIn("\u200d", romanize_notes(["क\u200d\u094dष"], "hi")[0])
+
+    def test_other_text_stays(self):
+        self.assertEqual(romanize_notes(["Hello ", "สวัสดี", "!", "é"]), ["Hello ", "swatdii", "!", "é"])
+
+    def test_the_scripts_with_a_romanization_of_their_own_are_not_uroman(self):
+        self.assertEqual(romanize_notes(["Привет"]), ["Privet"])
+        self.assertEqual(romanize_notes(["ラー", "愛"], "ja"), ["raa", "ai"])
+        self.assertEqual(romanize_notes(["ΑΒ"]), ["AV"])
+
+    def test_a_chart_of_a_thai_song(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        chart = os.path.join(folder.name, "song.txt")
+        with open(chart, "w", encoding="utf-8") as file:
+            file.write("#TITLE:x\n: 0 4 5 สวัส\n: 4 4 5 ดี\nE\n")
+        with open(romanized_chart(chart, "th"), encoding="utf-8") as file:
+            self.assertEqual(file.read().split("\n")[1:3], [": 0 4 5 swat", ": 4 4 5 dii"])
+
+
 class TestKorean(unittest.TestCase):
     def test_revised_romanization(self):
         self.assertEqual(_one("사랑해"), "saranghae")

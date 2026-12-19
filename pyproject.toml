@@ -28,6 +28,7 @@ dependencies = [
     "pretty-midi",
     "unidecode",
     "pypinyin",
+    "uroman",
     "korean-romanizer",
     "pykakasi>=2.3.0",
     "pyhyphen",

@@ -1339,7 +1339,7 @@ the library's charters write them.
 
 ### N5d · Romanized lyrics for Thai, Arabic, Hebrew and Indic scripts
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** N5a, T10
 - **Areas:** `src/modules/romanization.py`, `src/modules/Speech_Recognition/phoneme_word_starts.py`, `pyproject.toml`, `uv.lock`, `README.md`
 - **Changes charts:** no
@@ -1350,6 +1350,10 @@ the vowels out. The phoneme model of `phoneme_word_starts.py` hears the
 vowels; a test on four clips found Thai close to the charters' spelling, and
 the model drifting into Mandarin sounds in places. Every script USDX cannot
 display gets a romanization.
+
+Done (owner, board #284 and 2026-12-19): `uroman` for every script without a
+romanization of its own, a note at a time; no LLM; the phoneme vowels for
+Arabic and Hebrew moved to N5f, the library having no song in them.
 
 ### N6a · A song from a Deezer link
 

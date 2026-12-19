@@ -17,6 +17,11 @@ word it is in), Korean the Revised Romanization (``korean-romanizer``). A
 character is one syllable; a note of several characters has them apart by a
 space. Han characters of a song in Korean are left alone.
 
+Every other script (Thai, Arabic, Hebrew, the Indic scripts, Armenian,
+Georgian, Ethiopic ...) is romanized by ``uroman``, a note at a time: the
+spelling is a generic one, not the charters', and Arabic and Hebrew come
+without their vowels, which the writing leaves out.
+
 Japanese is Hepburn without macrons ("ou", "aa": how the charters write it).
 Kana read as they are; ``pykakasi`` gives the reading of the kanji (of a word,
 not of each character), which is shared out over the characters, and the
@@ -33,6 +38,7 @@ from collections.abc import Callable
 
 import langcodes
 import pykakasi
+import uroman
 from korean_romanizer.romanizer import Romanizer
 from pypinyin import Style, pinyin
 
@@ -369,6 +375,55 @@ def _han_and_hangul(flat: str, note_of: list[int], language: str) -> dict[int, s
     return out
 
 
+# First words of the Unicode names of the letters that have a romanization of their own above
+_OWN_SCRIPTS = {"LATIN", "CYRILLIC", "GREEK", "CJK", "IDEOGRAPHIC", "HANGUL", "HIRAGANA", "KATAKANA"}
+
+
+@functools.lru_cache(maxsize=1)
+def _uroman() -> uroman.Uroman:
+    """The romanizer of ``uroman``, loaded once (it reads its tables at the start)."""
+    return uroman.Uroman()
+
+
+def _is_other_letter(ch: str) -> bool:
+    """A letter of a script none of the romanizations above reads (Thai, Arabic, Hebrew, Indic ...)."""
+    if not ch.isalpha():
+        return False
+    return re.split(r"[ -]", unicodedata.name(ch, ""))[0] not in _OWN_SCRIPTS
+
+
+def _other_scripts(flat: str, note_of: list[int], language: str) -> dict[int, str]:
+    """The Latin letters of the letters of other scripts of ``flat`` (with the marks after
+    them), by position: a run inside one note is romanized as a whole and stands at its first
+    character."""
+    try:
+        lcode = langcodes.Language.get(language).to_alpha3() if language else None
+    except (LookupError, ValueError):
+        lcode = None
+    out: dict[int, str] = {}
+    run: list[int] = []
+
+    def flush() -> None:
+        if run:
+            letters = _uroman().romanize_string("".join(flat[i] for i in run), lcode=lcode)
+            out[run[0]] = letters.replace("\u200c", "").replace("\u200d", "")
+            out.update({i: "" for i in run[1:]})
+            run.clear()
+
+    for i, ch in enumerate(flat):
+        letter = _is_other_letter(ch)
+        # a mark, or a joiner (Persian, Indic), after a letter of the run
+        mark = bool(run) and (unicodedata.category(ch).startswith("M") or ch in "\u200c\u200d")
+        if (letter or mark) and run and note_of[run[-1]] != note_of[i]:
+            flush()
+        if letter or mark:
+            run.append(i)
+        else:
+            flush()
+    flush()
+    return out
+
+
 def _language_code(language: str | None) -> str:
     """The two or three letters of a language: "ru", "uk" from "uk-UA" or "Ukrainian"."""
     language = (language or "").strip().lower()
@@ -388,7 +443,8 @@ def romanize_notes(texts: list[str], language: str | None = None) -> list[str]:
     a letter decide how it is written, also across a note's end, but two
     letters read as one sound (Greek "αι", "ου") are two notes' syllables when
     a note ends between them. A Chinese character is read by its word, a
-    Korean word is romanized as a whole, also across a note's end. A letter of
+    Korean word is romanized as a whole, also across a note's end. A letter of any other
+    script is romanized by ``uroman``, a note at a time. A letter of
     no script that is changed (Latin, digits, "~", punctuation) stays.
     """
     language = _language_code(language)
@@ -398,12 +454,13 @@ def romanize_notes(texts: list[str], language: str | None = None) -> list[str]:
     out = [""] * len(flat)  # the Latin letters of each character of ``flat``
     low = "".join(c.lower() if len(c.lower()) == 1 else c for c in flat)  # as long as ``flat``
     skip = set()
-    east_asian = _han_and_hangul(flat, note_of, language)
+    by_script = _han_and_hangul(flat, note_of, language)
+    by_script.update(_other_scripts(flat, note_of, language))
     for i, ch in enumerate(flat):
         if i in skip:
             continue
-        if i in east_asian:
-            out[i] = east_asian[i]
+        if i in by_script:
+            out[i] = by_script[i]
             continue
         script = _script(ch)
         prev = low[i - 1] if i and flat[i - 1].isalpha() else ""
@@ -504,5 +561,5 @@ def write_romanized_chart(chart_path: str, language: str | None = None) -> str |
         print(f"{ULTRASINGER_HEAD} Romanized chart: {blue_highlighted(output)}")
     else:
         print(f"{ULTRASINGER_HEAD} {gold_highlighted('Note:')} --romanize: the lyrics have no letters "
-              "to romanize (only Cyrillic, Greek, Chinese, Japanese and Korean so far), no second chart")
+              "to romanize (they are in Latin letters already), no second chart")
     return output

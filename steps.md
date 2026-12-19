@@ -83,6 +83,14 @@ flowchart LR
   U11 --> V1
   U11 --> T6 --> T7
   T8 --> U13
+  T6 --> T9 --> S5
+  T6 --> S5
+  S5 --> U13 --> U12
+  S5 --> U6 --> U12
+  T6 --> U12
+  S5 --> V1 --> V2
+  N5c --> T10 --> N1
+  T10 --> N5b
 ```
 
 T4 depends on nothing; it runs alone (see the step).
@@ -244,6 +252,33 @@ baseline and, once merged, writes the new one.
 A tool that turns the note and lyrics annotations of a research dataset into
 UltraStar charts the chart benchmark can use. Before any code: the dataset's
 licence and how its audio is obtained go into the pull request description.
+
+### S5 · A baseline of main with U3 to U5
+
+- **Status:** todo
+- **Depends on:** T6, T9
+- **Areas:** `docs/benchmark-baseline.md`
+- **Changes charts:** no
+- **Needs the owner:** agrees to the runs on the GPU PC (CLAUDE.md, "Benchmarks are asked for"); chooses the jobs of T6 for them
+
+U3, U4 and U5 change charts and were merged after `main-f85d488`, the newest
+baseline, without a run of `main` after them (the rule of S3): U3 and U5 were
+measured each alone against `main-e343a84`, U4 on the CPU set only, the three
+together never. A step that compares with `main-f85d488` counts their changes
+as its own. The owner's decision (2026-12-19): a new baseline before the next
+step with a chart gate (U13, U6, U12, V1).
+
+- `main` at or after `d60b1df` (U5) on all three sets, with T9's fixed
+  choices and `--names-from main-f85d488` (T8), on top of
+  `docs/benchmark-baseline.md` under the label `main-<commit>`.
+- Its comparison with `main-f85d488` on the page: the overall numbers and the
+  per-song count of `compare`, so that what U3 to U5 do together is written
+  down. With T8 and T9 the two runs differ only by the code (T6 found two runs
+  byte-identical): a difference here is no noise of the song database.
+- The page notes what T9 found in the older baselines.
+
+Done when the new baseline is on the page with its comparison, and chart-gate
+steps are told on the board to compare with it.
 
 ---
 
@@ -607,6 +642,63 @@ baseline makes no song database request and names every song as the
 baseline did, the options are documented and tested, and the full suite
 passes.
 
+### T9 · Benchmark runs that choose alike whatever the GPU holds
+
+- **Status:** todo
+- **Depends on:** T6
+- **Areas:** `tools/chart_benchmark.py`, `tools/remote_benchmark.py`, `src/UltraSinger.py`, `src/modules/ProcessData.py`, `pytest/tools/test_chart_benchmark.py`, `pytest/tools/test_remote_benchmark.py`, `pytest/fixtures/chart_regression/`, `docs/chart-benchmark.md`, `docs/benchmark-baseline.md`
+- **Changes charts:** no — benchmark runs only; the info file gets a line, the charts stay the same
+- **Needs the owner:** agrees to the test run on the GPU PC (CLAUDE.md, "Benchmarks are asked for")
+
+Not only parallel jobs make a conversion choose by the GPU memory free at
+that moment (T6's list: Qwen3-ASR or Whisper and its batch size, the lead
+vocal or the full vocal stem, the reference lyrics aligned whole or in
+pieces): the GPU PC's GPU is the owner's everyday GPU (15.4 of 16 GB in use at
+S2's first check). A run made while the owner used it may have songs
+transcribed by Whisper or pitched from the full stem, and nothing in the
+report shows it. The owner's decision (2026-12-19): every benchmark run
+chooses alike.
+
+- T6's setting of the benchmark, which makes these choices as on a GPU of its
+  own, is given by `convert` on every run, `--jobs 1` included; an option of
+  `convert` leaves it off, for a run that wants the choices by free memory.
+- What each song's conversion chose goes into its `result.json`: the
+  transcriber used (`process_data.transcriber_used`, the info file's
+  `Transcriber` line), lead vocal or full stem (a new line of the info file,
+  with the C1 copies of the info file rewritten, their charts unchanged), the
+  alignment whole or in pieces. `compare` says how many songs of the two
+  labels differ in them.
+- The runs of the older baselines (`main-fa2cfbe`, `main-e343a84`,
+  `main-f85d488`) checked on the PC from their info files: how many songs did
+  not take Qwen3-ASR. The counts (no song names) go into
+  `docs/benchmark-baseline.md`, and S5 says what they mean for the
+  comparisons made against them.
+
+Done when a run of a few full-set songs records the choices, the option is
+documented and tested, the older baselines are checked, and the full suite
+passes.
+
+### T10 · The lock file in the format of today's uv
+
+- **Status:** todo
+- **Depends on:** N5c
+- **Areas:** `uv.lock`, `CLAUDE.md`
+- **Changes charts:** no
+- **Needs the owner:** — (the owner's yes to the rewrite, 2026-12-19; no package and no version changes)
+
+`uv.lock` is in the format of uv 0.11 and older (revision 3). The uv of CI and
+the install scripts (0.12.24) and newer rewrite the markers of the whole file
+on `uv lock` (board #275), so T5 locked with `uvx uv@0.11.6 lock` to keep its
+diff to its own packages. N1, N5b and N5c add dependencies, and each would
+carry the rewrite or need the old uv. N5c, claimed before this step was
+planned, locks with the old uv as T5 did; this step waits for it. The lock
+is written once with the uv of CI, in a pull request of its own: the same packages at the same versions
+(`uv export` before and after shows it), no other change. The environment of
+`CLAUDE.md` says which uv locks.
+
+Done when the packages and versions are unchanged, CI passes with the new
+lock, and the full suite passes.
+
 ---
 
 ## Track U — From the other forks
@@ -893,46 +985,10 @@ The step:
 Done when `c62df42` is an ancestor of `main`, the benchmark comparison and
 the owner's answer are in the pull request, and the full suite passes.
 
-### U12 · Line splitting tuned for the precision of its line starts
-
-- **Status:** todo
-- **Depends on:** U11
-- **Areas:** `src/modules/Ultrastar/ultrastar_writer.py`, `pytest/modules/UltraStar/test_ultrastar_writer.py`, `pytest/test_chart_regression.py`, `pytest/fixtures/chart_regression/`, `docs/options.md`
-- **Changes charts:** yes — the lines of the charts, not their notes
-- **Needs the owner:** agrees to every benchmark run on the GPU PC (CLAUDE.md, "Benchmarks are asked for"); decides on the comparison, and whether the result is offered to MrDix
-
-MrDix's line splitting (U9) hits more of the line starts of the hand-made
-charts, but adds lines where they have none. On the full set, against
-`main-fa2cfbe`: `line_start_250_pct` 63.3 to 75.0 and `line_start_500_pct`
-70.0 to 82.9, but `line_start_precision_500_pct` 77.0 to 67.0, and
-`line_count_ratio` 0.97 to 1.24 (a line of 1678 ms against 1832 ms of the
-hand-made charts). The owner keeps it and wants the precision won back
-(2026-12-12).
-
-- The thresholds of `_split_lines_at_pauses` are tried on the full set
-  against the newest baseline (U9's own runs, with a precision of 67.0,
-  unless a later step wrote a newer one): `_SPLIT_PAUSE_S` (0.25 s),
-  `_SPLIT_LONG_LINE_S` (3 s), `_SPLIT_MIN_PIECE_S` (0.4 s) and
-  `_SPLIT_MIDDLE_WEIGHT_S` (0.4 s), a few values each; the aim is `line_start_precision_500_pct` near 77 again,
-  most of the gain of `line_start_500_pct` kept, and `line_count_ratio` near
-  1. A run takes about 4 h (less with T6's jobs, when it is done), so the
-  values are chosen with the owner before each run.
-- MrDix's names and the shape of his code are kept: the constants change,
-  or a rule is added; his tests are kept, with their numbers where they
-  name a threshold.
-- The notes do not change (the C1 copies keep their note lines).
-- When the owner takes a result, it is offered to MrDix as U7 offers this
-  fork's changes, with the comparison of his 100 songs where he can run it.
-
-Done when the owner has chosen values (or kept MrDix's) on the numbers, the
-C1 copies and the docs match them (the "Line Splitting" section of
-`docs/options.md` with the new thresholds and this fork's numbers, MrDix's
-100-song figures named as his), and the full suite passes.
-
 ### U13 · MrDix's unsung lines left out, held-tone octaves and lookup memory merged in
 
 - **Status:** todo
-- **Depends on:** U11, T8
+- **Depends on:** U11, T8, S5
 - **Areas:** `src/UltraSinger.py`, `src/Settings.py`, `src/modules/common_print.py`, `src/modules/options.py`, `src/modules/Midi/midi_creator.py`, `src/modules/Refinement/ptakf_refit.py`, `src/modules/Speech_Recognition/lyrics_alignment.py`, `src/modules/Speech_Recognition/reference_lyrics_aligner.py`, `src/modules/Ultrastar/ultrastar_parser.py`, `src/modules/musicbrainz_client.py`, `src/modules/song_lookup.py`, `src/modules/song_name_memory.py`, `src/modules/song_database_limit.py`, `src/modules/lookup_budget.py`, `src/modules/instance_id.py`, `src/modules/Audio/video_platform.py`, `src/gui/browser_tab.py`, `src/gui/settings_tab.py`, `src/gui/song_lookups.py`, `conftest.py`, `pytest/`, `docs/`, `README.md`
 - **Changes charts:** yes — the lines placed where they are not sung and the octaves of held tones (#243); with `--chart_style score` also the refit's short notes
 - **Needs the owner:** agrees to the benchmark run on the GPU PC (CLAUDE.md, "Benchmarks are asked for"); decides on its comparison
@@ -981,9 +1037,9 @@ The step:
   through the merge (the name it hands over goes past `song_lookup.look_up`).
 - The C1 copies are rewritten (`UPDATE_CHART_FIXTURES=1`); their diff in the
   pull request shows what #243 changes.
-- The chart benchmark of the branch against the newest baseline (after
-  U11's, and U12's when it is merged first, so it measures #243; its songs
-  named as the baseline's, T8), on the full set on the GPU PC (CLAUDE.md, "Chart gate"); the owner decides on its comparison in a
+- The chart benchmark of the branch against the newest baseline (S5's, so
+  it measures #243; its songs named as the baseline's, T8, its choices fixed
+  as T9 fixes them), on the full set on the GPU PC (CLAUDE.md, "Chart gate"); the owner decides on its comparison in a
   question dialogue. A decline still merges `7a8ddea` and reverts what the
   owner declines in the same pull request, as U7 says.
 
@@ -1044,7 +1100,7 @@ benchmark decides whether it is merged.
 ### U6 · No pitches outside the singing range (upstream #334)
 
 - **Status:** todo
-- **Depends on:** S3
+- **Depends on:** S3, S5
 - **Areas:** `src/modules/Pitcher/Pitcher.py`, `src/modules/Midi/midi_creator.py`, `src/UltraSinger.py`, `tools/chart_benchmark.py`, `docs/chart-benchmark.md`, `pytest/modules/Pitcher/test_pitcher.py`, `pytest/modules/Midi/test_midi_creator.py`, `pytest/tools/test_chart_benchmark.py`, `pytest/test_UltraSinger_pipeline.py`
 - **Changes charts:** yes
 - **Needs the owner:** —
@@ -1074,6 +1130,45 @@ stem track. The pitch numbers decide, those of loud, screamed songs above
 all.
 `Segmentation/features.py` runs SwiftF0 for the segmentation model, which
 was trained on the full range: it stays as it is.
+
+### U12 · Line splitting tuned for the precision of its line starts
+
+- **Status:** todo
+- **Depends on:** U11, U13, U6, T6, S5
+- **Areas:** `src/modules/Ultrastar/ultrastar_writer.py`, `pytest/modules/UltraStar/test_ultrastar_writer.py`, `pytest/test_chart_regression.py`, `pytest/fixtures/chart_regression/`, `docs/options.md`
+- **Changes charts:** yes — the lines of the charts, not their notes
+- **Needs the owner:** agrees to every benchmark run on the GPU PC (CLAUDE.md, "Benchmarks are asked for"); decides on the comparison, and whether the result is offered to MrDix
+
+MrDix's line splitting (U9) hits more of the line starts of the hand-made
+charts, but adds lines where they have none. On the full set, against
+`main-fa2cfbe`: `line_start_250_pct` 63.3 to 75.0 and `line_start_500_pct`
+70.0 to 82.9, but `line_start_precision_500_pct` 77.0 to 67.0, and
+`line_count_ratio` 0.97 to 1.24 (a line of 1678 ms against 1832 ms of the
+hand-made charts). The owner keeps it and wants the precision won back
+(2026-12-12).
+
+- The thresholds of `_split_lines_at_pauses` are tried on the full set
+  against the newest baseline (U9's own runs, with a precision of 67.0,
+  unless a later step wrote a newer one): `_SPLIT_PAUSE_S` (0.25 s),
+  `_SPLIT_LONG_LINE_S` (3 s), `_SPLIT_MIN_PIECE_S` (0.4 s) and
+  `_SPLIT_MIDDLE_WEIGHT_S` (0.4 s), a few values each; the aim is `line_start_precision_500_pct` near 77 again,
+  most of the gain of `line_start_500_pct` kept, and `line_count_ratio` near
+  1. A run takes about 4 h, less with T6's jobs, so the values are chosen
+  with the owner before each run. U12 comes after U13 and U6 (the owner's
+  decision, 2026-12-19): #243 leaves out lines that are not sung and U6
+  changes the pitches, so thresholds tuned before them would be tuned on
+  other lines.
+- MrDix's names and the shape of his code are kept: the constants change,
+  or a rule is added; his tests are kept, with their numbers where they
+  name a threshold.
+- The notes do not change (the C1 copies keep their note lines).
+- When the owner takes a result, it is offered to MrDix as U7 offers this
+  fork's changes, with the comparison of his 100 songs where he can run it.
+
+Done when the owner has chosen values (or kept MrDix's) on the numbers, the
+C1 copies and the docs match them (the "Line Splitting" section of
+`docs/options.md` with the new thresholds and this fork's numbers, MrDix's
+100-song figures named as his), and the full suite passes.
 
 ---
 
@@ -1114,7 +1209,7 @@ file. Reviewed with `/security-review` in addition to the two reviews.
 ### N1 · Artist and title from the tags of the input file
 
 - **Status:** todo
-- **Depends on:** C1, S3
+- **Depends on:** C1, S3, T10
 - **Areas:** `src/UltraSinger.py`, `src/modules/Audio/metadata_reader.py`, `src/modules/musicbrainz_client.py`, `src/Settings.py`, `src/modules/options.py`, `src/gui/settings_tab.py`, `src/gui/config.py`, `src/gui/ultrasinger_runner.py`, `pytest/modules/test_options.py`, `pytest/modules/test_musicbrainz_client.py`, `README.md` (`pyproject.toml`, `uv.lock` on the owner's yes to mutagen)
 - **Changes charts:** yes — the song lookup can find other lyrics
 - **Needs the owner:** whether mutagen becomes a dependency of its own (CLAUDE.md, "Dependencies")
@@ -1214,7 +1309,7 @@ use; text in the Latin script is left as it is.
 ### N5b · Romanized lyrics for Japanese
 
 - **Status:** todo
-- **Depends on:** N5a
+- **Depends on:** N5a, T10
 - **Areas:** `src/modules/romanization.py`, `pyproject.toml`, `uv.lock`, `README.md`
 - **Changes charts:** no
 - **Needs the owner:** the romanization library (`cutlet` or `pykakasi`, CLAUDE.md "Dependencies"); the CPU run that scores it against the romaji of the library songs
@@ -1376,7 +1471,7 @@ stay outside the repository, like the library.
 ### V1 · Segmentation and pitch context models from the training pool
 
 - **Status:** todo
-- **Depends on:** S3, U11
+- **Depends on:** S3, U11, S5
 - **Areas:** `docs/segmentation-model.md`, `docs/pitch-context-model.md`
 - **Changes charts:** no — the models are opt-in (`--segmentation_model`, `--pitch_context`); the defaults and the C1 copies stay as they are. Using them as a default would be a step of its own, with the chart gate.
 - **Needs the owner:** agrees to every session on the GPU PC (what runs, about how long, which folder; CLAUDE.md, "Benchmarks are asked for"); decides what is trained next after the benchmark
@@ -1417,6 +1512,35 @@ of it: it trains from benchmark output, not from the pool.
 Done when both models are trained and benchmarked, their pages hold the
 recipe and the numbers, and the owner has the comparison to decide what to
 train next (more songs from `songs/own`, in chunks, or another model).
+
+### V2 · The chart confidence model trained
+
+- **Status:** todo
+- **Depends on:** V1
+- **Areas:** `docs/chart-confidence.md`, `docs/segmentation-model.md`
+- **Changes charts:** no — the models stay opt-in; the defaults and the C1 copies stay as they are
+- **Needs the owner:** agrees to every session on the GPU PC (CLAUDE.md, "Benchmarks are asked for"); decides what follows from the numbers
+
+MrDix's chart confidence (#230, U1) rates a chart only with a segmentation
+model and a trained `chart_confidence.npz`, and #238's notes without lyrics
+(U11) act only with a segmentation model. No model is shipped, and no step
+trained the confidence model (V1 leaves it out: it trains from benchmark
+output, not from the pool), so for the owner neither of them acts yet.
+
+- From V1's full-set run with its segmentation model: the charts and their
+  reference charts, `tools/train_chart_confidence.py` on them, on the GPU PC,
+  in the folder the owner names (the model derives from the library and
+  stays outside the repository).
+- The model is scored on songs it was not trained on (a split by song,
+  written into `docs/chart-confidence.md`): how well its red, yellow and
+  green match the benchmark's numbers of the same charts.
+- The recipe and the numbers go into `docs/chart-confidence.md`, never song
+  names.
+
+Done when the model is trained and scored, its page holds the recipe and
+the numbers, and the owner has them to decide whether the segmentation and
+the confidence model become their own defaults (a step of its own, with the
+chart gate).
 
 ---
 

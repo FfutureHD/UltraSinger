@@ -130,6 +130,8 @@ class TestChinese(unittest.TestCase):
 
     def test_han_of_a_song_in_japanese_or_korean_stays(self):
         self.assertEqual(_one("愛", "ja"), "愛")
+        self.assertEqual(_one("愛", "Japanese"), "愛")
+        self.assertEqual(_one("愛", "ja-JP"), "愛")
         self.assertEqual(_one("愛", "ko"), "愛")
         self.assertEqual(romanize_notes(["私", "は"]), ["私", "は"])  # kana: Japanese, whatever the language
         self.assertEqual(_one("愛", "zh"), "ài")

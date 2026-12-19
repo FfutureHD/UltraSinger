@@ -2,9 +2,9 @@
 
 UltraStar Deluxe shows one text per note, has no tag for a second line, and
 its bundled fonts cover few scripts. A chart whose lyrics are Cyrillic, Greek,
-Chinese or Korean gets a twin, "<name> [romanized].txt": the same notes and timing, the
-lyrics in Latin letters (what the charters of such songs write by hand).
-Text in the Latin script stays as it is.
+Chinese or Korean gets a twin, "<name> [romanized].txt": the same notes and
+timing, the lyrics in Latin letters (what the charters of such songs write by
+hand). Text in the Latin script stays as it is.
 
 The spelling is the English-looking one the community charts of Russian songs
 use (zh, kh, ch, sh, sch, ts, yu, ya, ye; ' for the soft sign; "iy", "yy" for
@@ -14,7 +14,7 @@ ends between the two.
 
 Chinese is pinyin with tone marks (``pypinyin``, which reads a character by the
 word it is in), Korean the Revised Romanization (``korean-romanizer``). A
-syllable is one note's text; a note of several characters has them apart by a
+character is one syllable; a note of several characters has them apart by a
 space. Han characters of a song in Japanese or Korean are left alone.
 """
 
@@ -177,8 +177,9 @@ def romanize_notes(texts: list[str], language: str | None = None) -> list[str]:
     Letters are changed in the order of the song; the letters before and after
     a letter decide how it is written, also across a note's end, but two
     letters read as one sound (Greek "αι", "ου") are two notes' syllables when
-    a note ends between them. A letter of no script that is changed (Latin,
-    digits, "~", punctuation) stays.
+    a note ends between them. A Chinese character is read by its word, a
+    Korean word is romanized as a whole, also across a note's end. A letter of
+    no script that is changed (Latin, digits, "~", punctuation) stays.
     """
     language = _language_code(language)
     texts = [_ACCENTED.sub(lambda m: unicodedata.normalize("NFC", m.group()), text) for text in texts]

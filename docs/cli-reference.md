@@ -216,6 +216,20 @@ _Not all options working now!_
                                 most 15% of all scorable notes become golden (short songs), and at most 3
                                 in each tenth of the song, so they do not pile up in one section.
 
+    [duet]
+    --duet                      Tell the singers of a duet apart: the notes of the second singer are written
+                                as part P2 of the chart, the others as P1. The speaker diarization of pyannote
+                                finds the singers (its model needs a free Hugging Face token, see --hf_token);
+                                without a token the timbre of the notes is clustered, which tells two voices
+                                apart less reliably. More than two voices are grouped into the two parts; choirs
+                                and voices singing at once stay a weak spot. A song with a single singer stays
+                                a chart of one part. Notes get the full vocal stem's pitch (no lead-vocal
+                                pitch), so that the second singer is not lost as backing. Disabled by default.
+    --hf_token                  Hugging Face token (read access) for the diarization model of --duet. Accept the
+                                terms of huggingface.co/pyannote/speaker-diarization-community-1 once, then
+                                create the token at huggingface.co/settings/tokens. Can also be given as HF_TOKEN
+                                environment variable, which keeps it out of the process list.
+
     [romanized chart]
     --romanize                  Write a second chart, "<name> [romanized].txt", next to the first: the same
                                 notes and timing, the lyrics in Latin letters, so that a song in a script

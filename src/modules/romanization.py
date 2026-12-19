@@ -2,7 +2,7 @@
 
 UltraStar Deluxe shows one text per note, has no tag for a second line, and
 its bundled fonts cover few scripts. A chart whose lyrics are Cyrillic, Greek,
-Chinese or Korean gets a twin, "<name> [romanized].txt": the same notes and
+Chinese, Japanese or Korean gets a twin, "<name> [romanized].txt": the same notes and
 timing, the lyrics in Latin letters (what the charters of such songs write by
 hand). Text in the Latin script stays as it is.
 
@@ -203,6 +203,8 @@ def _segment_morae(orig: str, hira: str, positions: list[int], note_of: list[int
 
 def _word_morae(orig: str, hira: str, positions: list[int],
                 note_of: list[int]) -> list[tuple[list[int], str]]:
+    """The morae of a word before the particle sounds: kana as they are, the reading of the
+    kanji between its kana, or all of the reading on the first character when it does not fit."""
     if all(_is_kana(c) for c in orig):
         return _morae(_hiragana(orig), positions)
     # the kana of the word stand as they are, the kanji between them take the rest of the reading
@@ -223,6 +225,8 @@ def _word_morae(orig: str, hira: str, positions: list[int],
             morae += _morae(text, [positions[n] for n in indexes])
             continue
         nxt = blocks[b + 1] if b + 1 < len(blocks) else None
+        # the kanji end where the kana after them start in the reading (the last kana of the
+        # word at its end, an inner one at its first match), taking at least one mora
         if nxt:
             text = _hiragana("".join(orig[n] for n in nxt[1]))
             end = hira.find(text, at + 1) if b + 2 < len(blocks) else (
@@ -251,7 +255,7 @@ def _romaji(morae: list[tuple[list[int], str]]) -> dict[int, str]:
     """Hepburn letters of the morae of a run of Japanese, by position."""
     out: dict[int, str] = {position: "" for positions, _ in morae for position in positions}
     sounds: list[str] = []
-    for j, (_, kana) in enumerate(morae):
+    for _, kana in morae:
         if kana in ("", "っ", "ー", "ん"):
             sounds.append("")
         elif kana in _LOAN_MORAE:
@@ -335,7 +339,7 @@ def _hangul_pieces(run: str) -> list[str]:
 
 
 def _han_and_hangul(flat: str, note_of: list[int], language: str) -> dict[int, str]:
-    """The Latin letters of the Chinese and Korean characters of ``flat``, by position."""
+    """The Latin letters of the Chinese, Japanese and Korean characters of ``flat``, by position."""
     out: dict[int, str] = {}
     # the Han characters of a song in Japanese (named, or with kana) or Korean are not Chinese
     if language == "ja" or (language != "ko" and _KANA.search(flat)):

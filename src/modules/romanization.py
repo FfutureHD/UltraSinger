@@ -133,7 +133,8 @@ def _hangul_pieces(run: str) -> list[str]:
     earlier ones ("있어" is "isseo", not "it" and "seo"), it takes that end back
     from them, so the pieces always make up the whole word.
     """
-    pieces, done = [], ""
+    pieces: list[str] = []
+    done = ""
     for k in range(len(run)):
         word = Romanizer(run[:k + 1]).romanize()
         shared = len(os.path.commonprefix([done, word]))

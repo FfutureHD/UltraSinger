@@ -1006,7 +1006,7 @@ piece ends a word only when the syllable it came from did.
 
 ### U4 · A merge never shortens the note before it (upstream #326)
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** S3
 - **Areas:** `src/UltraSinger.py`, `pytest/test_syllable_split.py`
 - **Changes charts:** yes
@@ -1019,7 +1019,8 @@ the note when the merged one ends earlier. As in #326, it merges only a note
 that ends after the start of the note before it, and keeps the later of the
 two ends. `_absorb_tilde_segments` (with `--syllable_split`, this fork's own)
 sets the end the same way and gets the same rule; a `~` it cannot merge is
-dropped, as that function leaves no `~` in the chart. The rest of #326 is not
+dropped, as that function leaves no `~` in the chart (and it now gives a
+`"~ "`'s word end to the note too, which the chart lost). The rest of #326 is not
 taken: here the MIDI export skips a note without length and the writer
 (`note_beats`) gives every note at least one beat, so none of them crashes.
 

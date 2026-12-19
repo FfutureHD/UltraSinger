@@ -1656,23 +1656,30 @@ def merge_syllable_segments(midi_segments: list[MidiSegment],
 
         # Check if current segment should be merged with previous due to same pitch
         should_merge_same_pitch = False
+        # A merge sets the end of the note before: only a segment that ends
+        # after that note starts may be merged, or the note would run backwards
+        can_extend_previous = bool(new_midi_notes) and data.end > new_midi_notes[-1].start
         if (i > 0 and
             previous_data is not None and
             not is_tilde_segment and  # Not a ~ segment
             is_same_note and
             not has_breath_pause and
             not previous_data.is_word_end and  # Don't merge across word boundaries
-            not preserve_syllables):  # Skip when preserving syllables
+            not preserve_syllables and  # Skip when preserving syllables
+            can_extend_previous):
             should_merge_same_pitch = True
 
         should_merge_tilde = (is_tilde_segment and
                              previous_data is not None and
                              (is_same_note or is_potential_slide) and
-                             not has_breath_pause)
+                             not has_breath_pause and
+                             can_extend_previous)
 
         if should_merge_tilde:
-            new_data[-1].end = data.end
-            new_midi_notes[-1].end = data.end
+            # The later of the two ends: a merge never shortens the note before
+            merged_end = max(new_data[-1].end, data.end)
+            new_data[-1].end = merged_end
+            new_midi_notes[-1].end = merged_end
 
             # For slides: Keep the original note (not the transition note)
             if is_potential_slide and not is_same_note:
@@ -1697,8 +1704,9 @@ def merge_syllable_segments(midi_segments: list[MidiSegment],
 
         elif should_merge_same_pitch:
             # Merge regular syllable with previous syllable (same pitch)
-            new_data[-1].end = data.end
-            new_midi_notes[-1].end = data.end
+            merged_end = max(new_data[-1].end, data.end)
+            new_data[-1].end = merged_end
+            new_midi_notes[-1].end = merged_end
 
             # Propagate LRCLIB metadata from merged segment
             if data.line_break_after:
@@ -1761,8 +1769,11 @@ def _absorb_tilde_segments(
     After the main merge loop with ``preserve_syllables=True``, some
     ``~`` markers may survive when they have a large pitch jump from
     the previous segment.  This function merges each ``~`` into the
-    adjacent segment whose pitch matches best (preferring the next
-    real syllable, falling back to the previous one).
+    previous segment.
+
+    The previous segment keeps the later of the two ends.  A ``~`` that
+    ends before the previous segment starts is dropped, its line break,
+    freestyle mark and word end still carried over.
     """
     if not transcribed_data:
         return midi_segments, transcribed_data
@@ -1779,8 +1790,10 @@ def _absorb_tilde_segments(
 
         # Try to absorb into previous segment
         if result_data:
-            result_data[-1].end = data.end
-            result_midi[-1].end = data.end
+            if data.end > result_midi[-1].start:
+                merged_end = max(result_data[-1].end, data.end)
+                result_data[-1].end = merged_end
+                result_midi[-1].end = merged_end
             # Propagate LRCLIB metadata from absorbed segment
             if data.line_break_after:
                 result_data[-1].line_break_after = True
@@ -1792,6 +1805,8 @@ def _absorb_tilde_segments(
             if str(data.word).endswith(" "):
                 if not result_data[-1].word.endswith(" "):
                     result_data[-1].word += " "
+                if not result_midi[-1].word.endswith(" "):
+                    result_midi[-1].word += " "
                 result_data[-1].is_word_end = True
         else:
             # No previous segment — keep as-is (shouldn't normally happen)

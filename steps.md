@@ -1095,7 +1095,7 @@ output, and counted in the GUI queue's info line.
 
 ### R2 · Repository plugins pinned to a commit
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** S0
 - **Areas:** `src/modules/repository.py`, `src/modules/repository_plugins.py`, `src/Settings.py`, `src/gui/settings_tab.py`, `README.md`
 - **Changes charts:** no

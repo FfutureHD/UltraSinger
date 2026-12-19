@@ -988,7 +988,10 @@ class ConversionSettingsForm(QWidget):
             "my-account/my-models/models/v2.pt. The repository's or the file's "
             "github.com address from the browser works as well (the branch in it "
             "is ignored, the file always comes from the default branch); a raw "
-            "download link does not. The model is cached on this computer and only "
+            "download link does not. Add @ and a commit or tag after the repository "
+            "name (my-account/my-models@v1.2) to take the files, and the plugins, "
+            "of that commit; without one they are those at the head of the default "
+            "branch. The model is cached on this computer and only "
             "downloaded again when the repository has a newer version; without "
             "network access the cached copy is used. A local Segmentation Model "
             "file is used in the place of the one of the repository. The same "
@@ -998,7 +1001,7 @@ class ConversionSettingsForm(QWidget):
         )
         self._segmentation_model_repo = QLineEdit()
         self._segmentation_model_repo.setPlaceholderText(
-            "Optional, e.g. my-account/my-models or my-account/my-models/models/v2.pt")
+            "Optional, e.g. my-account/my-models or my-account/my-models@v1.2/models/v2.pt")
         self._segmentation_model_repo.setText(self._config.get("segmentation_model_repo", ""))
         card.add_row("Model Repository", self._segmentation_model_repo, repo_tooltip,
                      reset_callback=lambda: self._segmentation_model_repo.setText(

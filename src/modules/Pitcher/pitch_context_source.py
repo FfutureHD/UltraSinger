@@ -24,7 +24,7 @@ def repo_spec(pitch_context_model_repo: str | None, segmentation_model_repo: str
     None when no repository is set."""
     if pitch_context_model_repo and pitch_context_model_repo.strip():
         return pitch_context_model_repo.strip()
-    return repository.repository_of(segmentation_model_repo)
+    return repository.pinned_repository_of(segmentation_model_repo)
 
 
 def describe(spec: str) -> str:

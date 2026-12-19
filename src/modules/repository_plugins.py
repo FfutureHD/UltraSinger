@@ -31,7 +31,11 @@ run ends.
 
 Plugins are programs that run with the user's rights. They are only
 downloaded when the user asked for it (``--repository_plugins``), from the
-repository the user named.
+repository the user named. A repository named as ``owner/repo@<ref>`` (a
+commit, tag or branch) gives the plugins of that commit; one named without a
+ref gives those at the head of its default branch, which whoever may write to
+it can change: that is warned of. The commit the plugins come from is told,
+and ``plugins_commit`` hands it out (for the info file).
 """
 
 from __future__ import annotations
@@ -401,15 +405,17 @@ def sync_plugins(spec: str, token: str | None = None, cache: Path | None = None)
     where files cannot be locked at all, nothing is cached: the plugins are
     downloaded for each run."""
     token = token or os.environ.get(repository.TOKEN_ENV) or None
-    name = repository.repository_of(spec)
+    name = repository.pinned_repository_of(spec)
     if name is None:
         print(f"{ULTRASINGER_HEAD} {gold_highlighted('Warning:')} not a repository reference: {spec!r} "
               f"- no plugins are downloaded")
         return None
-    owner, repo = name.split("/")
-    root = (cache or plugins_cache_dir()) / f"{owner}__{repo}"
+    owner, repo = name.split("@")[0].split("/")
+    ref = name.partition("@")[2] or None
+    # (a pinned repository has a cache of its own: its files are not those of the head)
+    root = (cache or plugins_cache_dir()) / f"{owner}__{repo}{'@' + ref if ref else ''}"
     with repository.cache_lock(root / "plugins.lock", "plugins") as locked:
-        return _sync(owner, repo, token, root, cached=locked)
+        return _sync(owner, repo, token, root, cached=locked, ref=ref)
 
 
 def _copy_capped(source: Path, target: Path, limit: int) -> bool:
@@ -459,18 +465,34 @@ def _own_copy(owner: str, repo: str, token: str | None, root: Path, files: dict[
     return folder
 
 
-def _sync(owner: str, repo: str, token: str | None, root: Path, cached: bool = True) -> Path | None:
+def _sync(owner: str, repo: str, token: str | None, root: Path, cached: bool = True,
+          ref: str | None = None) -> Path | None:
     """``sync_plugins`` for the cache folder ``root`` of a repository.
 
     ``cached``: the run holds the lock, and the cached folder is brought up
     to date; what earlier runs left is removed. Without the lock nothing in
     the cache is changed. The run is given a copy of its own in either case
     (see ``_own_copy``).
+
+    ``ref``: the commit, tag or branch the plugins are of. It is looked up
+    once, and the files are listed at that commit, so that they are all of
+    one state of the repository (without a ref: the head of the default
+    branch, which is warned of).
     """
     name = f"{owner}/{repo}"
     try:
+        commit = repository.commit_of(owner, repo, ref, token)
+        _commits[name + (f"@{ref}" if ref else "")] = commit
+        if ref:
+            print(f"{ULTRASINGER_HEAD} Plugins from {blue_highlighted(f'{name}@{ref}')} at commit "
+                  f"{blue_highlighted(commit[:12])}")
+        else:
+            print(f"{ULTRASINGER_HEAD} {gold_highlighted('Warning:')} {name} is not pinned: its plugins are "
+                  f"those at the head of its default branch (commit {blue_highlighted(commit[:12])}), which "
+                  f"whoever may write to it can change. Name a commit or tag ({name}@<ref>) to run the code "
+                  f"you looked at")
         try:
-            files = repository.remote_folder(owner, repo, PLUGINS_FOLDER, token)
+            files = repository.remote_folder(owner, repo, PLUGINS_FOLDER, token, commit)
         except repository.MissingFolder as e:
             # Only the answer to the request for the folder itself says that the folder is gone,
             # and only of a repository that answers (one that may not be read answers 404 too).
@@ -520,6 +542,15 @@ def _cached_copy(owner: str, repo: str, root: Path) -> Path | None:
 
 
 _synced: dict[str, Path | None] = {}
+# The commit the plugins of a repository (named as in _synced) were taken from in this run
+_commits: dict[str, str] = {}
+
+
+def plugins_commit(spec: str | None) -> str | None:
+    """The commit this run took the plugins of the repository ``spec`` from;
+    None when it did not (no plugins, or the repository could not be asked
+    and the cached copy was used)."""
+    return _commits.get(repository.pinned_repository_of(spec) or "")
 
 
 def repository_plugins_folder(spec: str | None, token: str | None = None) -> Path | None:
@@ -527,7 +558,7 @@ def repository_plugins_folder(spec: str | None, token: str | None = None) -> Pat
     (see ``sync_plugins``). None without a repository, and when the folder
     could not be brought up to date (e.g. a cache folder that cannot be
     written): that is told, and not tried again in this run."""
-    name = repository.repository_of(spec)
+    name = repository.pinned_repository_of(spec)
     if name is None:
         return None
     if name not in _synced:

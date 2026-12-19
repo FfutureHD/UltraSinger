@@ -182,9 +182,16 @@ class TestModelOfARepository:
                 patch("modules.repository.fetch_file", return_value="cached/chart_confidence.npz") as fetch:
             assert M.fetch_chart_confidence_model("owner/repo", token="t",
                                                   cache=tmp_path) == "cached/chart_confidence.npz"
-        assert asked.call_args.args == ("owner", "repo", "chart_confidence.npz", "t")
+        assert asked.call_args.args == ("owner", "repo", "chart_confidence.npz", "t", None)
         assert fetch.call_args.args[:3] == ("owner/repo", "chart_confidence.npz", "chart confidence model")
         assert fetch.call_args.kwargs["kind"] == "chart-confidence"
+
+    def test_a_pinned_repository_is_asked_at_its_reference(self, tmp_path):
+        with patch("modules.repository.remote_file", return_value=("0" * 40, 10)) as asked, \
+                patch("modules.repository.fetch_file", return_value="cached/chart_confidence.npz") as fetch:
+            M.fetch_chart_confidence_model("owner/repo@v1", token="t", cache=tmp_path)
+        assert asked.call_args.args == ("owner", "repo", "chart_confidence.npz", "t", "v1")
+        assert fetch.call_args.args[0] == "owner/repo@v1"
 
     def test_a_repository_without_the_model_is_no_warning(self, capsys, tmp_path):
         with patch("modules.repository.remote_file", side_effect=self._http_error(404)), \

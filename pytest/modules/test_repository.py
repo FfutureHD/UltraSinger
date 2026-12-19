@@ -46,6 +46,8 @@ class FakeRepository:
         self.reported_sizes: dict[str, int] = {}  # sizes listed for paths, other than the real ones
         self.truncated = False
         self.requests = []
+        self.head = "a" * 40  # the commit at the head of the default branch
+        self.refs: dict[str, str] = {}  # tag, branch or commit: the commit it names
 
     def _not_found(self, req):
         return urllib.error.HTTPError(req.full_url, 404, "Not Found", {}, None)
@@ -76,6 +78,12 @@ class FakeRepository:
         raw = req.get_header("Accept") == repository.RAW_MEDIA_TYPE
         if path == "":
             return _Resp(json.dumps({"full_name": "owner/repo"}).encode())
+        if path.startswith("/commits/"):
+            ref = path[len("/commits/"):]
+            commit = self.head if ref == "HEAD" else self.refs.get(ref)
+            if commit is None:
+                raise self._not_found(req)
+            return _Resp(commit.encode())
         if path.startswith("/git/blobs/"):
             for content in self.files.values():
                 if blob_sha(content) == path[len("/git/blobs/"):]:
@@ -104,6 +112,7 @@ def repo(monkeypatch):
     monkeypatch.setattr(repository.urllib.request, "urlopen", fake.urlopen)
     monkeypatch.delenv(repository.TOKEN_ENV, raising=False)
     monkeypatch.setattr(rp, "_synced", {})
+    monkeypatch.setattr(rp, "_commits", {})
     monkeypatch.setattr(lyrics_sources, "_loaded_sources", {})
     # The copies of the plugins the runs of a test make for themselves are removed with the
     # test, also when it fails: those in this list, which is the test's own through its end (a
@@ -141,6 +150,9 @@ class TestPitchContextModelSpec:
     def test_a_reference_of_its_own_wins(self):
         assert pcs.repo_spec(" other/models/pc/v3.npz ", "owner/repo") == "other/models/pc/v3.npz"
         assert pcs.describe("other/models/pc/v3.npz") == "other/models/pc/v3.npz"
+
+    def test_the_reference_of_the_repository_is_kept(self):
+        assert pcs.repo_spec(None, "owner/repo@v1/models/v2.pt") == "owner/repo@v1"
 
     def test_no_repository(self):
         assert pcs.repo_spec(None, None) is None
@@ -986,7 +998,7 @@ class TestSyncPlugins:
         repo.files = {"segmentation.pt": b"SEG"}
         asked_before = len(asked_under_the_lock)
         assert rp.sync_plugins("owner/repo", cache=tmp_path) is None  # no plugins folder any more
-        assert asked_under_the_lock[asked_before:] == [True, True]  # (the folder, then the repository)
+        assert asked_under_the_lock[asked_before:] == [True, True, True]  # (the commit, the folder, then the repository)
         assert taken == [lock] * 5
         assert len(asked_under_the_lock) > 5 and all(asked_under_the_lock)
         assert not self._is_locked(lock)  # and it is given back every time
@@ -1793,3 +1805,102 @@ class TestLyricsSourcesOfTheRepository:
         found = lyrics_sources.find_song_lyrics("Artist", "Song", 200.0, sources_dir=tmp_path / "none",
                                                 repository_plugins_dir=plugins)
         assert (found.plain_lyrics, found.source) == ("la la la\nfrom the repository", "found")
+
+
+class TestRepositoryRef:
+    """A repository named with a commit or tag (``owner/repo@<ref>``)."""
+
+    COMMIT = "c" * 40
+    FILES = {"plugins/first.lyrics.py": source("first"), "segmentation.pt": b"SEG"}
+
+    def test_the_reference_is_told_apart_from_the_path(self):
+        assert repository.parse_repo_ref("owner/repo@v1.2/models/v2.pt", "seg.pt") == \
+            ("owner", "repo", "models/v2.pt", "v1.2")
+        assert repository.parse_repo_ref("owner/repo@" + self.COMMIT, "seg.pt") == \
+            ("owner", "repo", "seg.pt", self.COMMIT)
+        assert repository.parse_repo_ref("owner/repo.git@v1", "seg.pt") == ("owner", "repo", "seg.pt", "v1")
+        assert repository.parse_repo_ref("owner/repo/models/v2.pt", "seg.pt") == \
+            ("owner", "repo", "models/v2.pt", None)
+
+    def test_the_old_functions_leave_the_reference_out(self):
+        assert repository.parse_repo_spec("owner/repo@v1/m.pt", "seg.pt") == ("owner", "repo", "m.pt")
+        assert repository.repository_of("owner/repo@v1") == "owner/repo"
+        assert repository.pinned_repository_of("owner/repo@v1/m.pt") == "owner/repo@v1"
+        assert repository.pinned_repository_of("owner/repo/m.pt") == "owner/repo"
+        assert repository.pinned_repository_of("not a repository") is None
+
+    def test_an_empty_reference_is_none(self):
+        with pytest.raises(ValueError):
+            repository.parse_repo_ref("owner/repo@", "seg.pt")
+
+    def test_a_pinned_file_has_a_cache_entry_of_its_own(self, tmp_path):
+        head = repository.cache_path(tmp_path, "owner", "repo", "m.pt")
+        assert repository.cache_path(tmp_path, "owner", "repo", "m.pt", ref="v1") != head
+        assert repository.cache_path(tmp_path, "owner", "repo", "m.pt", ref="v1") != \
+            repository.cache_path(tmp_path, "owner", "repo", "m.pt", ref="v2")
+        assert repository.cache_path(tmp_path, "owner", "repo", "m.pt", ref=None) == head
+
+    def test_a_model_is_asked_for_at_the_reference(self, repo, tmp_path):
+        repo.files = dict(self.FILES)
+        path = repository.fetch_file("owner/repo@v1", "segmentation.pt", "segmentation model",
+                                     cache=tmp_path)
+        assert Path(path).read_bytes() == b"SEG"
+        asked = [r.full_url for r in repo.requests if "/contents/segmentation.pt" in r.full_url]
+        assert asked and all(url.endswith("?ref=v1") for url in asked), asked
+        repo.requests.clear()
+        repository.fetch_file("owner/repo", "segmentation.pt", "segmentation model", cache=tmp_path)
+        assert all("ref=" not in r.full_url for r in repo.requests)
+
+    def test_the_plugins_are_listed_at_the_commit_of_the_reference(self, repo, tmp_path, capsys):
+        repo.files = dict(self.FILES)
+        repo.refs["v1"] = self.COMMIT
+        folder = rp.sync_plugins("owner/repo@v1", cache=tmp_path)
+        assert files_in(folder) == {"first.lyrics.py": source("first")}
+        assert rp.plugins_commit("owner/repo@v1") == self.COMMIT
+        listed = [r.full_url for r in repo.requests if r.full_url.endswith(f"/contents/plugins?ref={self.COMMIT}")]
+        assert listed, [r.full_url for r in repo.requests]
+        out = capsys.readouterr().out
+        assert "owner/repo@v1" in out and self.COMMIT[:12] in out
+        assert "not pinned" not in out
+
+    def test_a_pinned_repository_has_a_cache_of_its_own(self, repo, tmp_path):
+        repo.files = dict(self.FILES)
+        repo.refs["v1"] = self.COMMIT
+        rp.sync_plugins("owner/repo@v1", cache=tmp_path)
+        assert sorted(path.name for path in tmp_path.iterdir()) == ["owner__repo@v1"]
+        repo.files["plugins/second.lyrics.py"] = source("second")
+        folder = rp.sync_plugins("owner/repo", cache=tmp_path)
+        assert sorted(files_in(folder)) == ["first.lyrics.py", "second.lyrics.py"]
+        assert sorted(path.name for path in tmp_path.iterdir()) == ["owner__repo", "owner__repo@v1"]
+
+    def test_without_a_reference_the_head_is_used_and_warned_of(self, repo, tmp_path, capsys):
+        repo.files = dict(self.FILES)
+        folder = rp.sync_plugins("owner/repo", cache=tmp_path)
+        assert files_in(folder) == {"first.lyrics.py": source("first")}
+        out = capsys.readouterr().out
+        assert "not pinned" in out and repo.head[:12] in out and "owner/repo@<ref>" in out
+
+    def test_the_commit_of_the_run_is_handed_out(self, repo, tmp_path, monkeypatch):
+        repo.files = dict(self.FILES)
+        repo.refs["v1"] = self.COMMIT
+        monkeypatch.setattr(rp, "plugins_cache_dir", lambda: tmp_path)
+        assert rp.plugins_commit("owner/repo@v1") is None
+        assert rp.repository_plugins_folder("owner/repo@v1") is not None
+        assert rp.plugins_commit("owner/repo@v1/models/v2.pt") == self.COMMIT
+        assert rp.repository_plugins_folder("owner/repo") is not None
+        assert rp.plugins_commit("owner/repo") == repo.head
+
+    def test_a_reference_the_repository_does_not_know(self, repo, tmp_path, capsys):
+        repo.files = dict(self.FILES)
+        assert rp.sync_plugins("owner/repo@nothing", cache=tmp_path) is None
+        assert "could not download the plugins from owner/repo" in capsys.readouterr().out
+
+    def test_offline_the_cached_copy_of_the_reference_is_used(self, repo, tmp_path, capsys):
+        repo.files = dict(self.FILES)
+        repo.refs["v1"] = self.COMMIT
+        rp.sync_plugins("owner/repo@v1", cache=tmp_path)
+        repo.fail = urllib.error.URLError("no network")
+        folder = rp.sync_plugins("owner/repo@v1", cache=tmp_path)
+        assert files_in(folder) == {"first.lyrics.py": source("first")}
+        assert "using the cached copy" in capsys.readouterr().out
+        assert rp.sync_plugins("owner/repo@v2", cache=tmp_path) is None  # (no copy of this one)

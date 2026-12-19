@@ -273,7 +273,7 @@ def run(settings: Settings) -> tuple[str, Score, Score]:
         print(f"{ULTRASINGER_HEAD} {bright_green_highlighted('Option:')} {cyan_highlighted(f'Note pitches from their musical context ({settings.pitch_context}): {pitch_context_model}')}")
     if settings.repository_plugins:
         if _model_repository(settings):
-            print(f"{ULTRASINGER_HEAD} {bright_green_highlighted('Option:')} {cyan_highlighted(f'Plugins from repository {_model_repository(settings)}')}")
+            print(f"{ULTRASINGER_HEAD} {bright_green_highlighted('Option:')} {cyan_highlighted(f'Plugins from repository {_model_repository_pinned(settings)}')}")
         else:
             print(f"{ULTRASINGER_HEAD} {gold_highlighted('Note:')} --repository_plugins has no effect without a "
                   f"repository (--segmentation_model_repo)")
@@ -717,6 +717,14 @@ def _model_repository(settings: Settings) -> str | None:
     return repository_of(settings.segmentation_model_repo)
 
 
+def _model_repository_pinned(settings: Settings) -> str | None:
+    """``_model_repository`` with the ``@ref`` (commit, tag or branch) the
+    reference names, when it names one."""
+    from modules.repository import pinned_repository_of
+
+    return pinned_repository_of(settings.segmentation_model_repo)
+
+
 def _pitch_context_repo_spec(settings: Settings) -> str | None:
     """The repository reference of the pitch context model, None when a local
     model file is set (it wins) or no repository is."""
@@ -746,7 +754,7 @@ def _repository_plugins_dir(settings: Settings):
         return None
     from modules.repository_plugins import repository_plugins_folder
 
-    return repository_plugins_folder(_model_repository(settings), settings.segmentation_model_token)
+    return repository_plugins_folder(_model_repository_pinned(settings), settings.segmentation_model_token)
 
 
 def _note_pitches_from_context(process_data: ProcessData, settings: Settings, note_pitch_audio: str,
@@ -1409,7 +1417,12 @@ def _write_settings_info_file(
             f.write(f"  Lyrics file:              {lyrics_file or 'none'}\n")
             f.write(f"  Lyrics sources folder:    {settings.lyrics_sources_dir or 'default'}\n")
             if settings.repository_plugins:
-                f.write(f"  Repository plugins:       {_model_repository(settings) or 'no repository set'}\n")
+                f.write(f"  Repository plugins:       {_model_repository_pinned(settings) or 'no repository set'}\n")
+                if _model_repository(settings):
+                    from modules.repository_plugins import plugins_commit
+
+                    f.write(f"  Plugins commit:           "
+                            f"{plugins_commit(_model_repository_pinned(settings)) or 'not looked up (cached copy or no lookup)'}\n")
             else:
                 f.write("  Repository plugins:       off\n")
             if lyrics_lookup_result is not None:

@@ -580,7 +580,10 @@ OPTIONS: tuple[Option, ...] = (
             "owner/repo/path/to/model.pt (default file: segmentation.pt), e.g. my-account/my-models\n"
             "or my-account/my-models/models/v2.pt. A github.com address of the repository or the file\n"
             "works as well (the branch in it is ignored, the file always comes from the default\n"
-            "branch); a raw download link does not. The file is cached locally and only downloaded\n"
+            "branch); a raw download link does not. A commit or tag is named after the repository:\n"
+            "my-account/my-models@v1.2 or my-account/my-models@<commit>/models/v2.pt (no slash in\n"
+            "it); the files, the plugins too, are then those of that commit. Without one they are\n"
+            "those at the head of the default branch. The file is cached locally and only downloaded\n"
             "again when it changed; without network access the cached copy is used.\n"
             "A local --segmentation_model file is used in its place. The same repository\n"
             "serves the pitch context model (pitch_context.npz in its root, see\n"
@@ -602,8 +605,11 @@ OPTIONS: tuple[Option, ...] = (
             "changed files are downloaded again; without network access the cached copy is\n"
             "used. WARNING: plugins are programs that run on this computer with your rights,\n"
             "and everyone who can write to the repository can change them. Only use this\n"
-            "with a repository that you control. Off by default; no effect without a\n"
-            "repository."
+            "with a repository that you control, and name a commit (--segmentation_model_repo\n"
+            "owner/repo@<commit>): the plugins are then those you looked at, and without one\n"
+            "the head of the default branch is run, with a warning. The commit used is\n"
+            "shown and written to the info file (--write_settings_info). Off by default; no\n"
+            "effect without a repository."
         )),
         Option("--disable_lead_vocal_pitch", "lead_vocal_pitch", const=False, gui=GuiMapping("lead_vocal_pitch", "off"),
                help=(

@@ -73,7 +73,7 @@ class Settings:
     pitcher = "swiftf0"  # Pitch detection backend: swiftf0|fcpe (swiftf0 default: ONNX, CPU-only)
     pitch_notes = False  # Generate notes from pitch contour instead of word timing
     segmentation_model = None  # Path to a trained note segmentation model (.pt, see tools/train_segmentation.py); None = word-based notes
-    segmentation_model_repo = None  # GitHub repository "owner/repo[/path]" to download the model from (cached locally); used when segmentation_model is not set. Its repository is also the one of the pitch context model and of the plugins
+    segmentation_model_repo = None  # GitHub repository "owner/repo[@ref][/path]" (ref: a commit or tag; none: the head of the default branch) to download the model from (cached locally); used when segmentation_model is not set. Its repository is also the one of the pitch context model and of the plugins
     segmentation_model_token = None  # Access token for a private model repository, or set ULTRASINGER_MODEL_TOKEN env var
     repository_plugins = False  # Download the plugins folder of the model repository and load its plugins (code that runs on this computer; only for a repository the user controls)
     notes_without_lyrics = True  # With a segmentation model: notes in a gap of the lyrics may stay without lyrics (freestyle "~" notes in lines of their own) instead of pulling the next word onto them

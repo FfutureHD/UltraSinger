@@ -164,6 +164,18 @@ class TestJapanese(unittest.TestCase):
         self.assertEqual(romanize_notes(["東京"], "ja"), ["toukyou"])
         self.assertEqual(romanize_notes(["時", "々"], "ja"), ["toki", "doki"])
 
+    def test_every_note_of_a_kanji_word_gets_a_syllable(self):
+        self.assertEqual(romanize_notes(["日", "本", "語"], "ja"), ["ni", "hon", "go"])
+        self.assertNotIn("~", romanize_notes(["二", "十", "歳"], "ja"))
+        self.assertNotIn("~", romanize_notes(["大", "丈", "夫"], "ja"))
+
+    def test_a_character_outside_the_bmp_does_not_stop_the_run(self):
+        self.assertEqual(romanize_notes(["愛", "愛", "𠮷"], "ja")[2], "𠮷")
+        self.assertEqual(romanize_notes(["あ", "𠮷", "い"], "ja")[0], "a")
+
+    def test_loan_sounds(self):
+        self.assertEqual(romanize_notes(["シェ", "ジェ", "チェ"], "ja"), ["she", "je", "che"])
+
     def test_the_particles(self):
         self.assertEqual(romanize_notes(["私", "は", "君", "を"], "ja")[1::2], ["wa", "wo"])
         self.assertEqual(romanize_notes(["今", "日", "は"], "ja"), ["kon", "nichi", "wa"])
@@ -187,6 +199,59 @@ class TestJapanese(unittest.TestCase):
             file.write("#TITLE:愛\n: 0 4 5 私\n: 4 4 5 し\n: 8 4 5 て\nE\n")
         with open(romanized_chart(chart, "ja"), encoding="utf-8") as file:
             self.assertEqual(file.read().split("\n")[1:4], [": 0 4 5 watashi", ": 4 4 5 shi", ": 8 4 5 te"])
+
+
+# Lyric lines (one character to a note) and their romaji, written by hand to score the readings of
+# pykakasi: the library's Japanese charts are romaji already, with no kanji to read
+JAPANESE_LINES = [
+    ("私は君を愛してる","watashi wa kimi wo ai shi te ru"),
+    ("夢を見ている","yume wo mi te i ru"),
+("桜が咲く","sakura ga saku"),
+    ("空を飛びたい","sora wo tobi ta i"),
+    ("光の中へ","hikari no naka e"),
+("明日はきっと晴れる","ashita wa kitto hareru"),
+    ("心の奥で","kokoro no oku de"),
+    ("世界中に","sekaijuu ni"),
+("永遠に続く","eien ni tsuzuku"),
+    ("あなたに会いたい","anata ni aitai"),
+    ("涙が止まらない","namida ga tomaranai"),
+("海の向こう","umi no mukou"),
+    ("風が吹いている","kaze ga fuite iru"),
+    ("星空の下","hoshizora no shita"),
+("今日も一人","kyou mo hitori"),
+    ("言葉にできない","kotoba ni dekinai"),
+    ("手を伸ばして","te wo nobashite"),
+("未来へ","mirai e"),
+    ("愛している","ai shite iru"),
+    ("大好きだよ","daisuki da yo"),
+("ありがとう","arigatou"),
+    ("さよなら","sayonara"),
+    ("ラーメン食べたい","raamen tabetai"),
+    ("東京の夜","toukyou no yoru"),
+("友達","tomodachi"),
+    ("笑顔","egao"),
+    ("恋をした","koi wo shita"),
+    ("時間","jikan"),
+    ("約束","yakusoku"),
+    ("悲しみ","kanashimi"),
+("歌って","utatte"),
+    ("走る","hashiru"),
+    ("強く","tsuyoku"),
+    ("優しい","yasashii"),
+    ("一緒に","issho ni"),
+("君がいない","kimi ga inai"),
+    ("僕たちの","bokutachi no"),
+    ("夏の日","natsu no hi"),
+    ("雨の中","ame no naka"),
+    ("白い雪","shiroi yuki")]
+
+
+class TestJapaneseReadings(unittest.TestCase):
+    def test_most_of_a_hand_made_sample_of_lines_is_read_right(self):
+        wrong = [text for text, romaji in JAPANESE_LINES
+                 if "".join(romanize_notes(list(text), "ja")) != romaji.replace(" ", "")]
+        # the misses are words pykakasi reads in one way (君 is "kun", 愛し "itoshi", 夏の日 ends "nichi")
+        self.assertLessEqual(len(wrong), len(JAPANESE_LINES) // 8, wrong)
 
 
 class TestKorean(unittest.TestCase):

@@ -122,7 +122,7 @@ _SMALL_KANA = "ゃゅょぁぃぅぇぉゎ"
 # Sounds of loan words that pykakasi writes by the letters ("ティ" is "tei")
 _LOAN_MORAE = {
     "てぃ": "ti", "でぃ": "di", "とぅ": "tu", "どぅ": "du", "うぃ": "wi", "うぇ": "we",
-    "うぉ": "wo", "ゔぁ": "va", "ゔぃ": "vi", "ゔぇ": "ve", "ゔぉ": "vo", "ゔ": "vu",
+    "うぉ": "wo", "しぇ": "she", "じぇ": "je", "ゔぁ": "va", "ゔぃ": "vi", "ゔぇ": "ve", "ゔぉ": "vo", "ゔ": "vu",
 }
 _PARTICLE_SOUND = {"は": "わ", "へ": "え"}
 
@@ -176,19 +176,28 @@ def _morae(text: str, positions: list[int]) -> list[tuple[list[int], str]]:
     return morae
 
 
-def _kanji_shares(count: int, chars: list[str], same_note: bool) -> list[int]:
-    """How many of ``count`` morae of a kanji word's reading go to each of its characters:
-    all to the first when they share a note, else by the length of each one's own reading."""
+def _kanji_shares(reading: list[str], chars: list[str], same_note: bool) -> list[int]:
+    """How many of the morae of a kanji word's ``reading`` go to each of its characters:
+    all to the first when they share a note, else by the length of each one's own reading,
+    one at least to each, and "ん" and "ー" with the mora before them."""
+    count = len(reading)
     if same_note or len(chars) == 1:
         return [count] + [0] * (len(chars) - 1)
     own: list[int] = []
     for c in chars:  # "々" repeats the character before it
         own.append(own[-1] if c == "々" and own else max(1, len(_kakasi().convert(c)[0]["hira"])))
-    shares, left = [], count
-    for n, size in enumerate(own):
-        share = left if n == len(own) - 1 else min(left, max(1, round(size * count / sum(own))))
-        shares.append(share)
-        left -= share
+    wanted = [size * count / sum(own) for size in own]
+    shares = [max(1, int(w)) if count >= len(chars) else int(w) for w in wanted]
+    order = sorted(range(len(chars)), key=lambda n: wanted[n] - int(wanted[n]), reverse=True)
+    while sum(shares) < count:  # the rest goes where the share was cut most
+        shares[order[(count - sum(shares) - 1) % len(order)]] += 1
+    while sum(shares) > count:
+        shares[max(range(len(shares)), key=lambda n: shares[n])] -= 1
+    for n in range(1, len(shares)):
+        start = sum(shares[:n])
+        if shares[n] > 1 and reading[start] in ("ん", "ー"):
+            shares[n] -= 1
+            shares[n - 1] += 1
     return shares
 
 
@@ -239,7 +248,7 @@ def _word_morae(orig: str, hira: str, positions: list[int],
         chars = [orig[n] for n in indexes]
         same_note = len({note_of[positions[n]] for n in indexes}) == 1
         left = 0
-        for n, share in zip(indexes, _kanji_shares(len(reading), chars, same_note)):
+        for n, share in zip(indexes, _kanji_shares([m[1] for m in reading], chars, same_note)):
             morae += [([positions[n]], m[1]) for m in reading[left:left + share]]
             if not share:
                 morae.append(([positions[n]], ""))
@@ -288,9 +297,12 @@ def _japanese(flat: str, note_of: list[int]) -> dict[int, str]:
     out: dict[int, str] = {}
     for run in _runs_where(flat, _is_japanese):
         text = "".join(flat[i] for i in run)
+        words = _kakasi().convert(text)
+        if sum(len(word["orig"]) for word in words) != len(text):
+            continue  # a character pykakasi counts otherwise (outside the BMP): the run stays as it is
         morae: list[tuple[list[int], str]] = []
         at = 0
-        for word in _kakasi().convert(text):
+        for word in words:
             orig = word["orig"]
             positions = run[at:at + len(orig)]
             particle = at > 0 or len(orig) > 1

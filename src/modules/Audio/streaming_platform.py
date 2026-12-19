@@ -9,6 +9,7 @@ recording on YouTube Music, then YouTube (see ``matching_videos``).
 
 from __future__ import annotations
 
+import http.client
 import json
 import re
 import time
@@ -26,12 +27,13 @@ from modules.Audio.video_platform import (
     _FilteredLogger,
     _apply_po_token,
     download_from_video_platform,
+    find_song,
     get_video_info,
     video_title_from_info,
 )
 from modules.console_colors import ULTRASINGER_HEAD, blue_highlighted, gold_highlighted
 from modules.errors import InputError
-from modules.musicbrainz_client import SongInfo, search_musicbrainz, song_info_by_isrc
+from modules.musicbrainz_client import SongInfo, song_info_by_isrc
 from modules.name_matching import (
     MIN_MATCH_SIMILARITY,
     artist_from_channel,
@@ -84,7 +86,10 @@ class DeezerTrack:
 def is_streaming_link(path: str) -> bool:
     """Whether the input (-i) is a link of Deezer (also the ones that end with
     an error: an artist's, a playlist's, a dead link)."""
-    host = (urllib.parse.urlparse(path.strip()).hostname or "").lower()
+    try:
+        host = (urllib.parse.urlparse(path.strip()).hostname or "").lower()
+    except ValueError:  # "http://[abc": a video link for yt-dlp to refuse
+        return False
     return host in _DEEZER_HOSTS or host == _SHORT_LINK_HOST or host in _DEAD_LINK_HOSTS
 
 
@@ -119,14 +124,28 @@ def deezer_track_id(link: str) -> int:
                      + (f" (a Deezer {kind} cannot be converted)" if kind else ""))
 
 
-def _resolved(link: str) -> str:
+class _DeezerRedirects(urllib.request.HTTPRedirectHandler):
+    """Follows the redirects of a short link only to hosts of Deezer."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if (urllib.parse.urlparse(newurl).hostname or "").lower() not in (*_DEEZER_HOSTS, _SHORT_LINK_HOST):
+            raise urllib.error.URLError(f"it leads to {newurl.split('?')[0]}, not to Deezer")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _resolved(link: str, opener: urllib.request.OpenerDirector | None = None) -> str:
     """Where a short link of Deezer leads: the address that its redirects end at."""
+    opener = opener or urllib.request.build_opener(_DeezerRedirects)
     request = urllib.request.Request(link, method="GET", headers={"User-Agent": "UltraSinger/1.0"})
     try:
-        with urllib.request.urlopen(request, timeout=_REQUEST_TIMEOUT_S) as response:
-            return response.geturl()
+        with opener.open(request, timeout=_REQUEST_TIMEOUT_S) as response:
+            target = response.geturl()
     except (urllib.error.URLError, TimeoutError, OSError) as error:
         raise InputError(f"{ULTRASINGER_HEAD} the short link {blue_highlighted(link)} cannot be opened ({error})")
+    if (urllib.parse.urlparse(target).hostname or "").lower() == _SHORT_LINK_HOST:
+        raise InputError(f"{ULTRASINGER_HEAD} the short link {blue_highlighted(link)} does not lead to a track: "
+                         f"give the link of the track (deezer.com/track/<id>)")
+    return target
 
 
 def _get_json(url: str, opener: Callable[..., Any] = urllib.request.urlopen,
@@ -147,12 +166,17 @@ def _get_json(url: str, opener: Callable[..., Any] = urllib.request.urlopen,
             if error.code in _RETRY_STATUS:
                 continue
             raise InputError(f"{ULTRASINGER_HEAD} Deezer does not answer ({failure})")
-        except (urllib.error.URLError, TimeoutError, OSError, ValueError) as error:
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError, http.client.HTTPException) as error:
             failure = str(error)
             continue
-        error_object = answer.get("error") if isinstance(answer, dict) else None
+        if not isinstance(answer, dict):
+            failure = "an answer that is no object"
+            continue
+        error_object = answer.get("error")
         if not error_object:
             return answer
+        if not isinstance(error_object, dict):
+            error_object = {"message": str(error_object)}
         code = error_object.get("code")
         failure = f"{error_object.get('message', 'error')}, code {code}"
         if code == _QUOTA_ERROR:
@@ -232,7 +256,8 @@ def video_matches(track: DeezerTrack, info: dict) -> bool:
         return False
     if not _same_artist(track, info):
         return False
-    if is_live_title(video_title, track.title_short):
+    # (a live recording of the track's own is looked for as a live one)
+    if is_live_title(video_title, track.title_short) and not is_live_title(track.title, track.title_short):
         return False
     length = info.get("duration")
     return length is not None and abs(float(length) - track.duration) <= MAX_LENGTH_DIFFERENCE_S
@@ -252,13 +277,13 @@ def matching_videos(track: DeezerTrack, cookiefile: str | None = None,
         for entry in _list_candidates(search, cookiefile, po_token):
             if entry["id"] in seen or looked_at >= _MAX_CANDIDATES:
                 continue
-            seen.add(entry["id"])
             title = entry.get("title") or ""
             if title and not (titles_match(track.title_short, title) or search.startswith("ytsearch")):
                 continue
             listed_length = entry.get("duration")
             if listed_length and abs(float(listed_length) - track.duration) > MAX_LENGTH_DIFFERENCE_S:
                 continue
+            seen.add(entry["id"])
             looked_at += 1
             url = entry.get("url") or f"https://www.youtube.com/watch?v={entry['id']}"
             try:
@@ -289,7 +314,7 @@ def song_of_track(track: DeezerTrack) -> SongInfo:
     found = song_info_by_isrc(track.isrc, track.duration) if track.isrc else None
     year, genres = (found.year, found.genres) if found else (None, None)
     if not (year and genres):
-        named = search_musicbrainz(track.title_short, track.artist, duration=track.duration)
+        named = find_song(track.artist, track.title_short, track.title_short, duration=track.duration)
         if named.found:
             year, genres = year or named.year, genres or named.genres
     year = year or (track.release_date[:4] if track.release_date[:4].isdigit() else None)
@@ -325,7 +350,7 @@ def download_from_streaming_link(link: str, output_folder_path: str, cookiefile:
             return download_from_video_platform(
                 url, output_folder_path, cookiefile, keep_audio_in_video=keep_audio_in_video,
                 po_token=po_token, limits=limits, title_note=title_note, song_info=song, info=info)
-        except yt_dlp.utils.YoutubeDLError as error:
+        except Exception as error:  # noqa: BLE001 - the failed song folder is removed; another video may work
             print(f"{ULTRASINGER_HEAD} {gold_highlighted('Warning:')} the video cannot be downloaded "
                   f"({str(error).splitlines()[0] if str(error) else error}) - the next one is tried")
     raise InputError(

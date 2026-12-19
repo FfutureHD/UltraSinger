@@ -6,6 +6,7 @@ import io
 import json
 import unittest
 import urllib.error
+import urllib.request
 from unittest.mock import MagicMock, patch
 
 import yt_dlp
@@ -69,32 +70,56 @@ class TestDeezerTrackId(unittest.TestCase):
 
     def test_firebase_links_end_with_an_error(self):
         for link in ("https://deezer.page.link/abc", "https://dzr.page.link/abc"):
-            with self.subTest(link=link), patch.object(sp.urllib.request, "urlopen",
-                                                       side_effect=AssertionError("no request")), \
+            with self.subTest(link=link), patch.object(sp, "_resolved", side_effect=AssertionError("no request")), \
                     self.assertRaisesRegex(InputError, "no longer works"):
                 sp.deezer_track_id(link)
 
-    def test_short_link_is_resolved(self):
+    @staticmethod
+    def _opener(target=None, error=None):
         response = MagicMock()
-        response.geturl.return_value = "https://www.deezer.com/en/track/7?utm=x"
+        response.geturl.return_value = target
         response.__enter__.return_value = response
-        with patch.object(sp.urllib.request, "urlopen", return_value=response) as urlopen:
+        opener = MagicMock()
+        opener.open.side_effect = error
+        if not error:
+            opener.open.return_value = response
+        return opener
+
+    def test_short_link_is_resolved(self):
+        opener = self._opener("https://www.deezer.com/en/track/7?utm=x")
+        with patch.object(sp.urllib.request, "build_opener", return_value=opener):
             self.assertEqual(sp.deezer_track_id("https://link.deezer.com/s/abc"), 7)
-        self.assertEqual(urlopen.call_args.args[0].full_url, "https://link.deezer.com/s/abc")
+        self.assertEqual(opener.open.call_args.args[0].full_url, "https://link.deezer.com/s/abc")
 
     def test_short_link_that_leads_elsewhere_is_refused(self):
         for target in ("https://www.deezer.com/deezer-links-404", "https://example.invalid/track/7"):
-            response = MagicMock()
-            response.geturl.return_value = target
-            response.__enter__.return_value = response
-            with self.subTest(target=target), patch.object(sp.urllib.request, "urlopen", return_value=response), \
+            with self.subTest(target=target), \
+                    patch.object(sp.urllib.request, "build_opener", return_value=self._opener(target)), \
                     self.assertRaises(InputError):
                 sp.deezer_track_id("https://link.deezer.com/s/abc")
 
+    def test_short_link_that_serves_a_page_is_told_so(self):
+        with patch.object(sp.urllib.request, "build_opener",
+                          return_value=self._opener("https://link.deezer.com/s/abc")), \
+                self.assertRaisesRegex(InputError, "does not lead to a track"):
+            sp.deezer_track_id("https://link.deezer.com/s/abc")
+
     def test_short_link_that_cannot_be_opened(self):
-        with patch.object(sp.urllib.request, "urlopen", side_effect=urllib.error.URLError("offline")), \
+        with patch.object(sp.urllib.request, "build_opener",
+                          return_value=self._opener(error=urllib.error.URLError("offline"))), \
                 self.assertRaisesRegex(InputError, "cannot be opened"):
             sp.deezer_track_id("https://link.deezer.com/s/abc")
+
+    def test_redirects_only_to_deezer(self):
+        handler = sp._DeezerRedirects()
+        request = urllib.request.Request("https://link.deezer.com/s/abc")
+        with self.assertRaisesRegex(urllib.error.URLError, "not to Deezer"):
+            handler.redirect_request(request, None, 302, "Found", {}, "https://example.invalid/x")
+        self.assertIsNotNone(handler.redirect_request(request, None, 302, "Found", {},
+                                                      "https://www.deezer.com/track/1"))
+
+    def test_input_that_cannot_be_parsed_is_no_deezer_link(self):
+        self.assertFalse(sp.is_streaming_link("http://[abc"))
 
     def test_is_streaming_link(self):
         for link in ("https://www.deezer.com/track/1", "https://link.deezer.com/s/a", "https://deezer.page.link/x",
@@ -147,6 +172,18 @@ class TestGetJson(unittest.TestCase):
     def test_unknown_error_object(self):
         with self.assertRaisesRegex(InputError, "refused"):
             self._get([_answer({"error": {"message": "bad", "code": 999}})])
+
+    def test_an_answer_that_is_no_object_is_tried_again_and_refused(self):
+        with self.assertRaisesRegex(InputError, "does not answer"):
+            self._get([_answer([1, 2])] * (sp._MAX_RETRIES + 1))
+
+    def test_an_error_that_is_no_object(self):
+        with self.assertRaisesRegex(InputError, "refused"):
+            self._get([_answer({"error": "boom"})])
+
+    def test_a_cut_off_answer_is_tried_again(self):
+        result, _, _ = self._get([sp.http.client.IncompleteRead(b""), _answer({"id": 3})])
+        self.assertEqual(result, {"id": 3})
 
     def test_dropped_connection_is_tried_again(self):
         result, _, _ = self._get([urllib.error.URLError("reset"), _answer({"id": 2})])
@@ -204,6 +241,10 @@ class TestVideoMatches(unittest.TestCase):
                                          _info(artist="Test Band, Guest Singer")))
         self.assertTrue(sp.video_matches(_track(artists=["Test Band", "Guest Singer"]),
                                          _info(artist="Guest Singer", channel="Some Label")))
+
+    def test_a_live_track_matches_a_live_video(self):
+        live = _track(title="Blue Harbour (Live)", title_short="Blue Harbour (Live)")
+        self.assertTrue(sp.video_matches(live, _info(title="Blue Harbour (Live)", track="Blue Harbour (Live)")))
 
     def test_another_artist(self):
         self.assertFalse(sp.video_matches(_track(), _info(artist="Other Band", channel="Other Band - Topic")))
@@ -281,6 +322,14 @@ class TestMatchingVideos(unittest.TestCase):
             {"a": yt_dlp.utils.DownloadError("blocked"), "b": _info()})
         self.assertEqual([url for url, _ in found], ["https://www.youtube.com/watch?v=b"])
 
+    def test_a_video_the_music_listing_filtered_out_is_looked_at_in_the_youtube_search(self):
+        """Its title there reads "Artist - Title (Official Video)", which no flat title of the music search matches."""
+        official = {"id": "y", "title": "Test Band - Blue Harbour (Official Video)", "duration": 201}
+        found, _, _ = self._videos(
+            [[], [dict(official, duration=None)], [official]],
+            {"y": _info(title="Test Band - Blue Harbour (Official Video)", artist="", track="", channel="Test Band")})
+        self.assertEqual([url for url, _ in found], ["https://www.youtube.com/watch?v=y"])
+
     def test_a_video_is_looked_at_once(self):
         _, _, extract = self._videos(
             [[{"id": "a", "title": "Blue Harbour"}], [{"id": "a", "title": "Blue Harbour"}]],
@@ -339,7 +388,7 @@ class TestListCandidates(unittest.TestCase):
 class TestSongOfTrack(unittest.TestCase):
     def _song(self, track=None, isrc=None, named=None, cover=b"IMAGE"):
         with patch.object(sp, "song_info_by_isrc", return_value=isrc) as by_isrc, \
-                patch.object(sp, "search_musicbrainz", return_value=named or SongInfo(
+                patch.object(sp, "find_song", return_value=named or SongInfo(
                     title="x", artist="y")) as by_name, \
                 patch.object(sp, "_download_cover", return_value=cover), \
                 contextlib.redirect_stdout(io.StringIO()):
@@ -441,6 +490,12 @@ class TestDownloadFromStreamingLink(unittest.TestCase):
         message = str(caught.exception)
         self.assertIn("Test Band - Blue Harbour", message)
         self.assertIn("local file", message)
+
+    def test_any_failure_of_a_download_gives_way_to_the_next(self):
+        result, _, _, _, _ = self._download(
+            [("https://v/1", {}), ("https://v/2", {})],
+            [Exception("Download failed: no downloaded file"), self._RESULT])
+        self.assertIs(result, self._RESULT)
 
     def test_every_video_failing_is_the_same_error(self):
         with self.assertRaisesRegex(InputError, "local file"):

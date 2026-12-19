@@ -517,7 +517,7 @@ the old code.
 
 ### T6 · Benchmark songs converted in parallel, as an option
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** U11
 - **Areas:** `tools/chart_benchmark.py`, `tools/remote_benchmark.py`, `src/UltraSinger.py`, `src/Settings.py`, `src/modules/options.py`, `src/modules/DeviceDetection/`, `src/modules/Speech_Recognition/qwen3_asr.py`, `src/modules/Speech_Recognition/reference_lyrics_aligner.py`, `src/modules/Segmentation/lead_vocal.py`, `pytest/`, `docs/chart-benchmark.md`, `docs/benchmark-baseline.md`
 - **Changes charts:** no

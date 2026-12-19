@@ -335,6 +335,20 @@ Hand-made professional charts mark only a handful of golden notes per song (typi
 
 Disabled by default, since it changes the in-game score distribution.
 
+### Duet (`--duet`)
+
+A chart has two parts at most (`P1` and `P2` of the UltraStar format), so a duet is a chart of two parts, one for each singer. With this option the singers of the vocal stem are told apart and the notes of the second singer are written as part 2; the singer of the first note is part 1. Without it a duet is a chart of one part.
+
+The singers are found by the speaker diarization of pyannote (`pyannote/speaker-diarization-community-1`, which comes with WhisperX). Its model is free but gated: accept its terms once at huggingface.co/pyannote/speaker-diarization-community-1, create a read token at huggingface.co/settings/tokens, and give it as `HF_TOKEN` (or `huggingface-cli login`, or `--hf_token`; the environment keeps it out of the process list). Without a token, or when the model cannot be loaded, the timbre of the notes is clustered into two voices instead, which tells two voices apart less reliably (two singers of a voice type alike, and a song of one singer that the clustering may split). A note goes to the singer that sings most of it; a short note between two notes of the other part counts as a wrong cut. The song stays a chart of one part when only one singer is found, or the second sings less than 10% of the sung time.
+
+The format has two parts: a song with more voices (a trio, a band with a lead and a choir) is folded into two parts, the two voices that sing most keeping a part each and every other voice joining the one it sounds like. Voices that sing at the same time, choirs and stacked harmonies stay a weak spot: such a passage goes to one part. The note pitches come from the full vocal stem, not the lead-vocal stem (see `--disable_lead_vocal_pitch`), which would take the second singer for backing. The singers are cached in the cache folder.
+
+```commandline
+-i XYZ --duet
+```
+
+Disabled by default. The GUI has it as "Duet" and "Hugging Face Token" (kept in the system keyring).
+
 ### Romanized Chart (`--romanize`)
 
 UltraStar Deluxe shows one text for each note, has no tag for a second line, and its bundled fonts cover few scripts. With this option a second chart, `<name> [romanized].txt`, is written next to the first: the same notes and timing, the lyrics in Latin letters, and a `#TITLE` that ends with `[romanized]` so both show in the song list. Anyone can sing the song without reading its script.

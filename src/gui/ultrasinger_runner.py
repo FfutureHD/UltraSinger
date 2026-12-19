@@ -36,7 +36,7 @@ def _find_project_root() -> Path:
 
 
 SECRET_OPTIONS = ("--llm_api_key", "--remote_stt_api_key", "--remote_stt_gemini_api_key",
-                  "--segmentation_model_token",
+                  "--segmentation_model_token", "--hf_token",
                   "--yt_po_token")
 
 # The CLI reads a model repository token from this environment variable
@@ -48,6 +48,8 @@ MODEL_TOKEN_ENV = "ULTRASINGER_MODEL_TOKEN"
 # environment variables when --llm_api_key / --remote_stt_api_key /
 # --yt_po_token are not given (UltraSinger.py).
 LLM_KEY_ENV = "LLM_API_KEY"
+# The Hugging Face token of the diarization model (huggingface_hub reads it)
+HF_TOKEN_ENV = "HF_TOKEN"
 REMOTE_STT_KEY_ENV = "ULTRASINGER_REMOTE_STT_API_KEY"
 REMOTE_STT_GEMINI_KEY_ENV = "ULTRASINGER_REMOTE_STT_GEMINI_API_KEY"
 PO_TOKEN_ENV = "ULTRASINGER_YT_PO_TOKEN"
@@ -428,6 +430,8 @@ class UltraSingerRunner(QObject):
         env = {}
         if self._repository_used(config) and config.get("segmentation_model_token"):
             env[MODEL_TOKEN_ENV] = config["segmentation_model_token"]
+        if config.get("duet") and config.get("hf_token"):
+            env[HF_TOKEN_ENV] = config["hf_token"]
         if config.get("llm_correct"):
             _url, api_key, _model = self._llm_settings(config)
             if api_key:
@@ -620,6 +624,7 @@ class UltraSingerRunner(QObject):
             args.extend(["--chart_confidence_model", self._chart_confidence_model(config)])
         args.extend(gui_args(config, "--golden_notes"))
         args.extend(gui_args(config, "--romanize"))
+        args.extend(gui_args(config, "--duet"))
         if config.get("vocal_runs_as_notes"):
             args.append("--vocal_runs_as_notes")
             threshold = config.get("vocal_runs_threshold", 1.0)

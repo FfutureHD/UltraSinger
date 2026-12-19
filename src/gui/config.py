@@ -61,6 +61,8 @@ _DEFAULTS = {
     "vocal_gap_fill": False,
     "golden_notes": False,
     "romanize": False,
+    "duet": False,
+    "hf_token": "",  # stored in system keyring, never written to config.json
     "vocal_runs_as_notes": False,
     "vocal_runs_threshold": 1.0,
     "pitch_change_split": True,
@@ -211,6 +213,7 @@ def _is_secret_key(key: str) -> bool:
         or key == "remote_stt_api_key"
         or key == "remote_stt_gemini_api_key"
         or key == "segmentation_model_token"
+        or key == "hf_token"
     )
 
 

@@ -111,6 +111,47 @@ class TestGreek(unittest.TestCase):
         self.assertEqual(romanize_notes(["κ", "αι"]), ["k", "e"])
 
 
+class TestChinese(unittest.TestCase):
+    def test_pinyin_with_tone_marks(self):
+        self.assertEqual(_one("你"), "nǐ")
+        self.assertEqual(romanize_notes(["你", "好", "吗"]), ["nǐ", "hǎo", "ma"])
+        self.assertEqual(_one("女"), "nǚ")
+
+    def test_a_character_is_read_by_its_word_across_the_end_of_a_note(self):
+        self.assertEqual(romanize_notes(["银", "行"]), ["yín", "háng"])
+        self.assertEqual(romanize_notes(["行", "走"]), ["xíng", "zǒu"])
+
+    def test_characters_of_one_note_are_apart(self):
+        self.assertEqual(_one("你好"), "nǐ hǎo")
+        self.assertEqual(romanize_notes(["你好", "吗"]), ["nǐ hǎo", "ma"])
+
+    def test_text_around_stays(self):
+        self.assertEqual(romanize_notes(["Oh ", "你", "，", "~"]), ["Oh ", "nǐ", "，", "~"])
+
+    def test_han_of_a_song_in_japanese_stays(self):
+        self.assertEqual(_one("愛", "ja"), "愛")
+        self.assertEqual(_one("愛", "zh"), "ài")
+
+
+class TestKorean(unittest.TestCase):
+    def test_revised_romanization(self):
+        self.assertEqual(_one("사랑해"), "saranghae")
+        self.assertEqual(_one("좋아"), "joa")
+
+    def test_a_syllable_for_each_note(self):
+        self.assertEqual(romanize_notes(["사", "랑", "해"]), ["sa", "rang", "hae"])
+        self.assertEqual(romanize_notes(["국", "물"]), ["guk", "mul"])
+
+    def test_the_words_are_romanized_as_a_whole(self):
+        pieces = romanize_notes(["값", "이"])
+        self.assertEqual("".join(pieces), "gapsi")
+        self.assertEqual(len(pieces), 2)
+
+    def test_words_are_apart_and_other_text_stays(self):
+        self.assertEqual(romanize_notes(["사랑", " 해", "~", "!"]), ["sarang", " hae", "~", "!"])
+        self.assertEqual(_one("Oh 사랑"), "Oh sarang")
+
+
 class TestLatin(unittest.TestCase):
     def test_latin_text_stays(self):
         texts = ["Hel", "lo ", "wörld", "~", "ça", "va?"]

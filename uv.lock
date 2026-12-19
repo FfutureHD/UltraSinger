@@ -1377,6 +1377,15 @@ wheels = [
 ]
 
 [[package]]
+name = "korean-romanizer"
+version = "0.28.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/08/d9/eff21e638c14d54b688207db1cec93542150ebd24e759b55540d4d6e0fbe/korean_romanizer-0.28.0.tar.gz", hash = "sha256:27d9f27396fa70483356cb0da0bf17b9ade4d30637a610f563b646b0cb2e525d", size = 21134, upload-time = "2025-08-28T17:40:22.419Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/65/9e/e107e343909b99a9de61b25c60eb671eecbc96ced270fbac9ba72765de20/korean_romanizer-0.28.0-py3-none-any.whl", hash = "sha256:0077545c3ff8576c6296d9ea504f090746b57e2034479e0efe97ec9cf85a29e1", size = 19487, upload-time = "2025-08-28T17:40:21.614Z" },
+]
+
+[[package]]
 name = "lameenc"
 version = "1.8.2"
 source = { registry = "https://pypi.org/simple" }
@@ -2827,6 +2836,15 @@ wheels = [
 ]
 
 [[package]]
+name = "pypinyin"
+version = "0.55.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/b4/a4/784cf98c09e0dc22776b0d7d8a4a5b761218bcae4608c2416ce1e167c8af/pypinyin-0.55.0.tar.gz", hash = "sha256:b5711b3a0c6f76e67408ec6b2e3c4987a3a806b7c528076e7c7b86fcf0eaa66b", size = 839836, upload-time = "2025-07-20T12:01:50.657Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/b9/7b/4cabc76fcc21c3c7d5c671d8783984d30ac9d3bb387c4ba784fca3cdfa3a/pypinyin-0.55.0-py2.py3-none-any.whl", hash = "sha256:d53b1e8ad2cdb815fb2cb604ed3123372f5a28c6f447571244aca36fc62a286f", size = 840203, upload-time = "2025-07-20T12:01:48.535Z" },
+]
+
+[[package]]
 name = "pyside6"
 version = "6.10.2"
 source = { registry = "https://pypi.org/simple" }
@@ -3956,6 +3974,7 @@ dependencies = [
     { name = "ffmpeg-python" },
     { name = "huggingface-hub" },
     { name = "inputimeout" },
+    { name = "korean-romanizer" },
     { name = "langcodes" },
     { name = "language-data" },
     { name = "librosa" },
@@ -3968,6 +3987,7 @@ dependencies = [
     { name = "pretty-midi" },
     { name = "pydub" },
     { name = "pyhyphen" },
+    { name = "pypinyin" },
     { name = "python-levenshtein" },
     { name = "qwen-asr" },
     { name = "scipy" },
@@ -4032,6 +4052,7 @@ requires-dist = [
     { name = "inputimeout" },
     { name = "isort", marker = "extra == 'dev'" },
     { name = "keyring", marker = "extra == 'gui'", specifier = ">=25.0" },
+    { name = "korean-romanizer" },
     { name = "langcodes" },
     { name = "language-data" },
     { name = "librosa" },
@@ -4046,6 +4067,7 @@ requires-dist = [
     { name = "pydub" },
     { name = "pyhyphen" },
     { name = "pylint", marker = "extra == 'dev'" },
+    { name = "pypinyin" },
     { name = "pyside6", marker = "extra == 'gui'", specifier = ">=6.8" },
     { name = "pytest", marker = "extra == 'dev'" },
     { name = "python-levenshtein" },

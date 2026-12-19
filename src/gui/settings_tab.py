@@ -1163,7 +1163,7 @@ class ConversionSettingsForm(QWidget):
         )
         card.add_toggle_row("Romanized Chart", self._romanize,
                            "Write a second chart next to the first, with the lyrics in "
-                           "Latin letters (Cyrillic and Greek so far), for songs in a "
+                           "Latin letters (Cyrillic, Greek, Chinese and Korean so far), for songs in a "
                            "script UltraStar Deluxe does not show well. The notes and "
                            "timing are the same. The file ends with [romanized].",
                            reset_callback=lambda: self._romanize.setChecked(

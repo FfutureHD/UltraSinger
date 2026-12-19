@@ -829,9 +829,10 @@ OPTIONS: tuple[Option, ...] = (
             "Write a second chart, \"<name> [romanized].txt\", next to the first: the same\n"
             "notes and timing, the lyrics in Latin letters, so that a song in a script\n"
             "UltraStar Deluxe does not show well can be sung by anyone. Cyrillic (Russian,\n"
-            "Ukrainian, Belarusian, Bulgarian, Serbian, Macedonian) and Greek so far, in\n"
-            "the spelling of community charts (zh, kh, ch, sh, ts, yu, ya). Lyrics in\n"
-            "Latin letters get no second chart. Disabled by default."
+            "Ukrainian, Belarusian, Bulgarian, Serbian, Macedonian) and Greek in the\n"
+            "spelling of community charts (zh, kh, ch, sh, ts, yu, ya), Chinese as pinyin\n"
+            "with tone marks and Korean in Revised Romanization. Lyrics in Latin letters\n"
+            "get no second chart. Disabled by default."
         )),
     ),
     *_section("vocal runs",

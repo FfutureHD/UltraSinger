@@ -1,8 +1,8 @@
 """Lyrics in Latin letters, as a second chart next to the first.
 
 UltraStar Deluxe shows one text per note, has no tag for a second line, and
-its bundled fonts cover few scripts. A chart whose lyrics are Cyrillic or
-Greek gets a twin, "<name> [romanized].txt": the same notes and timing, the
+its bundled fonts cover few scripts. A chart whose lyrics are Cyrillic, Greek,
+Chinese or Korean gets a twin, "<name> [romanized].txt": the same notes and timing, the
 lyrics in Latin letters (what the charters of such songs write by hand).
 Text in the Latin script stays as it is.
 
@@ -11,6 +11,11 @@ use (zh, kh, ch, sh, sch, ts, yu, ya, ye; ' for the soft sign; "iy", "yy" for
 the endings -ий, -ый). The letters are changed in the order of the song, a
 letter after its neighbours, so a "е" after a vowel is "ye" even when a note
 ends between the two.
+
+Chinese is pinyin with tone marks (``pypinyin``, which reads a character by the
+word it is in), Korean the Revised Romanization (``korean-romanizer``). A
+syllable is one note's text; a note of several characters has them apart by a
+space. Han characters of a song in Japanese are left alone.
 """
 
 from __future__ import annotations
@@ -20,6 +25,8 @@ import re
 import unicodedata
 
 import langcodes
+from korean_romanizer.romanizer import Romanizer
+from pypinyin import Style, pinyin
 
 from modules.console_colors import ULTRASINGER_HEAD, blue_highlighted, gold_highlighted
 from modules.Ultrastar.ultrastar_txt import FILE_ENCODING
@@ -64,7 +71,7 @@ _GREEK_VOICED_SOUND = {"αυ": "av", "ευ": "ev", "ηυ": "iv"}
 
 
 def _script(letter: str) -> str | None:
-    """"cyrillic" or "greek" for a letter of these scripts, else None."""
+    """"cyrillic", "greek", "han" or "hangul" for a letter of these scripts, else None."""
     if not letter.isalpha():
         return None
     name = unicodedata.name(letter, "")
@@ -72,6 +79,10 @@ def _script(letter: str) -> str | None:
         return "cyrillic"
     if name.startswith("GREEK"):
         return "greek"
+    if name.startswith("CJK UNIFIED IDEOGRAPH") or name.startswith("CJK COMPATIBILITY IDEOGRAPH"):
+        return "han"
+    if name.startswith("HANGUL SYLLABLE"):
+        return "hangul"
     return None
 
 
@@ -95,6 +106,51 @@ def _case(source: str, out: str, before: str, after: str) -> str:
 
 # A letter of these scripts and the accents after it, to be made one character
 _ACCENTED = re.compile("[\u0370-\u03ff\u0400-\u04ff\u1f00-\u1fff][\u0300-\u036f]+")
+
+
+def _runs(flat: str, script: str) -> list[list[int]]:
+    """The positions of ``flat`` in runs of letters of one script, a run ending at any other character."""
+    runs: list[list[int]] = []
+    for i, ch in enumerate(flat):
+        if _script(ch) != script:
+            continue
+        if runs and runs[-1][-1] == i - 1:
+            runs[-1].append(i)
+        else:
+            runs.append([i])
+    return runs
+
+
+def _hangul_pieces(run: str) -> list[str]:
+    """The Revised Romanization of a run of Hangul syllables, one piece for each syllable.
+
+    The words are romanized as a whole, so the end of a syllable follows the
+    next one ("각" is "gak" alone); a syllable's piece is what the word's
+    romanization grows by, and a syllable whose earlier pieces the next one
+    rewrites is romanized alone.
+    """
+    pieces, done = [], ""
+    for k, syllable in enumerate(run):
+        word = Romanizer(run[:k + 1]).romanize()
+        pieces.append(word[len(done):] if word.startswith(done) else Romanizer(syllable).romanize())
+        done = word
+    return pieces
+
+
+def _han_and_hangul(flat: str, note_of: list[int], language: str) -> dict[int, str]:
+    """The Latin letters of the Chinese and Korean characters of ``flat``, by position."""
+    out: dict[int, str] = {}
+    if language != "ja":  # the Han characters of a Japanese song are read in Japanese
+        for run in _runs(flat, "han"):
+            for i, syllables in zip(run, pinyin("".join(flat[i] for i in run), style=Style.TONE)):
+                apart = " " if out and i - 1 in out and note_of[i - 1] == note_of[i] else ""
+                if apart:
+                    out[i - 1] += apart
+                out[i] = syllables[0]
+    for run in _runs(flat, "hangul"):
+        for i, piece in zip(run, _hangul_pieces("".join(flat[i] for i in run))):
+            out[i] = piece
+    return out
 
 
 def _language_code(language: str | None) -> str:
@@ -125,8 +181,12 @@ def romanize_notes(texts: list[str], language: str | None = None) -> list[str]:
     out = [""] * len(flat)  # the Latin letters of each character of ``flat``
     low = "".join(c.lower() if len(c.lower()) == 1 else c for c in flat)  # as long as ``flat``
     skip = set()
+    east_asian = _han_and_hangul(flat, note_of, language)
     for i, ch in enumerate(flat):
         if i in skip:
+            continue
+        if i in east_asian:
+            out[i] = east_asian[i]
             continue
         script = _script(ch)
         prev = low[i - 1] if i and flat[i - 1].isalpha() else ""
@@ -227,5 +287,5 @@ def write_romanized_chart(chart_path: str, language: str | None = None) -> str |
         print(f"{ULTRASINGER_HEAD} Romanized chart: {blue_highlighted(output)}")
     else:
         print(f"{ULTRASINGER_HEAD} {gold_highlighted('Note:')} --romanize: the lyrics have no letters "
-              "to romanize (only Cyrillic and Greek so far), no second chart")
+              "to romanize (only Cyrillic, Greek, Chinese and Korean so far), no second chart")
     return output

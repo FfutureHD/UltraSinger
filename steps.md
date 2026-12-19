@@ -88,11 +88,10 @@ flowchart LR
   S5 --> U13 --> U12
   S5 --> U6 --> U12
   T6 --> U12
-  V1 --> V2b
-  V2a --> V2b
+  V1 --> V2a --> V2b
   S5 --> U12
   N5c --> T10 --> N1
-  T10 --> N5b
+  N5b --> T10
   T10 --> N5d
 ```
 
@@ -669,14 +668,16 @@ chooses alike.
   `convert` leaves it off, for a run that wants the choices by free memory.
 - What each song's conversion chose goes into its `result.json`, read from
   what a run keeps: the song's `log.txt` ("Transcribing with Whisper: …",
-  "… aligning it in 30-s pieces", the lead-vocal separation line) and the
+  "Loading Qwen3-ASR (<n> GB … free)", from which the batch size follows:
+  8 from 7 GB free, else 2; "… aligning it in 30-s pieces"; the lead-vocal
+  separation line) and the
   names of the cache files (`qwen3_…`, `whisper_…`). The benchmark runs write
   no info file (`--write_settings_info` is off, and `prune_run_output` keeps
   only `.txt` and `.json`), so the pipeline is not changed for it. `compare`
   says how many songs of the two labels differ in them.
 - The runs of the older baselines (`main-fa2cfbe`, `main-e343a84`,
   `main-f85d488`) checked on the PC the same way: how many songs did not take
-  Qwen3-ASR or aligned in pieces. The counts (no song names) go into
+  Qwen3-ASR, took its batch size of 2, or aligned in pieces. The counts (no song names) go into
   `docs/benchmark-baseline.md`, and S5 says what they mean for the
   comparisons made against them.
 
@@ -687,7 +688,7 @@ passes.
 ### T10 · The lock file in the format of today's uv
 
 - **Status:** todo
-- **Depends on:** N5c
+- **Depends on:** N5b, N5c
 - **Areas:** `uv.lock`, `CLAUDE.md`
 - **Changes charts:** no
 - **Needs the owner:** — (the owner's yes to the rewrite, 2026-12-19; no package and no version changes)
@@ -696,8 +697,9 @@ passes.
 the install scripts (0.12.24) and newer rewrite the markers of the whole file
 on `uv lock` (board #275), so T5 locked with `uvx uv@0.11.6 lock` to keep its
 diff to its own packages. N1, N5b, N5c and N5d add dependencies, and each would
-carry the rewrite or need the old uv. N5c (merged, #58) locked with the old uv as
-T5 did; this step waited for it. The lock
+carry the rewrite or need the old uv. N5c (merged, #58) and N5b, claimed before
+this step was planned, lock with the old uv as T5 did; this step waits for
+them. The lock
 is written once with the uv of CI, in a pull request of its own: the same packages at the same versions
 (`uv export` before and after shows it), no other change. The environment of
 `CLAUDE.md` says which uv locks.
@@ -1315,7 +1317,7 @@ use; text in the Latin script is left as it is.
 ### N5b · Romanized lyrics for Japanese
 
 - **Status:** todo
-- **Depends on:** N5a, T10
+- **Depends on:** N5a
 - **Areas:** `src/modules/romanization.py`, `pyproject.toml`, `uv.lock`, `README.md`
 - **Changes charts:** no
 - **Needs the owner:** the romanization library (`cutlet` or `pykakasi`, CLAUDE.md "Dependencies"); the CPU run that scores it against the romaji of the library songs
@@ -1516,14 +1518,15 @@ of it: it trains from benchmark output, not from the pool.
 - The recipe goes into the two model pages: the sizes, the times, the
   held-out numbers and the benchmark comparison, never song names.
 
-Done when both models are trained and benchmarked, their pages hold the
+Done when both models are trained and benchmarked (against S5's baseline or
+a newer one), their pages hold the
 recipe and the numbers, and the owner has the comparison to decide what to
 train next (more songs from `songs/own`, in chunks, or another model).
 
 ### V2a · Tables to train the chart confidence model from
 
 - **Status:** todo
-- **Depends on:** —
+- **Depends on:** V1
 - **Areas:** `src/UltraSinger.py`, `src/Settings.py`, `src/modules/options.py`, `src/modules/Confidence/`, `tools/chart_benchmark.py`, `tools/confidence_tables.py`, `pytest/modules/Confidence/`, `pytest/modules/test_options.py`, `pytest/tools/test_chart_benchmark.py`, `pytest/tools/test_confidence_tables.py`, `docs/chart-confidence.md`, `docs/chart-benchmark.md`
 - **Changes charts:** no — the features are written next to the chart only when the benchmark asks for them
 - **Needs the owner:** —
@@ -1540,13 +1543,16 @@ targets, and "no tool builds the tables yet" (`docs/chart-confidence.md`,
 
 - The conversion writes the features it rates a chart with to a file next to
   the chart when a setting of the benchmark asks for it (not in the help, as
-  T6's), also without a confidence model; `convert` keeps the file.
+  T6's), also without a confidence model; `convert` keeps the file. The
+  features need the frames of a segmentation model
+  (`chart_confidence.estimate`, `features.chart_features`), so they are
+  written only with one: V2a comes after V1, whose model its run uses.
 - A tool (`tools/confidence_tables.py`) builds `songs.npz` and `lines.npz`
   from a benchmark run: the
   features, `chart_agreement_pct` per song and the F1 per line against the
   reference charts, the fold of each song, as `docs/chart-confidence.md`
   describes the tables.
-- Tests with made-up charts; the tool refuses to write into the repository,
+- Tests with made-up charts and frames; the tool refuses to write into the repository,
   as the other library tools do; the training page says how the tables are
   made.
 
@@ -1556,7 +1562,7 @@ reads, the tool is tested, and the full suite passes.
 ### V2b · The chart confidence model trained
 
 - **Status:** todo
-- **Depends on:** V1, V2a
+- **Depends on:** V2a
 - **Areas:** `docs/chart-confidence.md`, `docs/segmentation-model.md`
 - **Changes charts:** no — the models stay opt-in; the defaults and the C1 copies stay as they are
 - **Needs the owner:** agrees to every session on the GPU PC (CLAUDE.md, "Benchmarks are asked for"); chooses the charts to learn from; decides what follows from the numbers
@@ -1566,7 +1572,10 @@ come from a segmentation model that never saw its song
 (`docs/chart-confidence.md`, "The charts to learn from"). The full set has 99
 songs. The owner chooses, asked before the runs: the full and the research
 set converted with V1's segmentation model (it did not train on them: the
-pool excludes the benchmark songs), or more charts from the pool, converted
+pool excludes the benchmark songs; the research set's charts have no words
+and its reference lines say nothing, so its 14 songs give no lyrics features
+and no line targets of the full set's kind, and the step says how they are
+taken), or more charts from the pool, converted
 by segmentation models each trained without a part of it, as the page
 describes.
 

@@ -277,6 +277,10 @@ class TestOtherScripts(unittest.TestCase):
         self.assertEqual(romanize_notes(["ＡＢ"]), ["AB"])
         self.assertEqual(romanize_notes(["ｱｲ"]), ["ai"])
 
+    def test_joiners_stay_in_the_word_and_out_of_the_letters(self):
+        self.assertNotIn("\u200c", romanize_notes(["می\u200cخواهم"], "fa")[0])
+        self.assertNotIn("\u200d", romanize_notes(["क\u200d\u094dष"], "hi")[0])
+
     def test_other_text_stays(self):
         self.assertEqual(romanize_notes(["Hello ", "สวัสดี", "!", "é"]), ["Hello ", "swatdii", "!", "é"])
 

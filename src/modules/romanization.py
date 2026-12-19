@@ -405,13 +405,15 @@ def _other_scripts(flat: str, note_of: list[int], language: str) -> dict[int, st
 
     def flush() -> None:
         if run:
-            out[run[0]] = _uroman().romanize_string("".join(flat[i] for i in run), lcode=lcode)
+            letters = _uroman().romanize_string("".join(flat[i] for i in run), lcode=lcode)
+            out[run[0]] = letters.replace("\u200c", "").replace("\u200d", "")
             out.update({i: "" for i in run[1:]})
             run.clear()
 
     for i, ch in enumerate(flat):
         letter = _is_other_letter(ch)
-        mark = bool(run) and unicodedata.category(ch).startswith("M")
+        # a mark, or a joiner (Persian, Indic), after a letter of the run
+        mark = bool(run) and (unicodedata.category(ch).startswith("M") or ch in "\u200c\u200d")
         if (letter or mark) and run and note_of[run[-1]] != note_of[i]:
             flush()
         if letter or mark:

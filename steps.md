@@ -1316,7 +1316,7 @@ use; text in the Latin script is left as it is.
 
 ### N5b · Romanized lyrics for Japanese
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** N5a
 - **Areas:** `src/modules/romanization.py`, `pyproject.toml`, `uv.lock`, `README.md`
 - **Changes charts:** no

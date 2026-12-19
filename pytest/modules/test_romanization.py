@@ -130,13 +130,130 @@ class TestChinese(unittest.TestCase):
     def test_text_around_stays(self):
         self.assertEqual(romanize_notes(["Oh ", "你", "，", "~"]), ["Oh ", "nǐ", "，", "~"])
 
-    def test_han_of_a_song_in_japanese_or_korean_stays(self):
-        self.assertEqual(_one("愛", "ja"), "愛")
-        self.assertEqual(_one("愛", "Japanese"), "愛")
-        self.assertEqual(_one("愛", "ja-JP"), "愛")
+    def test_han_of_a_song_in_japanese_or_korean_is_not_pinyin(self):
+        self.assertEqual(_one("愛", "ja"), "ai")
+        self.assertEqual(_one("愛", "Japanese"), "ai")
+        self.assertEqual(_one("愛", "ja-JP"), "ai")
         self.assertEqual(_one("愛", "ko"), "愛")
-        self.assertEqual(romanize_notes(["私", "は"]), ["私", "は"])  # kana: Japanese, whatever the language
+        self.assertEqual(romanize_notes(["私", "は"]), ["watashi", "wa"])  # kana: Japanese, whatever the language
         self.assertEqual(_one("愛", "zh"), "ài")
+
+
+class TestJapanese(unittest.TestCase):
+    def test_kana_by_the_syllable(self):
+        self.assertEqual(romanize_notes(["あ", "り", "が", "と", "う"], "ja"), ["a", "ri", "ga", "to", "u"])
+        self.assertEqual(romanize_notes(["し", "ち", "つ", "ふ"], "ja"), ["shi", "chi", "tsu", "fu"])
+        self.assertEqual(romanize_notes(["ラ", "ー", "メ", "ン"], "ja"), ["ra", "a", "me", "n"])
+
+    def test_small_kana_with_the_kana_before(self):
+        self.assertEqual(romanize_notes(["きゃ", "しゅ"], "ja"), ["kya", "shu"])
+        self.assertEqual(romanize_notes(["き", "ゃ"], "ja"), ["ky", "a"])
+        self.assertEqual(romanize_notes(["ティ"], "ja"), ["ti"])
+
+    def test_a_double_consonant_is_the_first_letter_of_the_next_sound(self):
+        self.assertEqual(romanize_notes(["きって"], "ja"), ["kitte"])
+        self.assertEqual(romanize_notes(["き", "っ", "て"], "ja"), ["ki", "t", "te"])
+        self.assertEqual(romanize_notes(["ま", "っ", "ち"], "ja"), ["ma", "c", "chi"])
+
+    def test_kanji_with_their_okurigana(self):
+        self.assertEqual(romanize_notes(["食", "べ", "る"], "ja"), ["ta", "be", "ru"])
+        self.assertEqual(romanize_notes(["食べる"], "ja"), ["taberu"])
+
+    def test_a_kanji_word_is_shared_out_over_its_notes(self):
+        self.assertEqual(romanize_notes(["東", "京"], "ja"), ["tou", "kyou"])
+        self.assertEqual(romanize_notes(["東京"], "ja"), ["toukyou"])
+        self.assertEqual(romanize_notes(["時", "々"], "ja"), ["toki", "doki"])
+
+    def test_every_note_of_a_kanji_word_gets_a_syllable(self):
+        self.assertEqual(romanize_notes(["日", "本", "語"], "ja"), ["ni", "hon", "go"])
+        self.assertNotIn("~", romanize_notes(["二", "十", "歳"], "ja"))
+        self.assertNotIn("~", romanize_notes(["大", "丈", "夫"], "ja"))
+
+    def test_a_character_outside_the_bmp_does_not_stop_the_run(self):
+        self.assertEqual(romanize_notes(["愛", "愛", "𠮷"], "ja")[2], "𠮷")
+        self.assertEqual(romanize_notes(["あ", "𠮷", "い"], "ja")[0], "a")
+
+    def test_loan_sounds(self):
+        self.assertEqual(romanize_notes(["シェ", "ジェ", "チェ"], "ja"), ["she", "je", "che"])
+
+    def test_the_particles(self):
+        self.assertEqual(romanize_notes(["私", "は", "君", "を"], "ja")[1::2], ["wa", "wo"])
+        self.assertEqual(romanize_notes(["今", "日", "は"], "ja"), ["kon", "nichi", "wa"])
+        self.assertEqual(romanize_notes(["東京", "へ", "行", "く"], "ja")[1], "e")
+        self.assertEqual(romanize_notes(["は", "な"], "ja"), ["ha", "na"])  # not a particle: the start of a word
+
+    def test_a_song_with_kana_is_japanese_whatever_the_language(self):
+        self.assertEqual(romanize_notes(["私", "が", "て"]), ["watashi", "ga", "te"])
+
+    def test_characters_the_reading_cannot_be_shared_to_get_no_letters_of_another_note(self):
+        self.assertEqual("".join(romanize_notes(["日", "本"], "ja")), "nippon")
+
+    def test_latin_letters_and_punctuation_stay(self):
+        self.assertEqual(romanize_notes(["Oh ", "あ", "、", "~"], "ja"), ["Oh ", "a", "、", "~"])
+
+    def test_a_chart_of_a_japanese_song(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        chart = os.path.join(folder.name, "song.txt")
+        with open(chart, "w", encoding="utf-8") as file:
+            file.write("#TITLE:愛\n: 0 4 5 私\n: 4 4 5 し\n: 8 4 5 て\nE\n")
+        with open(romanized_chart(chart, "ja"), encoding="utf-8") as file:
+            self.assertEqual(file.read().split("\n")[1:4], [": 0 4 5 watashi", ": 4 4 5 shi", ": 8 4 5 te"])
+
+
+# Lyric lines (one character to a note) and their romaji, written by hand to score the readings of
+# pykakasi: the library's Japanese charts are romaji already, with no kanji to read
+JAPANESE_LINES = [
+    ("私は君を愛してる", "watashi wa kimi wo ai shi te ru"),
+    ("夢を見ている", "yume wo mi te i ru"),
+    ("桜が咲く", "sakura ga saku"),
+    ("空を飛びたい", "sora wo tobi ta i"),
+    ("光の中へ", "hikari no naka e"),
+    ("明日はきっと晴れる", "ashita wa kitto hareru"),
+    ("心の奥で", "kokoro no oku de"),
+    ("世界中に", "sekaijuu ni"),
+    ("永遠に続く", "eien ni tsuzuku"),
+    ("あなたに会いたい", "anata ni aitai"),
+    ("涙が止まらない", "namida ga tomaranai"),
+    ("海の向こう", "umi no mukou"),
+    ("風が吹いている", "kaze ga fuite iru"),
+    ("星空の下", "hoshizora no shita"),
+    ("今日も一人", "kyou mo hitori"),
+    ("言葉にできない", "kotoba ni dekinai"),
+    ("手を伸ばして", "te wo nobashite"),
+    ("未来へ", "mirai e"),
+    ("愛している", "ai shite iru"),
+    ("大好きだよ", "daisuki da yo"),
+    ("ありがとう", "arigatou"),
+    ("さよなら", "sayonara"),
+    ("ラーメン食べたい", "raamen tabetai"),
+    ("東京の夜", "toukyou no yoru"),
+    ("友達", "tomodachi"),
+    ("笑顔", "egao"),
+    ("恋をした", "koi wo shita"),
+    ("時間", "jikan"),
+    ("約束", "yakusoku"),
+    ("悲しみ", "kanashimi"),
+    ("歌って", "utatte"),
+    ("走る", "hashiru"),
+    ("強く", "tsuyoku"),
+    ("優しい", "yasashii"),
+    ("一緒に", "issho ni"),
+    ("君がいない", "kimi ga inai"),
+    ("僕たちの", "bokutachi no"),
+    ("夏の日", "natsu no hi"),
+    ("雨の中", "ame no naka"),
+    ("白い雪", "shiroi yuki"),
+]
+
+
+class TestJapaneseReadings(unittest.TestCase):
+    def test_most_of_a_hand_made_sample_of_lines_is_read_right(self):
+        wrong = [text for text, romaji in JAPANESE_LINES
+                 if "".join(romanize_notes(list(text), "ja")) != romaji.replace(" ", "")]
+        # the misses are words pykakasi reads in one way (君 is "kun", 愛し "itoshi", 夏の日 ends "nichi")
+        # and a "は" after a kanji word it takes for part of it (明日は is "ashitaha")
+        self.assertLessEqual(len(wrong), len(JAPANESE_LINES) // 8, wrong)
 
 
 class TestKorean(unittest.TestCase):

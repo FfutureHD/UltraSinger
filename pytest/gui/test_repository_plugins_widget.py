@@ -386,6 +386,8 @@ class TestSettingsInfo(unittest.TestCase):
         self.assertIn("  Repository plugins:       owner/repo\n",
                       self._info(segmentation_model_repo="owner/repo/models/v2.pt", repository_plugins=True))
         self.assertIn("  Repository plugins:       no repository set\n", self._info(repository_plugins=True))
+        self.assertIn("  Repository plugins:       no repository set\n",
+                      self._info(repository_plugins=True, pitch_context_model_repo="other/models/pc.npz"))
 
     def test_the_commit_of_the_plugins(self):
         values = dict(segmentation_model_repo="owner/repo@v1.2", repository_plugins=True)
@@ -396,8 +398,6 @@ class TestSettingsInfo(unittest.TestCase):
         self.assertIn("  Plugins commit:           not looked up", self._info(**values))
         self.assertNotIn("Plugins commit", self._info(segmentation_model_repo="owner/repo"))
         self.assertNotIn("Plugins commit", self._info(repository_plugins=True))
-        self.assertIn("  Repository plugins:       no repository set\n",
-                      self._info(repository_plugins=True, pitch_context_model_repo="other/models/pc.npz"))
 
     def test_the_pitch_context_model_of_the_repository(self):
         info = self._info(segmentation_model_repo="owner/repo", pitch_context="strong")

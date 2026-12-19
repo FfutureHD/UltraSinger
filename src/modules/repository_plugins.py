@@ -482,7 +482,6 @@ def _sync(owner: str, repo: str, token: str | None, root: Path, cached: bool = T
     name = f"{owner}/{repo}"
     try:
         commit = repository.commit_of(owner, repo, ref, token)
-        _commits[name + (f"@{ref}" if ref else "")] = commit
         if ref:
             print(f"{ULTRASINGER_HEAD} Plugins from {blue_highlighted(f'{name}@{ref}')} at commit "
                   f"{blue_highlighted(commit[:12])}")
@@ -510,8 +509,11 @@ def _sync(owner: str, repo: str, token: str | None, root: Path, cached: bool = T
             _remove_leftovers(root)
             if not _is_up_to_date(root, {file.path: file.sha for file in files}, noted=False):
                 _publish(owner, repo, token, root, files)
-        return _own_copy(owner, repo, token, root, {file.path: (file.sha, file.size) for file in files},
-                         download=True, noted=False)
+        own = _own_copy(owner, repo, token, root, {file.path: (file.sha, file.size) for file in files},
+                        download=True, noted=False)
+        # (only the plugins that were taken from this commit are told to be)
+        _commits[name + (f"@{ref}" if ref else "")] = commit
+        return own
     except UnusableFolder as e:
         print(f"{ULTRASINGER_HEAD} {gold_highlighted('Warning:')} the plugins folder of {name} is not used: {e}")
         return None
@@ -548,8 +550,9 @@ _commits: dict[str, str] = {}
 
 def plugins_commit(spec: str | None) -> str | None:
     """The commit this run took the plugins of the repository ``spec`` from;
-    None when it did not (no plugins, or the repository could not be asked
-    and the cached copy was used)."""
+    None when it did not (no plugins, or the plugins of the cached copy,
+    which may be of an earlier commit, because the repository could not be
+    asked or read)."""
     return _commits.get(repository.pinned_repository_of(spec) or "")
 
 

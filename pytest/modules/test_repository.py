@@ -1829,7 +1829,7 @@ class TestRepositoryRef:
         assert repository.pinned_repository_of("owner/repo/m.pt") == "owner/repo"
         assert repository.pinned_repository_of("not a repository") is None
 
-    def test_an_empty_reference_is_none(self):
+    def test_an_empty_reference_is_no_reference(self):
         with pytest.raises(ValueError):
             repository.parse_repo_ref("owner/repo@", "seg.pt")
 
@@ -1889,6 +1889,27 @@ class TestRepositoryRef:
         assert rp.plugins_commit("owner/repo@v1/models/v2.pt") == self.COMMIT
         assert rp.repository_plugins_folder("owner/repo") is not None
         assert rp.plugins_commit("owner/repo") == repo.head
+
+    def test_no_commit_is_told_for_plugins_that_were_not_taken_from_it(self, repo, tmp_path, monkeypatch):
+        repo.files = dict(self.FILES)
+        repo.refs["v1"] = self.COMMIT
+        rp.sync_plugins("owner/repo@v1", cache=tmp_path)
+        repo.refs["v1"] = "d" * 40
+        real = repo.urlopen
+
+        def urlopen(req, timeout=None):
+            if "/contents/plugins" in req.full_url:
+                raise urllib.error.URLError("the folder cannot be read")
+            return real(req, timeout)
+
+        monkeypatch.setattr(repository.urllib.request, "urlopen", urlopen)
+        assert rp.sync_plugins("owner/repo@v1", cache=tmp_path) is not None  # the cached copy
+        assert rp.plugins_commit("owner/repo@v1") == self.COMMIT  # that of the run before, not "d" * 40
+
+    def test_no_commit_is_told_for_a_repository_without_plugins(self, repo, tmp_path):
+        repo.files = {"segmentation.pt": b"SEG"}
+        assert rp.sync_plugins("owner/repo", cache=tmp_path) is None
+        assert rp.plugins_commit("owner/repo") is None
 
     def test_a_reference_the_repository_does_not_know(self, repo, tmp_path, capsys):
         repo.files = dict(self.FILES)

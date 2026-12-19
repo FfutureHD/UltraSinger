@@ -822,7 +822,7 @@ def _chart_confidence_model_name(settings: Settings) -> str | None:
 
     if settings.chart_confidence_model:
         return os.path.basename(settings.chart_confidence_model)
-    repo = _model_repository(settings)
+    repo = _model_repository_pinned(settings)
     return f"repository {repo}/{DEFAULT_MODEL_FILE}" if repo else None
 
 
@@ -856,7 +856,7 @@ def _chart_confidence(process_data: ProcessData, settings: Settings, ultrastar_f
     """
     if not settings.chart_confidence:
         return None
-    repo = _model_repository(settings)
+    repo = _model_repository_pinned(settings)
     if not settings.chart_confidence_model and not (settings.segmentation_model or repo):
         return None
     not_rated = "the chart is not rated"
@@ -1422,7 +1422,7 @@ def _write_settings_info_file(
                     from modules.repository_plugins import plugins_commit
 
                     f.write(f"  Plugins commit:           "
-                            f"{plugins_commit(_model_repository_pinned(settings)) or 'not looked up (cached copy or no lookup)'}\n")
+                            f"{plugins_commit(_model_repository_pinned(settings)) or 'not looked up'}\n")
             else:
                 f.write("  Repository plugins:       off\n")
             if lyrics_lookup_result is not None:

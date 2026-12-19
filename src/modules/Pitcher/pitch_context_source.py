@@ -31,7 +31,8 @@ def describe(spec: str) -> str:
     """``owner/repo/path`` of the model a reference names (the reference
     itself when it is none)."""
     try:
-        return "/".join(repository.parse_repo_spec(spec, DEFAULT_MODEL_FILE))
+        owner, repo, path, ref = repository.parse_repo_ref(spec, DEFAULT_MODEL_FILE)
+        return f"{owner}/{repo}{'@' + ref if ref else ''}/{path}"
     except ValueError:
         return spec
 

@@ -57,7 +57,12 @@ one CPU core), so the jobs start a minute apart, at different stages.
   started, as if it had the GPU to itself, not by what the other jobs hold at
   that moment. Whisper transcribes at a batch size of 8 (unless `--args` gives
   `--whisper_batch_size`): a smaller batch takes longer but finds the same
-  words, and the default of 16 would take memory from the other jobs.
+  words, and the default of 16 would take memory from the other jobs (a run
+  with `--force_cpu` keeps it). The memory a job takes as free is that of the
+  run's start less about 0.5 GB for its CUDA context, close to what a
+  conversion alone would find: a song right at one of the limits may still
+  choose otherwise. A job whose alignment runs out of memory aligns in pieces,
+  and its `log.txt` says so.
 * **A job starts only when the memory holds it.** Each job reserves its peak
   for as long as it runs, as the others take theirs later: about 7 GB of GPU
   memory, more for a song longer than about 5 minutes (the alignment over the
@@ -108,8 +113,8 @@ label of the names is checked before any GPU time is spent.
 * `run` refuses to start while more than `--max-gpu-used` percent (default 50)
   of the GPU's memory is in use, then runs `convert` and `evaluate` under the
   label and `compare` against `--baseline`. `--count N` takes the first N songs
-  of the set, `--args` and `--jobs` are passed on to `convert`. `convert` is resumable: run
-  the same command again after an interrupted session. Use a new label for a
+  of the set, `--args` and `--jobs` are passed on to `convert`. `convert` is
+  resumable: run the same command again after an interrupted session. Use a new label for a
   different number of songs: `evaluate` reports every song that has a result
   under the label. The comparison with `--baseline` (checked before any GPU
   time is spent) is printed and saved as `<set>-<baseline>-vs-<label>.txt`.

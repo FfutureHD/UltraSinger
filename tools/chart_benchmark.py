@@ -156,6 +156,7 @@ import random
 import re
 import shlex
 import shutil
+import signal
 import statistics
 import subprocess
 import sys
@@ -1316,6 +1317,11 @@ def convert_song(song: dict, run_dir: Path, extra_args: list[str], python: str,
         stderr = _as_text(exc.stderr) + f"\nTIMEOUT after {timeout_s} s\n"
     log = re.sub(r"\x1b\[[0-9;]*m", "", _as_text(stdout) + _as_text(stderr))
     (run_dir / "log.txt").write_text(log, encoding="utf-8")
+    if returncode in (-signal.SIGINT, -signal.SIGTERM):
+        # Stopped (Ctrl-C reaches the conversions of a parallel run while their
+        # threads go on): no result, so that a resumed run converts it. One the
+        # system killed (out of memory) is a failed conversion.
+        raise KeyboardInterrupt(f"{song['id']}: conversion stopped by signal {-returncode}")
     txt = _song_output_txt(out) if out.exists() and not timed_out else None
     result = {"returncode": returncode, "seconds": round(time.time() - t0),
               "txt": str(txt) if txt else None, "timed_out": timed_out,
@@ -1397,8 +1403,8 @@ def available_ram_gib() -> float | None:
 
 
 def parallel_args(extra: list[str]) -> list[str]:
-    """The UltraSinger arguments of a parallel run: Whisper at batch size
-    PARALLEL_WHISPER_BATCH, unless the arguments give one."""
+    """The UltraSinger arguments of a parallel run on the GPU: Whisper at batch
+    size PARALLEL_WHISPER_BATCH, unless the arguments give one."""
     if any(a.split("=", 1)[0] == "--whisper_batch_size" for a in extra):
         return extra
     return [*extra, "--whisper_batch_size", str(PARALLEL_WHISPER_BATCH)]
@@ -1449,6 +1455,7 @@ def record_conversion(label_dir: Path, entry: dict) -> None:
 
 
 def load_conversions(label_dir: Path) -> list[dict]:
+    """The ``convert`` sessions of a label (see ``record_conversion``); none when not readable."""
     try:
         sessions = json.loads((label_dir / "convert.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -1618,7 +1625,7 @@ def format_summary_md(label: str, summary: dict, rows: list[dict], conversions: 
              f"failed: {summary['songs_failed']})", ""]
     # Per-song times of a parallel run do not compare with a serial one's: the run's own
     for c in conversions or []:
-        lines.append(f"Converted: {c.get('songs')} songs with {c.get('jobs')} "
+        lines.append(f"Converted: {c.get('songs')} song{'s' if c.get('songs') != 1 else ''} with {c.get('jobs')} "
                      f"job{'s' if c.get('jobs') != 1 else ''} in {c.get('seconds')} s")
     if conversions:
         lines.append("")
@@ -1848,11 +1855,13 @@ def cmd_convert(args) -> int:
         for job in todo:
             report(job, convert(job))
     else:
-        extra = parallel_args(extra)
+        if "--force_cpu" not in extra:
+            extra = parallel_args(extra)
         for job in todo:
             if job not in new:  # converted before: its result is read back
                 report(job, convert(job))
-        _convert_in_parallel(new, args.jobs, extra, convert, report)
+        if new:
+            _convert_in_parallel(new, args.jobs, extra, convert, report)
     if new:
         record_conversion(workdir / "runs" / label, {"jobs": args.jobs, "songs": len(new),
                                                      "seconds": round(time.time() - t0)})

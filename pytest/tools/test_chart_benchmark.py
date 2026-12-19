@@ -858,7 +858,7 @@ class TestParallelJobs:
     def _job(index, gpu_gib=7.0):
         return cb.Job(index, {"id": f"song_{index:03d}"}, None, gpu_gib)
 
-    def _run(self, jobs, workers, gpu_budget=None, ram_budget=None, stagger_s=0.0):
+    def _run(self, jobs, workers, gpu_budget=None, ram_budget=None, stagger_s=0.02):
         """Run the jobs, each until the test lets it end; the order of starts and ends."""
         events, lock = [], threading.Lock()
         release = {job.index: threading.Event() for job in jobs}
@@ -1009,7 +1009,25 @@ class TestParallelJobs:
 
     def test_on_the_cpu_no_gpu_memory_is_needed(self, tmp_path, monkeypatch):
         seen = self._convert(monkeypatch, self._work(tmp_path), "--jobs", "2", "--args", "--force_cpu", gpu=None)
-        assert len(seen) == 3 and all(free is None for _, _, free in seen)
+        # Nor is Whisper's batch size made smaller
+        assert len(seen) == 3 and all(free is None and args == ["--force_cpu"] for _, args, free in seen)
+
+    def test_nothing_left_to_convert_reads_no_gpu(self, tmp_path, monkeypatch):
+        work = self._work(tmp_path)
+        self._convert(monkeypatch, work)
+        assert len(self._convert(monkeypatch, work, "--jobs", "2", gpu=None)) == 3  # read back, not refused
+
+    def test_a_conversion_stopped_by_a_signal_leaves_no_result(self, tmp_path, monkeypatch):
+        # Ctrl-C stops the conversions of a parallel run while their threads go on: a resumed run converts them
+        monkeypatch.setattr(cb.subprocess, "run", lambda cmd, **kwargs: cb.subprocess.CompletedProcess(cmd, -2, "", ""))
+        song = {"id": "song_001", "media": str(tmp_path / "a.mp3"), "audio": str(tmp_path / "a.mp3")}
+        (tmp_path / "a.mp3").write_bytes(b"x")
+        with pytest.raises(KeyboardInterrupt):
+            cb.convert_song(song, tmp_path / "run", [], "python")
+        assert not (tmp_path / "run" / "result.json").exists()
+        # Killed by the system (out of memory): failed, the run goes on
+        monkeypatch.setattr(cb.subprocess, "run", lambda cmd, **kwargs: cb.subprocess.CompletedProcess(cmd, -9, "", ""))
+        assert cb.convert_song(song, tmp_path / "run", [], "python")["returncode"] == -9
 
     def test_refused_without_the_free_gpu_memory(self, tmp_path, monkeypatch):
         with pytest.raises(SystemExit, match="nvidia-smi"):
@@ -1023,7 +1041,7 @@ class TestParallelJobs:
         summary = cb.summarize([])
         md = cb.format_summary_md("base", summary, [], [{"jobs": 3, "songs": 99, "seconds": 6000},
                                                          {"jobs": 1, "songs": 1, "seconds": 150}])
-        assert "Converted: 99 songs with 3 jobs in 6000 s" in md and "Converted: 1 songs with 1 job in" in md
+        assert "Converted: 99 songs with 3 jobs in 6000 s" in md and "Converted: 1 song with 1 job in" in md
         assert "Converted" not in cb.format_summary_md("base", summary, [])
 
     def test_ram_is_read(self):

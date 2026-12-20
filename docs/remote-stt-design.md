@@ -1,8 +1,11 @@
 # Design: Remote (Cloud) Speech-to-Text as a Whisper Alternative
 
-Status: draft / RFC
-Author: agent-assisted design pass
-Scope: design only — no implementation in this document
+Status: implemented, still experimental (it stays off by default; whether it
+leaves `experimental-features.md` is the owner's decision, N3). §1-§7 are the
+original design; where the built feature differs, the section says so, and §8
+describes the hosted multimodal model. The user-facing description is
+[experimental-features.md](experimental-features.md#remote-speech-to-text---remote_stt),
+the options are in [cli-reference.md](cli-reference.md).
 
 ## 1. Motivation
 
@@ -161,6 +164,12 @@ dataclass and stored in the system keyring under
 `llm_api_key_{id}` (loaded/saved in `preferences_tab.py:203-206, 286-289`,
 via `src/gui/secrets.py`).
 
+Built: neither option. The GUI's Remote Speech-to-Text card (Settings tab) has
+its own provider, base URL, model and key fields; the key of each provider is
+a keyring entry of its own (`remote_stt_api_key`, `remote_stt_gemini_api_key`,
+see §8.2), so a key stored for one provider is never sent to another's host.
+The LLM providers list stays as it was. The original proposal follows.
+
 Proposal: extend this same structure rather than fork a parallel one, since
 an STT provider and an LLM-correction provider are the same shape (base URL
 + model + keyring-backed key). Two options, in order of preference:
@@ -223,6 +232,12 @@ discovered via API error:
 ## 5. Settings / CLI / GUI Sketch
 
 ### 5.1 Settings fields (`src/Settings.py`)
+
+(Sketch of the design; the built fields are `remote_stt`, `remote_stt_provider`,
+`remote_stt_api_base_url`, `remote_stt_api_key`, `remote_stt_model`,
+`remote_stt_timeout`, `remote_stt_retry_*` and the `remote_stt_gemini_*` ones
+of §8; the environment variables are `ULTRASINGER_REMOTE_STT_API_KEY` and
+`ULTRASINGER_REMOTE_STT_GEMINI_API_KEY`.)
 
 Mirroring the existing `llm_*` block (`Settings.py:103-109`):
 
@@ -290,52 +305,25 @@ consistent with existing fallback messages like
 `UltraSinger.py:360-362`) so the user understands why local Whisper ran
 despite having remote STT configured.
 
-## 6. Open Questions for the Maintainer
+## 6. Open Questions for the Maintainer (as decided in the built feature)
 
-1. **Languages**: Whisper-based remote endpoints (Groq, OpenAI) support the
-   same language set as local Whisper large-v3, but quality per language
-   is unverified for remote — should remote STT be restricted to the
-   `CORE_LANGUAGES` set (`language_constants.py`) the same way low-
-   confidence language detection already falls back to English
-   (`Whisper.py:80-88`), or offered unconditionally?
-2. **Cost/privacy disclosure in the UI**: should enabling remote STT show
-   an explicit one-time warning ("your song's audio will be uploaded to
-   \<provider\>") the way there should probably be one for `--llm_correct`
-   sending lyric text off-device? Should the settings-info file
-   (`UltraSinger.py:960` area) record that a given run used remote STT, for
-   user auditability?
-3. **Chunking long songs**: v1 proposes fail-open to local Whisper when a
-   song exceeds the provider's upload size limit (§4.4) instead of
-   client-side chunking + reassembly. Is that acceptable, or is chunking
-   (e.g. split at silence, transcribe segments, concatenate text in order)
-   a v1 requirement given how common >20 min recordings (live albums,
-   medleys) might be for this tool's users?
-4. **Third-party data handling**: audio leaves the user's machine. Do we
-   need an explicit README/GUI disclosure of which provider(s) are
-   supported and pointers to their data-retention policies, similar to
-   how `--llm_correct` already documents its provider recommendations in
-   the experimental-features docs?
-5. **Provider-list unification (Option A vs B, §4.2)**: does the
-   maintainer want STT and LLM-correction providers to genuinely share one
-   list (simpler UI, implies same key works for both) or be kept separate
-   in case some users want a Groq key for STT only, or an OpenAI key for
-   chat only, without cross-wiring?
-
-## 7. Effort Estimate (person-hours)
-
-| Work package | Estimate |
-|---|---|
-| `remote_stt.py` module (multipart upload, response parsing, size/timeout guards, unit tests) | 6-8 h |
-| `Settings.py` fields + CLI flags + getopt wiring + settings-info dump | 2-3 h |
-| Pipeline wiring in `RunUltraSinger()` (fallback ordering, language handling, fail-open, `transcribed_data` rebuild akin to `UltraSinger.py:350-359`) | 3-4 h |
-| `LLMProvider` extension (Option A) + keyring reuse verification | 2-3 h |
-| GUI: Preferences provider-form field, Settings tab toggle + provider/model picker, `ultrasinger_runner.py` flag pass-through | 4-6 h |
-| Tests (unit: remote_stt module with mocked HTTP; integration: fallback ordering with monkeypatched provider) | 4-6 h |
-| Docs (experimental-features README section, CLI help text in `common_print.py`) | 1-2 h |
-| **Total** | **22-32 h** |
-
-This excludes time spent resolving the Open Questions in §6, which may
-change scope (e.g. chunking support would add roughly 6-10 h on its own).
+1. **Languages**: offered unconditionally; the language of the song is
+   detected locally first (as for LRCLIB lyrics), and the local aligner needs
+   an alignment model for it. Not restricted to `CORE_LANGUAGES`.
+2. **Cost/privacy disclosure**: the CLI prints at the start which service the
+   audio goes to (`_print_remote_stt_option`), the GUI's help says when audio
+   leaves the machine, `experimental-features.md` has a privacy note, and the
+   settings info file records the provider, model and whether its text made
+   the notes.
+3. **Chunking long songs**: the hosted multimodal model is asked in pieces
+   (§8.4); the OpenAI-compatible provider fails open to the local
+   transcription above the provider's upload limit (§4.4).
+4. **Third-party data handling**: `experimental-features.md` tells that the
+   audio goes to a third party and to read the provider's retention policy.
+   Free tiers of hosted models may use submitted audio to improve their
+   products: use a paid key for songs you want kept private.
+5. **Provider-list unification**: not unified; each provider has its own key
+   (§4.2, §8.2).
 
 ## 8. A Hosted Multimodal Model as the Provider (`--remote_stt_provider gemini`)
 

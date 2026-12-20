@@ -210,8 +210,9 @@ def _speaker_of(ms: MidiSegment, turns: list[SpeakerTurn]) -> str | None:
 
 def assign_parts(midi_segments: list[MidiSegment], turns: list[SpeakerTurn],
                  min_share: float = MIN_PART_SHARE) -> DuetResult:
-    """Sets ``part`` of the notes from the turns of the speakers: the speaker of the
-    first note is part 1. The notes stay one part (all 1) when the turns have
+    """Sets ``part`` of the notes from the turns of the speakers: the speaker who sings
+    most is part 1 (as in the charts of the library, whose first part is the main
+    voice), the one of the first note when both sing as much. The notes stay one part (all 1) when the turns have
     fewer than two speakers, or one of the two sings less than ``min_share`` of the
     sung time."""
     notes = [ms for ms in midi_segments if not ms.no_lyrics] or list(midi_segments)
@@ -222,7 +223,14 @@ def assign_parts(midi_segments: list[MidiSegment], turns: list[SpeakerTurn],
     if len(found) < 2:
         return DuetResult("", 1, {1: 1.0}, "only one singer was found")
     order = sorted(range(len(notes)), key=lambda i: notes[i].start)
+    time_of = {s: 0.0 for s in found}
+    for note, s in zip(notes, speakers):
+        if s:
+            time_of[s] += note.end - note.start
     first = next(speakers[i] for i in order if speakers[i])
+    main = max(time_of.values())
+    if time_of[first] < main:
+        first = max(found, key=lambda s: (time_of[s], s == first))
     parts = [None if s is None else (1 if s == first else 2) for s in speakers]
     # A note with no speaker takes the part of the note before it; a short note
     # between two notes of the other part is a wrong cut of the turns

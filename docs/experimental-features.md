@@ -337,7 +337,7 @@ Disabled by default, since it changes the in-game score distribution.
 
 ### Duet (`--duet`)
 
-A chart has two parts at most (`P1` and `P2` of the UltraStar format), so a duet is a chart of two parts, one for each singer. With this option the singers of the vocal stem are told apart and the notes of the second singer are written as part 2; the singer of the first note is part 1. Without it a duet is a chart of one part.
+A chart has two parts at most (`P1` and `P2` of the UltraStar format), so a duet is a chart of two parts, one for each singer. With this option the singers of the vocal stem are told apart and the notes of the second singer are written as part 2; the singer with most singing is part 1 (the one of the first note when both sing as much). Without it a duet is a chart of one part.
 
 The singers are found by the speaker diarization of pyannote (`pyannote/speaker-diarization-community-1`, which comes with WhisperX). Its model is free but gated: accept its terms once at huggingface.co/pyannote/speaker-diarization-community-1, create a read token at huggingface.co/settings/tokens, and give it as `HF_TOKEN` (or `huggingface-cli login`, or `--hf_token`; the environment keeps it out of the process list). Without a token, or when the model cannot be loaded, the timbre of the notes is clustered into two voices instead, which tells two voices apart less reliably (two singers of a voice type alike, and a song of one singer that the clustering may split). A note goes to the singer that sings most of it; a short note between two notes of the other part counts as a wrong cut. The song stays a chart of one part when only one singer is found, or the second sings less than 10% of the sung time.
 

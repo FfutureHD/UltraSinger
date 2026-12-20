@@ -833,7 +833,7 @@ OPTIONS: tuple[Option, ...] = (
         Option("--duet", "duet", gui=GuiMapping("duet"),
                help=(
             "Tell the singers of a duet apart: the notes of the second singer are written\n"
-            "as part P2 of the chart, the others as P1. The speaker diarization of pyannote\n"
+            "as part P2 of the chart, the main singer as P1. The speaker diarization of pyannote\n"
             "finds the singers (its model needs a free Hugging Face token, see --hf_token);\n"
             "without a token the timbre of the notes is clustered, which tells two voices\n"
             "apart less reliably. More than two voices are grouped into the two parts; choirs\n"

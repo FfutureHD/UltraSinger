@@ -17,7 +17,13 @@ def _notes(spans):
 
 
 class TestAssignParts(unittest.TestCase):
-    def test_the_speaker_of_the_first_note_is_part_one(self):
+    def test_the_speaker_who_sings_most_is_part_one(self):
+        notes = _notes([(0, 1), (1, 4), (4, 5), (5, 8)])
+        turns = [SpeakerTurn(0, 1, "B"), SpeakerTurn(1, 4, "A"), SpeakerTurn(4, 5, "B"), SpeakerTurn(5, 8, "A")]
+        assign_parts(notes, turns)
+        self.assertEqual([n.part for n in notes], [2, 1, 2, 1])
+
+    def test_with_as_much_singing_each_the_speaker_of_the_first_note_is_part_one(self):
         notes = _notes([(0, 1), (1, 2), (2, 3), (3, 4)])
         turns = [SpeakerTurn(0, 1, "B"), SpeakerTurn(1, 2, "A"), SpeakerTurn(2, 3, "B"), SpeakerTurn(3, 4, "A")]
         result = assign_parts(notes, turns)
@@ -50,9 +56,9 @@ class TestAssignParts(unittest.TestCase):
         self.assertIn("second singer", result.note)
 
     def test_a_short_note_between_two_of_the_other_part_is_a_wrong_cut(self):
-        notes = _notes([(0, 2), (2, 2.2), (2.2, 4), (4, 6), (6, 8)])
-        turns = [SpeakerTurn(0, 2, "A"), SpeakerTurn(2, 2.2, "B"), SpeakerTurn(2.2, 4, "A"),
-                 SpeakerTurn(4, 8, "B")]
+        notes = _notes([(0, 4), (4, 4.2), (4.2, 6), (6, 8), (8, 9)])
+        turns = [SpeakerTurn(0, 4, "A"), SpeakerTurn(4, 4.2, "B"), SpeakerTurn(4.2, 6, "A"),
+                 SpeakerTurn(6, 9, "B")]
         assign_parts(notes, turns)
         self.assertEqual([n.part for n in notes], [1, 1, 1, 2, 2])
 

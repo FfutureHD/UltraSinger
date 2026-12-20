@@ -7,7 +7,8 @@ _Not all options working now!_
     [opt]
     -h      This help text.
     -i      Ultrastar.txt
-            audio/video like .mp3, .mp4, .wav, video platform link
+            audio/video like .mp3, .mp4, .wav, video platform link,
+            Deezer track link (audio from YouTube Music or YouTube)
     -o      Output folder
 
     [mode]

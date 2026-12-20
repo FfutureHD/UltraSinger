@@ -1,0 +1,502 @@
+"""Tests for streaming_platform.py. The answers of Deezer and the searches are
+made-up songs replayed from here: no test goes online."""
+
+import contextlib
+import io
+import json
+import unittest
+import urllib.error
+import urllib.request
+from unittest.mock import MagicMock, patch
+
+import yt_dlp
+
+from src.modules.Audio import streaming_platform as sp
+from modules.errors import InputError
+from src.modules.musicbrainz_client import SongInfo
+
+
+def _answer(body):
+    """What ``urlopen`` returns: a context manager with a readable body."""
+    response = MagicMock()
+    response.read.return_value = json.dumps(body).encode("utf-8")
+    response.__enter__.return_value = response
+    return response
+
+
+def _track(**changes):
+    values = dict(id=1, artist="Test Band", title="Blue Harbour (Remastered 2011)", title_short="Blue Harbour",
+                  duration=200.0, isrc="XX1234500001", cover_url="https://cdn.invalid/cover.jpg",
+                  release_date="2011-05-01", artists=["Test Band"])
+    values.update(changes)
+    return sp.DeezerTrack(**values)
+
+
+def _info(**changes):
+    values = dict(title="Blue Harbour", artist="Test Band", track="Blue Harbour", channel="Test Band - Topic",
+                  duration=201)
+    values.update(changes)
+    return values
+
+
+class TestDeezerTrackId(unittest.TestCase):
+    def test_links_of_a_track(self):
+        for link in ("https://www.deezer.com/track/42", "https://deezer.com/track/42",
+                     "https://www.deezer.com/en/track/42", "http://www.deezer.com/fr/track/42/",
+                     "https://www.deezer.com/pt-br/track/42?utm_source=deezer&utm_medium=web",
+                     "  https://WWW.DEEZER.COM/track/42  "):
+            with self.subTest(link=link):
+                self.assertEqual(sp.deezer_track_id(link), 42)
+
+    def test_only_deezer_hosts(self):
+        for link in ("https://example.invalid/track/42", "https://deezer.com.example.invalid/track/42",
+                     "https://example.invalid/?u=https://www.deezer.com/track/42"):
+            with self.subTest(link=link), self.assertRaisesRegex(InputError, "no link of a Deezer track"):
+                sp.deezer_track_id(link)
+
+    def test_not_a_track(self):
+        for link, kind in (("https://www.deezer.com/en/artist/27", "artist"),
+                           ("https://www.deezer.com/show/9", "show"),
+                           ("https://www.deezer.com/episode/9", "episode"),
+                           ("https://www.deezer.com/en/podcast/9", "podcast")):
+            with self.subTest(link=link), self.assertRaisesRegex(InputError, f"Deezer {kind} cannot"):
+                sp.deezer_track_id(link)
+
+    def test_album_and_playlist_ask_for_one_track(self):
+        for link, kind in (("https://www.deezer.com/en/album/5", "album"),
+                           ("https://www.deezer.com/playlist/5", "playlist")):
+            with self.subTest(link=link), self.assertRaisesRegex(InputError, f"is a Deezer {kind}"):
+                sp.deezer_track_id(link)
+
+    def test_firebase_links_end_with_an_error(self):
+        for link in ("https://deezer.page.link/abc", "https://dzr.page.link/abc"):
+            with self.subTest(link=link), patch.object(sp, "_resolved", side_effect=AssertionError("no request")), \
+                    self.assertRaisesRegex(InputError, "no longer works"):
+                sp.deezer_track_id(link)
+
+    @staticmethod
+    def _opener(target=None, error=None):
+        response = MagicMock()
+        response.geturl.return_value = target
+        response.__enter__.return_value = response
+        opener = MagicMock()
+        opener.open.side_effect = error
+        if not error:
+            opener.open.return_value = response
+        return opener
+
+    def test_short_link_is_resolved(self):
+        opener = self._opener("https://www.deezer.com/en/track/7?utm=x")
+        with patch.object(sp.urllib.request, "build_opener", return_value=opener):
+            self.assertEqual(sp.deezer_track_id("https://link.deezer.com/s/abc"), 7)
+        self.assertEqual(opener.open.call_args.args[0].full_url, "https://link.deezer.com/s/abc")
+
+    def test_short_link_that_leads_elsewhere_is_refused(self):
+        for target in ("https://www.deezer.com/deezer-links-404", "https://example.invalid/track/7"):
+            with self.subTest(target=target), \
+                    patch.object(sp.urllib.request, "build_opener", return_value=self._opener(target)), \
+                    self.assertRaises(InputError):
+                sp.deezer_track_id("https://link.deezer.com/s/abc")
+
+    def test_short_link_that_serves_a_page_is_told_so(self):
+        with patch.object(sp.urllib.request, "build_opener",
+                          return_value=self._opener("https://link.deezer.com/s/abc")), \
+                self.assertRaisesRegex(InputError, "does not lead to a track"):
+            sp.deezer_track_id("https://link.deezer.com/s/abc")
+
+    def test_short_link_that_cannot_be_opened(self):
+        with patch.object(sp.urllib.request, "build_opener",
+                          return_value=self._opener(error=urllib.error.URLError("offline"))), \
+                self.assertRaisesRegex(InputError, "cannot be opened"):
+            sp.deezer_track_id("https://link.deezer.com/s/abc")
+
+    def test_redirects_only_to_deezer(self):
+        handler = sp._DeezerRedirects()
+        request = urllib.request.Request("https://link.deezer.com/s/abc")
+        with self.assertRaisesRegex(urllib.error.URLError, "not to Deezer"):
+            handler.redirect_request(request, None, 302, "Found", {}, "https://example.invalid/x")
+        self.assertIsNotNone(handler.redirect_request(request, None, 302, "Found", {},
+                                                      "https://www.deezer.com/track/1"))
+
+    def test_input_that_cannot_be_parsed_is_no_deezer_link(self):
+        self.assertFalse(sp.is_streaming_link("http://[abc"))
+
+    def test_is_streaming_link(self):
+        for link in ("https://www.deezer.com/track/1", "https://link.deezer.com/s/a", "https://deezer.page.link/x",
+                     "https://www.deezer.com/en/album/1"):
+            with self.subTest(link=link):
+                self.assertTrue(sp.is_streaming_link(link))
+        for link in ("https://www.youtube.com/watch?v=1", "https://example.invalid/deezer.com/track/1", "song.mp3"):
+            with self.subTest(link=link):
+                self.assertFalse(sp.is_streaming_link(link))
+
+
+class TestGetJson(unittest.TestCase):
+    def _get(self, answers):
+        opener = MagicMock(side_effect=answers)
+        sleeps = []
+        result = sp._get_json("https://api.invalid/track/1", opener=opener, sleep=sleeps.append)
+        return result, opener, sleeps
+
+    def test_answer(self):
+        result, opener, sleeps = self._get([_answer({"id": 1})])
+        self.assertEqual(result, {"id": 1})
+        self.assertEqual(sleeps, [])
+
+    def test_no_data_is_an_error_of_the_input(self):
+        with self.assertRaisesRegex(InputError, "no such track"):
+            self._get([_answer({"error": {"type": "DataException", "message": "no data", "code": 800}})])
+
+    def test_quota_error_is_tried_again(self):
+        quota = {"error": {"type": "Exception", "message": "Quota limit exceeded", "code": 4}}
+        result, opener, sleeps = self._get([_answer(quota), _answer({"id": 1})])
+        self.assertEqual(result, {"id": 1})
+        self.assertEqual(opener.call_count, 2)
+        self.assertEqual(len(sleeps), 1)
+
+    def test_quota_error_for_good_ends_with_an_error(self):
+        quota = {"error": {"type": "Exception", "message": "Quota limit exceeded", "code": 4}}
+        with self.assertRaisesRegex(InputError, "does not answer"):
+            self._get([_answer(quota)] * (sp._MAX_RETRIES + 1))
+
+    def test_busy_server_is_tried_again(self):
+        busy = urllib.error.HTTPError("https://api.invalid", 503, "busy", None, None)
+        result, _, _ = self._get([busy, _answer({"id": 1})])
+        self.assertEqual(result, {"id": 1})
+
+    def test_other_error_of_the_server_is_not(self):
+        gone = urllib.error.HTTPError("https://api.invalid", 404, "gone", None, None)
+        with self.assertRaisesRegex(InputError, "HTTP 404"):
+            self._get([gone])
+
+    def test_unknown_error_object(self):
+        with self.assertRaisesRegex(InputError, "refused"):
+            self._get([_answer({"error": {"message": "bad", "code": 999}})])
+
+    def test_an_answer_that_is_no_object_is_tried_again_and_refused(self):
+        with self.assertRaisesRegex(InputError, "does not answer"):
+            self._get([_answer([1, 2])] * (sp._MAX_RETRIES + 1))
+
+    def test_an_error_that_is_no_object(self):
+        with self.assertRaisesRegex(InputError, "refused"):
+            self._get([_answer({"error": "boom"})])
+
+    def test_a_cut_off_answer_is_tried_again(self):
+        result, _, _ = self._get([sp.http.client.IncompleteRead(b""), _answer({"id": 3})])
+        self.assertEqual(result, {"id": 3})
+
+    def test_dropped_connection_is_tried_again(self):
+        result, _, _ = self._get([urllib.error.URLError("reset"), _answer({"id": 2})])
+        self.assertEqual(result, {"id": 2})
+
+
+class TestGetDeezerTrack(unittest.TestCase):
+    _DATA = {
+        "id": 5, "title": "Blue Harbour (Remastered 2011)", "title_short": "Blue Harbour", "isrc": "xx1234500001",
+        "duration": 200, "release_date": "2011-05-01",
+        "artist": {"name": "Test Band"},
+        "contributors": [{"name": "Test Band"}, {"name": "Guest Singer"}],
+        "album": {"cover_xl": "https://cdn.invalid/xl.jpg", "cover_big": "https://cdn.invalid/big.jpg",
+                  "release_date": "2012-01-01"},
+    }
+
+    def test_fields(self):
+        with patch.object(sp, "_get_json", return_value=dict(self._DATA)) as get:
+            track = sp.get_deezer_track(5)
+        self.assertEqual(get.call_args.args[0], "https://api.deezer.com/track/5")
+        self.assertEqual((track.artist, track.title_short, track.duration, track.isrc),
+                         ("Test Band", "Blue Harbour", 200.0, "XX1234500001"))
+        self.assertEqual(track.title, "Blue Harbour (Remastered 2011)")
+        self.assertEqual(track.artists, ["Test Band", "Guest Singer"])
+        self.assertEqual((track.cover_url, track.release_date), ("https://cdn.invalid/xl.jpg", "2011-05-01"))
+
+    def test_album_date_when_the_track_has_none(self):
+        data = dict(self._DATA, release_date="")
+        with patch.object(sp, "_get_json", return_value=data):
+            self.assertEqual(sp.get_deezer_track(5).release_date, "2012-01-01")
+
+    def test_without_short_title_and_cover(self):
+        data = dict(self._DATA, title_short="", album={}, isrc=None)
+        with patch.object(sp, "_get_json", return_value=data):
+            track = sp.get_deezer_track(5)
+        self.assertEqual((track.title_short, track.cover_url, track.isrc),
+                         ("Blue Harbour (Remastered 2011)", "", ""))
+
+    def test_a_track_without_artist_is_an_error(self):
+        with patch.object(sp, "_get_json", return_value={"id": 5, "title": "T", "artist": {}}), \
+                self.assertRaisesRegex(InputError, "no artist or title"):
+            sp.get_deezer_track(5)
+
+
+class TestVideoMatches(unittest.TestCase):
+    def test_the_recording(self):
+        self.assertTrue(sp.video_matches(_track(), _info()))
+
+    def test_a_topic_channel_names_the_artist(self):
+        self.assertTrue(sp.video_matches(_track(), _info(artist="", track="", title="Blue Harbour",
+                                                         channel="Test Band - Topic")))
+
+    def test_one_of_several_artists(self):
+        self.assertTrue(sp.video_matches(_track(artists=["Test Band", "Guest Singer"]),
+                                         _info(artist="Test Band, Guest Singer")))
+        self.assertTrue(sp.video_matches(_track(artists=["Test Band", "Guest Singer"]),
+                                         _info(artist="Guest Singer", channel="Some Label")))
+
+    def test_a_live_track_matches_a_live_video(self):
+        live = _track(title="Blue Harbour (Live)", title_short="Blue Harbour (Live)")
+        self.assertTrue(sp.video_matches(live, _info(title="Blue Harbour (Live)", track="Blue Harbour (Live)")))
+
+    def test_another_artist(self):
+        self.assertFalse(sp.video_matches(_track(), _info(artist="Other Band", channel="Other Band - Topic")))
+
+    def test_another_title(self):
+        self.assertFalse(sp.video_matches(_track(), _info(title="Red Harbour", track="Red Harbour")))
+
+    def test_a_live_take(self):
+        self.assertFalse(sp.video_matches(_track(), _info(title="Blue Harbour (Live at Nowhere)", track="")))
+
+    def test_length_within_three_seconds(self):
+        self.assertTrue(sp.video_matches(_track(), _info(duration=203)))
+        self.assertTrue(sp.video_matches(_track(), _info(duration=197)))
+        self.assertFalse(sp.video_matches(_track(), _info(duration=203.5)))
+        self.assertFalse(sp.video_matches(_track(), _info(duration=230)))
+
+    def test_without_a_length(self):
+        self.assertFalse(sp.video_matches(_track(), _info(duration=None)))
+
+
+class TestMatchingVideos(unittest.TestCase):
+    def _videos(self, listings, infos, track=None):
+        """The matching videos of ``track`` when each search lists ``listings``
+        (in order) and each video has the info of ``infos`` (by id)."""
+        searches = []
+
+        def list_candidates(search, cookiefile, po_token):
+            searches.append(search)
+            return listings[len(searches) - 1] if len(searches) <= len(listings) else []
+
+        def video_info(url, cookiefile=None, po_token=None):
+            value = infos[url.rsplit("=", 1)[1]]
+            if isinstance(value, Exception):
+                raise value
+            return value
+
+        with patch.object(sp, "_list_candidates", side_effect=list_candidates), \
+                patch.object(sp, "get_video_info", side_effect=video_info) as extract, \
+                contextlib.redirect_stdout(io.StringIO()):
+            found = list(sp.matching_videos(track or _track()))
+        return found, searches, extract
+
+    def test_youtube_music_songs_come_first(self):
+        found, searches, _ = self._videos(
+            [[{"id": "a", "title": "Blue Harbour", "url": "https://music.youtube.com/watch?v=a"}]],
+            {"a": _info()})
+        self.assertEqual([url for url, _ in found], ["https://music.youtube.com/watch?v=a"])
+        self.assertIn("music.youtube.com/search?q=Test+Band+Blue+Harbour&sp=", searches[0])
+        self.assertTrue(searches[1].startswith("https://music.youtube.com/search?q="))
+        self.assertNotIn("&sp=", searches[1])
+        self.assertEqual(searches[2], "ytsearch10:Test Band Blue Harbour")
+
+    def test_a_listed_title_that_does_not_match_is_not_extracted(self):
+        found, _, extract = self._videos(
+            [[{"id": "a", "title": "Red Harbour"}, {"id": "b", "title": "Blue Harbour"}]],
+            {"a": _info(), "b": _info()})
+        self.assertEqual([url for url, _ in found], ["https://www.youtube.com/watch?v=b"])
+        self.assertEqual(extract.call_count, 1)
+
+    def test_a_listed_length_that_does_not_fit_is_not_extracted(self):
+        found, _, extract = self._videos(
+            [[{"id": "a", "title": "Blue Harbour", "duration": 260}]], {"a": _info()})
+        self.assertEqual(found, [])
+        extract.assert_not_called()
+
+    def test_a_video_that_does_not_match_gives_way_to_the_next(self):
+        found, _, _ = self._videos(
+            [[{"id": "a", "title": "Blue Harbour"}, {"id": "b", "title": "Blue Harbour"}]],
+            {"a": _info(artist="Other Band", channel="Other Band"), "b": _info()})
+        self.assertEqual([url for url, _ in found], ["https://www.youtube.com/watch?v=b"])
+
+    def test_a_video_that_cannot_be_extracted_is_skipped(self):
+        found, _, _ = self._videos(
+            [[{"id": "a", "title": "Blue Harbour"}, {"id": "b", "title": "Blue Harbour"}]],
+            {"a": yt_dlp.utils.DownloadError("blocked"), "b": _info()})
+        self.assertEqual([url for url, _ in found], ["https://www.youtube.com/watch?v=b"])
+
+    def test_a_video_the_music_listing_filtered_out_is_looked_at_in_the_youtube_search(self):
+        """Its title there reads "Artist - Title (Official Video)", which no flat title of the music search matches."""
+        official = {"id": "y", "title": "Test Band - Blue Harbour (Official Video)", "duration": 201}
+        found, _, _ = self._videos(
+            [[], [dict(official, duration=None)], [official]],
+            {"y": _info(title="Test Band - Blue Harbour (Official Video)", artist="", track="", channel="Test Band")})
+        self.assertEqual([url for url, _ in found], ["https://www.youtube.com/watch?v=y"])
+
+    def test_a_video_is_looked_at_once(self):
+        _, _, extract = self._videos(
+            [[{"id": "a", "title": "Blue Harbour"}], [{"id": "a", "title": "Blue Harbour"}]],
+            {"a": _info(artist="Other Band", channel="Other Band")})
+        self.assertEqual(extract.call_count, 1)
+
+    def test_the_youtube_search_lists_full_titles(self):
+        found, _, _ = self._videos(
+            [[], [], [{"id": "y", "title": "Test Band - Blue Harbour (Official Audio)", "duration": 201}]],
+            {"y": _info(title="Test Band - Blue Harbour (Official Audio)", artist="", track="",
+                        channel="Test Band")})
+        self.assertEqual([url for url, _ in found], ["https://www.youtube.com/watch?v=y"])
+
+    def test_at_most_a_few_candidates_of_a_search_are_extracted(self):
+        listing = [{"id": f"v{i}", "title": "Blue Harbour"} for i in range(20)]
+        _, _, extract = self._videos([listing], {f"v{i}": _info(duration=10) for i in range(20)})
+        self.assertEqual(extract.call_count, sp._MAX_CANDIDATES)
+
+    def test_the_next_search_is_made_only_when_asked_for(self):
+        searches = []
+
+        def list_candidates(search, cookiefile, po_token):
+            searches.append(search)
+            return [{"id": "a", "title": "Blue Harbour"}]
+
+        with patch.object(sp, "_list_candidates", side_effect=list_candidates), \
+                patch.object(sp, "get_video_info", return_value=_info()):
+            next(sp.matching_videos(_track()))
+        self.assertEqual(len(searches), 1)
+
+
+class TestListCandidates(unittest.TestCase):
+    def _list(self, info=None, error=None):
+        with patch.object(sp.yt_dlp, "YoutubeDL") as ydl, contextlib.redirect_stdout(io.StringIO()):
+            extract = ydl.return_value.__enter__.return_value.extract_info
+            if error:
+                extract.side_effect = error
+            else:
+                extract.return_value = info
+            return sp._list_candidates("https://music.youtube.com/search?q=x", None, None)
+
+    def test_channels_and_playlists_are_left_out(self):
+        entries = [{"id": "UC1", "url": "https://music.youtube.com/browse/UC1", "ie_key": "YoutubeTab"},
+                   {"id": "a", "url": "https://music.youtube.com/watch?v=a", "ie_key": "Youtube"},
+                   {"id": "", "url": "x"}, None]
+        self.assertEqual([e["id"] for e in self._list({"entries": entries})], ["a"])
+
+    def test_a_failed_search_is_an_empty_list(self):
+        self.assertEqual(self._list(error=yt_dlp.utils.DownloadError("HTTP Error 429")), [])
+
+    def test_no_entries(self):
+        self.assertEqual(self._list({}), [])
+        self.assertEqual(self._list(None), [])
+
+
+class TestSongOfTrack(unittest.TestCase):
+    def _song(self, track=None, isrc=None, named=None, cover=b"IMAGE"):
+        with patch.object(sp, "song_info_by_isrc", return_value=isrc) as by_isrc, \
+                patch.object(sp, "find_song", return_value=named or SongInfo(
+                    title="x", artist="y")) as by_name, \
+                patch.object(sp, "_download_cover", return_value=cover), \
+                contextlib.redirect_stdout(io.StringIO()):
+            return sp.song_of_track(track or _track()), by_isrc, by_name
+
+    def test_year_and_genres_of_the_isrc_and_deezers_own_names(self):
+        song, by_isrc, by_name = self._song(isrc=SongInfo(title="t", artist="", year="2009", genres="pop,",
+                                                          found=True))
+        self.assertEqual((song.artist, song.title, song.year, song.genres), ("Test Band", "Blue Harbour",
+                                                                            "2009", "pop,"))
+        by_isrc.assert_called_once_with("XX1234500001", 200.0)
+        by_name.assert_not_called()
+        self.assertEqual((song.cover_image_data, song.cover_url), (b"IMAGE", "https://cdn.invalid/cover.jpg"))
+
+    def test_the_search_by_name_fills_what_the_isrc_lacks(self):
+        song, _, by_name = self._song(
+            isrc=SongInfo(title="t", artist="", year="2009", genres=None, found=True),
+            named=SongInfo(title="Blue Harbour", artist="Test Band", year="2010", genres="rock,", found=True))
+        self.assertEqual((song.year, song.genres), ("2009", "rock,"))
+        by_name.assert_called_once()
+
+    def test_an_unknown_isrc_goes_to_the_search_by_name(self):
+        song, _, _ = self._song(isrc=None, named=SongInfo(title="Blue Harbour", artist="Test Band", year="2010",
+                                                          genres="rock,", found=True))
+        self.assertEqual((song.year, song.genres), ("2010", "rock,"))
+
+    def test_the_album_date_of_deezer_is_the_last_resort(self):
+        song, _, _ = self._song()
+        self.assertEqual((song.year, song.genres), ("2011", None))
+
+    def test_a_search_without_a_match_adds_nothing(self):
+        song, _, _ = self._song(named=SongInfo(title="Blue Harbour", artist="Other", year="1999", found=False))
+        self.assertEqual(song.year, "2011")
+
+    def test_without_isrc_no_isrc_lookup(self):
+        _, by_isrc, _ = self._song(track=_track(isrc=""))
+        by_isrc.assert_not_called()
+
+    def test_without_a_cover(self):
+        song, _, _ = self._song(cover=None)
+        self.assertEqual((song.cover_image_data, song.cover_url), (None, None))
+        song, _, _ = self._song(track=_track(cover_url=""))
+        self.assertIsNone(song.cover_image_data)
+
+
+class TestDownloadCover(unittest.TestCase):
+    def test_image(self):
+        response = MagicMock()
+        response.read.return_value = b"IMAGE"
+        response.__enter__.return_value = response
+        self.assertEqual(sp._download_cover("https://cdn.invalid/c.jpg", opener=MagicMock(return_value=response)),
+                         b"IMAGE")
+
+    def test_failure_is_no_cover(self):
+        with contextlib.redirect_stdout(io.StringIO()) as log:
+            self.assertIsNone(sp._download_cover("https://cdn.invalid/c.jpg", opener=MagicMock(
+                side_effect=urllib.error.URLError("offline"))))
+        self.assertIn("could not be loaded", log.getvalue())
+
+
+class TestDownloadFromStreamingLink(unittest.TestCase):
+    _RESULT = ("Test Band - Blue Harbour", "out/x", "out/x/a.mp3", object())
+
+    def _download(self, videos, download):
+        song = SongInfo(title="Blue Harbour", artist="Test Band", found=True)
+        with patch.object(sp, "get_deezer_track", return_value=_track()) as get, \
+                patch.object(sp, "song_of_track", return_value=song), \
+                patch.object(sp, "matching_videos", return_value=iter(videos)), \
+                patch.object(sp, "download_from_video_platform", side_effect=download) as downloaded, \
+                contextlib.redirect_stdout(io.StringIO()) as log:
+            try:
+                return sp.download_from_streaming_link("https://www.deezer.com/track/9", "out", title_note="n"), \
+                    downloaded, get, song, log.getvalue()
+            except InputError as error:
+                self.error = error
+                raise
+
+    def test_the_first_video_is_taken_with_the_song_of_deezer(self):
+        result, downloaded, get, song, log = self._download([("https://v/1", {"id": 1})], [self._RESULT])
+        self.assertIs(result, self._RESULT)
+        get.assert_called_once_with(9)
+        self.assertEqual(downloaded.call_args.args, ("https://v/1", "out", None))
+        self.assertIs(downloaded.call_args.kwargs["song_info"], song)
+        self.assertEqual(downloaded.call_args.kwargs["info"], {"id": 1})
+        self.assertEqual(downloaded.call_args.kwargs["title_note"], "n")
+        self.assertIn("https://v/1", log)
+
+    def test_a_video_that_fails_to_download_gives_way_to_the_next(self):
+        result, downloaded, _, _, log = self._download(
+            [("https://v/1", {}), ("https://v/2", {})],
+            [yt_dlp.utils.DownloadError("Video unavailable in your country"), self._RESULT])
+        self.assertIs(result, self._RESULT)
+        self.assertEqual([c.args[0] for c in downloaded.call_args_list], ["https://v/1", "https://v/2"])
+        self.assertIn("the next one is tried", log)
+
+    def test_no_matching_video_is_an_error_naming_the_search(self):
+        with self.assertRaises(InputError) as caught:
+            self._download([], [])
+        message = str(caught.exception)
+        self.assertIn("Test Band - Blue Harbour", message)
+        self.assertIn("local file", message)
+
+    def test_any_failure_of_a_download_gives_way_to_the_next(self):
+        result, _, _, _, _ = self._download(
+            [("https://v/1", {}), ("https://v/2", {})],
+            [Exception("Download failed: no downloaded file"), self._RESULT])
+        self.assertIs(result, self._RESULT)
+
+    def test_every_video_failing_is_the_same_error(self):
+        with self.assertRaisesRegex(InputError, "local file"):
+            self._download([("https://v/1", {})], [yt_dlp.utils.DownloadError("members only")])

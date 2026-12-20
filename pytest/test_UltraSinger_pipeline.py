@@ -1204,6 +1204,20 @@ class TestInputKinds(unittest.TestCase):
         _, _, download, _ = self._init("http://example.invalid/watch?v=1")
         download.assert_called_once()
 
+    def test_deezer_link_is_downloaded_from_the_matching_video(self):
+        downloaded = ("Artist - Song Title", "out", "out/Artist - Song Title.mp3",
+                      us.MediaInfo(title="Song Title", artist="Artist"))
+        with patch.object(us, "download_from_streaming_link", return_value=downloaded) as streaming:
+            _, _, download, _ = self._init("https://www.deezer.com/en/track/42")
+        streaming.assert_called_once()
+        self.assertEqual(streaming.call_args.args[0], "https://www.deezer.com/en/track/42")
+        download.assert_not_called()
+
+    def test_video_link_is_not_taken_for_a_deezer_link(self):
+        with patch.object(us, "download_from_streaming_link", side_effect=AssertionError("a video")):
+            _, _, download, _ = self._init("https://www.youtube.com/watch?v=1")
+        download.assert_called_once()
+
     def test_http_link_is_downloaded_within_the_limits(self):
         with patch.object(us.settings, "download_rate_limit", 500), \
                 patch.object(us.settings, "max_video_resolution", 720), \

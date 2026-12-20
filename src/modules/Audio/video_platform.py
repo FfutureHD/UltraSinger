@@ -724,21 +724,31 @@ def _remove_failed_song_folder(folder: str, basename: str):
               f"could not be removed ({error}): {folder}")
 
 
-def download_from_video_platform(input_url: str, output_folder_path: str, cookiefile: str = None, *,
+def download_from_video_platform(input_url: str, output_folder_path: str, cookiefile: str | None = None, *,
                                   keep_audio_in_video: bool = False,
-                                  po_token: str = None,
+                                  po_token: str | None = None,
                                   limits: DownloadLimits = DownloadLimits(),
-                                  title_note: str | None = None) -> tuple[str, str, str, MediaInfo]:
+                                  title_note: str | None = None,
+                                  song_info: SongInfo | None = None,
+                                  info: dict | None = None) -> tuple[str, str, str, MediaInfo]:
     """Download from the video platform. The song folder and its files are named
     after the song found, with ``title_note`` after the title (see
-    ``os_helper.noted_title``); the returned MediaInfo has the title without it."""
-    info = get_video_info(input_url, cookiefile, po_token)
+    ``os_helper.noted_title``); the returned MediaInfo has the title without it.
+
+    A ``song_info`` that is already known (the song of a streaming link, whose
+    artist, title and cover are the service's, see ``streaming_platform``) is
+    taken as it is instead of being looked up from the video's title; the
+    video's ``info`` need not be extracted again."""
+    if info is None:
+        info = get_video_info(input_url, cookiefile, po_token)
     (artist, title, video_title, yt_language) = video_title_from_info(info)
     description = info.get("description") or ""
 
     # Get additional data for song, with the length of the video (see search_musicbrainz)
-    song_info = find_song(artist, title, video_title, duration=info.get("duration") or None,
-                          description=description, video_id=video_key(info))
+    song_is_known = song_info is not None
+    if song_info is None:
+        song_info = find_song(artist, title, video_title, duration=info.get("duration") or None,
+                              description=description, video_id=video_key(info))
 
     basename_without_ext = song_basename(song_info.artist, song_info.title, title_note)
     song_output = os.path.join(output_folder_path, basename_without_ext)
@@ -769,7 +779,8 @@ def download_from_video_platform(input_url: str, output_folder_path: str, cookie
     # recording or a cover gets the video's thumbnail, and the cover from the
     # song database only when there is no thumbnail
     has_database_cover = song_info.cover_url is not None and song_info.cover_image_data is not None
-    live = is_special_version(video_title, song_info.title, description)
+    # (a known song's cover is the service's whatever the video's title says)
+    live = not song_is_known and is_special_version(video_title, song_info.title, description)
     thumbnail_url = info.get("thumbnail") or None
     cover_url = None
     if live:

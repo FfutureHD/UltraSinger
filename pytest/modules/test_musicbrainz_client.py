@@ -761,6 +761,59 @@ class TestNotFoundAnswers(unittest.TestCase):
         self.assertEqual((info.artist, info.title), ('Wanted Artist', 'Wanted Title'))
 
 
+class TestSongInfoByIsrc(unittest.TestCase):
+    """The year and genres of the recording with an ISRC (the streaming link's song)."""
+
+    @staticmethod
+    def _isrc_answer(*recordings):
+        return {'isrc': {'id': 'XX1234500001', 'recording-list': list(recordings)}}
+
+    @staticmethod
+    def _recording(identifier, length_ms, *releases):
+        return {'id': identifier, 'title': 'Wanted Title', 'length': str(length_ms),
+                'release-list': [{'id': f'{identifier}-{i}', 'title': title, 'date': date, 'status': status}
+                                 for i, (title, date, status) in enumerate(releases)]}
+
+    def _info(self, answer, length=200.0, tagged=None):
+        with patch('musicbrainzngs.get_recordings_by_isrc', return_value=answer) as by_isrc, \
+                patch('musicbrainzngs.get_recording_by_id', return_value=tagged) as by_id, \
+                patch('musicbrainzngs.get_release_group_by_id', side_effect=_response_error(404)), \
+                redirect_stdout(io.StringIO()):
+            return musicbrainz_client.song_info_by_isrc('XX1234500001', length), by_isrc, by_id
+
+    def test_year_of_the_earliest_official_release_and_the_genres(self):
+        recording = self._recording('r1', 200000, ('Compilation', '2015-01-01', 'Official'),
+                                    ('Album', '2009-03-01', 'Official'), ('Bootleg', '1999', 'Bootleg'))
+        tagged = {'recording': {'tag-list': [{'name': 'pop'}, {'name': 'dance'}]}}
+        info, by_isrc, by_id = self._info(self._isrc_answer(recording), tagged=tagged)
+        self.assertEqual((info.year, info.genres), ('2009', 'pop,dance,'))
+        self.assertEqual(by_isrc.call_args.args, ('XX1234500001',))
+        self.assertEqual(by_id.call_args.args, ('r1',))
+        self.assertEqual(by_id.call_args.kwargs['includes'], ['tags'])
+
+    def test_of_several_recordings_the_one_of_the_length(self):
+        radio = self._recording('radio', 180000, ('Single', '2008', 'Official'))
+        album = self._recording('album', 201000, ('Album', '2010', 'Official'))
+        info, _, by_id = self._info(self._isrc_answer(radio, album), tagged={'recording': {}})
+        self.assertEqual(info.year, '2010')
+        self.assertEqual(by_id.call_args.args, ('album',))
+
+    def test_without_a_recording_of_the_length_the_first(self):
+        radio = self._recording('radio', 180000, ('Single', '2008', 'Official'))
+        info, _, _ = self._info(self._isrc_answer(radio), tagged=None)
+        self.assertEqual((info.year, info.genres), ('2008', None))
+
+    def test_an_unknown_isrc_is_nothing(self):
+        with patch('musicbrainzngs.get_recordings_by_isrc', side_effect=_response_error(404)), \
+                redirect_stdout(io.StringIO()):
+            self.assertIsNone(musicbrainz_client.song_info_by_isrc('XX0000000000'))
+
+    def test_no_recordings_is_nothing(self):
+        info, _, by_id = self._info(self._isrc_answer())
+        self.assertIsNone(info)
+        by_id.assert_not_called()
+
+
 class _Clock:
     """Stand-in for the time module of musicbrainz_client: no waiting, and a clock that only the test moves."""
 

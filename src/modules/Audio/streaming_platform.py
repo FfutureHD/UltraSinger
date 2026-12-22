@@ -280,7 +280,7 @@ def get_deezer_collection(kind: str, collection_id: int, *, pause: Callable[[flo
     head = _get_json(f"{_API_URL}/{kind}/{collection_id}", what=kind, **kwargs)
     title = (head.get("title") or "").strip() or f"{kind} {collection_id}"
     tracks: list[CollectionTrack] = []
-    url: str | None = f"{_API_URL}/{kind}/{collection_id}/tracks?limit={_PAGE_SIZE}"
+    url = f"{_API_URL}/{kind}/{collection_id}/tracks?limit={_PAGE_SIZE}"
     for _ in range(_MAX_PAGES):
         if cancelled():
             break
@@ -302,10 +302,10 @@ def get_deezer_collection(kind: str, collection_id: int, *, pause: Callable[[flo
                 continue
             artist = ((entry.get("artist") or {}).get("name") or "").strip()
             tracks.append(CollectionTrack(track_id, artist, name))
-        url = page.get("next")
-        if not url:
+        next_url = page.get("next")
+        if not next_url:
             break
-        url = _api_page_url(url)
+        url = _api_page_url(next_url)
     if not tracks:
         raise InputError(f"{ULTRASINGER_HEAD} the Deezer {kind} {blue_highlighted(title)} has no tracks")
     return title, tracks

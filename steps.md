@@ -57,6 +57,7 @@ flowchart LR
   C1 --> N2a --> N2b --> N2c
   C4 --> N2c
   S3 --> N2c
+  N2c --> N2d
   C3 --> N3
   S3 --> N3
   U8 --> N3
@@ -1272,6 +1273,41 @@ The comparison and the benchmark compare a duet part by part.
 Which singer sings each line, by speaker diarization (pyannote comes with
 WhisperX; check whether its models need a sign-in), as an option that is off
 by default. Today duet parts count as backing vocals.
+
+### N2d · The singers of a duet told apart better
+
+- **Status:** todo
+- **Depends on:** N2c
+- **Areas:** `src/modules/duet.py`, `tools/chart_benchmark.py`, `tools/compare_ultrastar.py`, `docs/experimental-features.md`
+- **Changes charts:** yes — only with `--duet`, off by default
+- **Needs the owner:** agrees to every benchmark run on the GPU PC (CLAUDE.md, "Benchmarks are asked for"); decides whether `--duet` stops being experimental
+
+N2c's `--duet` gave the right part to 85 to 94% of the sung time on duets of
+clearly different voices, and to 60 to 68% on voices alike or singing
+together (9 duets of the library, pyannote); without a Hugging Face token the
+timbre clustering made a duet of one song in nine. This step tries ways to do
+better, each measured on the same duets, and keeps what helps:
+
+* A measure first: a tool that scores how much of the sung time has the right
+  part against the reference, whichever way round P1 and P2 are (the benchmark
+  scores part n against part n, which a swapped pair fails entirely), and a
+  larger set of duets, with songs of two voices alike and songs with a choir.
+* Parts by line, not by note: a vote over each lyric line or each run of notes
+  between rests, so a note is not given to the other singer in the middle of
+  a line.
+* The settings of pyannote: exactly two speakers, the minimum length of a turn
+  and of a pause, the segmentation threshold; diarizing the lead-vocal stem
+  and the backing stem apart.
+* A voice per note: the speaker embedding of each note against the two voices,
+  in place of the turns of the diarization; the pitch range of each voice.
+* Which singer is part 1: the main singer by sung time now; the singer of the
+  first line, or the lower voice, for songs where both sing as much.
+* The clustering fallback: its separation threshold (`MIN_SEPARATION`, not
+  tuned) and the features (the speaker embedding in place of the MFCCs).
+
+Keep the options that raise the share of the sung time with the right part
+without making a one-voice song a duet, and drop the rest; document what was
+tried and the numbers.
 
 ### N3 · Remote speech-to-text out of experimental
 

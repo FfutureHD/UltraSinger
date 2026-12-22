@@ -208,6 +208,12 @@ def test_run_end_to_end_with_a_fake_pc(tmp_path, monkeypatch, capsys):
     assert (tmp_path / "out" / "full-set-base-vs-agent-x.txt").exists()
 
 
+def test_run_script_passes_the_choice_by_free_memory_on():
+    assert "--choose-by-free-memory" in rb.run_script(pc(FakeSsh()), "cpu-set", "new", ["song_001"], "",
+                                                      choose_by_free_memory=True)
+    assert "--choose-by-free-memory" not in rb.run_script(pc(FakeSsh()), "cpu-set", "new", ["song_001"], "")
+
+
 def test_run_script_passes_the_jobs_on():
     script = rb.run_script(pc(FakeSsh()), "cpu-set", "new", ["song_001"], "", jobs=3)
     assert "--jobs 3" in script

@@ -45,6 +45,32 @@ repository. By default
 only the generated TXT and the cached pitch data are kept per song (a few hundred
 KB); pass `--keep-audio` to keep stems, audio and video as well.
 
+### Choices by the GPU memory
+
+Some choices of the pipeline go by the free GPU memory: Qwen3-ASR or Whisper
+and its batch size (8 from 7 GB free, else 2), the reference lyrics aligned
+whole or in pieces, and the lead vocal or the full stem for the pitches. The
+GPU of the benchmark PC is also the owner's everyday GPU, so a run made while
+it was in use could have songs transcribed by Whisper, and nothing showed it.
+
+* **Every `convert` chooses alike.** It makes these choices as on a GPU of its
+  own: by the whole memory of the first GPU (`nvidia-smi`) less 0.5 GB for the
+  CUDA context, not by what is free at the moment, `--jobs 1` included. Without
+  `nvidia-smi`, or with `--args --force_cpu`, nothing is pinned. A run that
+  wants the choices by the memory free at the moment (a card that is shared on
+  purpose) passes `--choose-by-free-memory`. A song that needs more memory than
+  the others use at the time can then run out of it: the run's start refuses
+  above `--max-gpu-used`, but not what starts later.
+* **What was chosen is recorded.** `result.json` of each song has `gpu_gib` (the
+  memory it chose by, None when not pinned) and `choices`, read from the
+  song's `log.txt` (and, where the log does not say, from the names of the
+  cache files): `transcriber` (`qwen3` or `whisper`), `qwen_batch` (8 or 2),
+  `aligned_in_pieces` and `pitch_from` (`lead` or `full`). The report of
+  `evaluate` counts them in one line, and `compare` says in how many songs the
+  two labels chose differently.
+* **Runs made before** carry no `choices`: `chart_benchmark.py choices WORKDIR
+  LABEL` counts them from the kept `log.txt` files, without song names.
+
 ### Several songs at once
 
 `convert --jobs N` converts up to N songs at once (default 1: one after the
@@ -55,9 +81,9 @@ one CPU core), so the jobs start a minute apart, at different stages.
 * **The charts are those of a run with one job.** Some choices of the pipeline
   go by the free GPU memory: Qwen3-ASR or Whisper and its batch size, the
   lead-vocal separation, the alignment over the whole song or in pieces. In a
-  parallel run every job makes them by the memory that was free when the run
-  started, as if it had the GPU to itself, not by what the other jobs hold at
-  that moment. Whisper transcribes at a batch size of 8 (unless `--args` gives
+  parallel run every job makes them as on a GPU of its own (see "Choices by the
+  GPU memory"; with `--choose-by-free-memory`, by the memory that was free when
+  the run started), not by what the other jobs hold at that moment. Whisper transcribes at a batch size of 8 (unless `--args` gives
   `--whisper_batch_size`): a smaller batch takes longer but finds the same
   words, and the default of 16 would take memory from the other jobs (a run
   with `--force_cpu` keeps it). The memory a job takes as free is that of the
@@ -115,7 +141,7 @@ label of the names is checked before any GPU time is spent.
 * `run` refuses to start while more than `--max-gpu-used` percent (default 50)
   of the GPU's memory is in use, then runs `convert` and `evaluate` under the
   label and `compare` against `--baseline`. `--count N` takes the first N songs
-  of the set, `--args` and `--jobs` are passed on to `convert`. `convert` is
+  of the set, `--args`, `--jobs` and `--choose-by-free-memory` are passed on to `convert`. `convert` is
   resumable: run the same command again after an interrupted session. Use a
   new label for a different number of songs: `evaluate` reports every song
   that has a result under the label. The comparison with `--baseline` (checked before any GPU

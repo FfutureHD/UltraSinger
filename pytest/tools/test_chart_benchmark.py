@@ -973,7 +973,7 @@ class TestParallelJobs:
         (work / "songs.json").write_text(json.dumps(songs), encoding="utf-8")
         return work
 
-    def _convert(self, monkeypatch, work, *argv, gpu=15.0):
+    def _convert(self, monkeypatch, work, *argv, gpu=15.0, own=15.5):
         seen = []
 
         def fake_convert(song, run_dir, extra_args, python, keep_audio, timeout, names_from, name_args):
@@ -983,6 +983,7 @@ class TestParallelJobs:
             return {"returncode": 0, "seconds": 0, "txt": "x"}
         monkeypatch.setattr(cb, "convert_song", fake_convert)
         monkeypatch.setattr(cb, "gpu_free_gib", lambda: gpu)
+        monkeypatch.setattr(cb, "own_gpu_gib", lambda: own)
         monkeypatch.setattr(cb, "available_ram_gib", lambda: 64.0)
         monkeypatch.setattr(cb, "media_seconds", lambda path: 200.0)
         monkeypatch.setattr(cb, "JOB_STAGGER_S", 0.0)
@@ -994,9 +995,9 @@ class TestParallelJobs:
         work = self._work(tmp_path)
         seen = self._convert(monkeypatch, work, "--jobs", "2")
         assert sorted(s for s, _, _ in seen) == ["song_001", "song_002", "song_003"]
-        # Whisper's batch size pinned, every job chooses by the memory of a conversion alone
+        # Whisper's batch size pinned, every job chooses as on a GPU of its own
         assert all(args == ["--whisper_batch_size", "8"] for _, args, _ in seen)
-        assert all(free == f"{15.0 - cb.CUDA_CONTEXT_GIB:.2f}" for _, _, free in seen)
+        assert all(free == "15.50" for _, _, free in seen)
         assert cb.GPU_FREE_ENV not in os.environ
         assert json.loads((work / "runs" / "branch" / "convert.json").read_text(encoding="utf-8")) == [
             {"jobs": 2, "songs": 3, "seconds": 0}]
@@ -1005,7 +1006,7 @@ class TestParallelJobs:
     def test_one_job_converts_as_before(self, tmp_path, monkeypatch):
         work = self._work(tmp_path)
         seen = self._convert(monkeypatch, work)
-        assert seen == [(f"song_00{i}", [], None) for i in (1, 2, 3)]
+        assert seen == [(f"song_00{i}", [], "15.50") for i in (1, 2, 3)]
         assert json.loads((work / "runs" / "branch" / "convert.json").read_text(encoding="utf-8")) == [
             {"jobs": 1, "songs": 3, "seconds": 0}]
 
@@ -1019,6 +1020,27 @@ class TestParallelJobs:
         # Nothing left to convert: no session
         self._convert(monkeypatch, work, "--jobs", "3")
         assert len(json.loads((work / "runs" / "branch" / "convert.json").read_text(encoding="utf-8"))) == 2
+
+    def test_the_choices_by_free_memory_can_be_left_to_the_run(self, tmp_path, monkeypatch):
+        work = self._work(tmp_path)
+        seen = self._convert(monkeypatch, work, "--choose-by-free-memory")
+        assert [free for _, _, free in seen] == [None] * 3
+        # a parallel run still chooses by the memory free at its start, as T6 made it
+        seen = self._convert(monkeypatch, self._work(tmp_path / "b"), "--jobs", "2", "--choose-by-free-memory")
+        assert all(free == f"{15.0 - cb.CUDA_CONTEXT_GIB:.2f}" for _, _, free in seen)
+
+    def test_a_gpu_whose_memory_cannot_be_read_is_not_pinned(self, tmp_path, monkeypatch, capsys):
+        seen = self._convert(monkeypatch, self._work(tmp_path), own=None)
+        assert [free for _, _, free in seen] == [None] * 3
+        assert "not pinned" in capsys.readouterr().out
+
+    def test_the_pin_is_given_back(self, monkeypatch):
+        monkeypatch.setenv(cb.GPU_FREE_ENV, "3.00")
+        with cb.gpu_of_its_own(15.5):
+            assert os.environ[cb.GPU_FREE_ENV] == "15.50"
+        assert os.environ[cb.GPU_FREE_ENV] == "3.00"
+        with cb.gpu_of_its_own(None):
+            assert os.environ[cb.GPU_FREE_ENV] == "3.00"
 
     def test_on_the_cpu_no_gpu_memory_is_needed(self, tmp_path, monkeypatch):
         seen = self._convert(monkeypatch, self._work(tmp_path), "--jobs", "2", "--args", "--force_cpu", gpu=None)
@@ -1065,6 +1087,76 @@ class TestParallelJobs:
     def test_ram_is_read(self):
         ram = cb.available_ram_gib()
         assert ram is None or ram > 0
+
+
+class TestChoices:
+    QWEN = ("[UltraSinger] Loading Qwen3-ASR (12.3 GB of GPU memory free)\n"
+            "[UltraSinger] Note pitches from the lead vocal (keeps 91% of the singing)\n")
+    WHISPER = ("[UltraSinger] Transcribing with Whisper: only 3.1 GB of GPU memory free, Qwen3-ASR needs 5.0 GB\n"
+               "[UltraSinger] Not enough GPU memory free to align the whole song at once -- aligning it in 30-s pieces\n"
+               "[UltraSinger] Note: lead-vocal pitch skipped: only 2.0 GB of GPU memory free - note pitches from the full vocal\n")
+
+    def test_qwen_with_its_batch_size_and_the_lead_vocal(self):
+        assert cb.choices_of_log(self.QWEN) == {"transcriber": "qwen3", "qwen_batch": 8, "aligned_in_pieces": False,
+                                                "pitch_from": "lead"}
+        assert cb.choices_of_log(self.QWEN.replace("12.3", "6.9"))["qwen_batch"] == 2
+        assert cb.choices_of_log(self.QWEN.replace("12.3", "7.0"))["qwen_batch"] == 8
+
+    def test_whisper_in_pieces_and_the_full_vocal(self):
+        assert cb.choices_of_log(self.WHISPER) == {"transcriber": "whisper", "qwen_batch": None,
+                                                   "aligned_in_pieces": True, "pitch_from": "full"}
+
+    def test_a_log_that_says_nothing(self):
+        assert cb.choices_of_log("")["transcriber"] is None
+        assert cb.choices_of_log("")["pitch_from"] is None
+
+    def test_the_cache_files_say_the_transcriber_when_the_log_does_not(self, tmp_path):
+        (tmp_path / "qwen3_0.6B_x.json").write_text("{}", encoding="utf-8")
+        assert cb.choices_of_log("", tmp_path)["transcriber"] == "qwen3"
+        other = tmp_path / "w"
+        other.mkdir()
+        (other / "whisper_large_cuda.json").write_text("{}", encoding="utf-8")
+        assert cb.choices_of_log("", other)["transcriber"] == "whisper"
+
+    def test_a_conversion_records_its_choices_and_its_pin(self, tmp_path, monkeypatch):
+        media = tmp_path / "a.mp3"
+        media.write_bytes(b"x")
+        song = {"id": "song_001", "media": str(media), "audio": str(media)}
+        monkeypatch.setattr(cb.subprocess, "run", lambda cmd, **kwargs: cb.subprocess.CompletedProcess(
+            cmd, 0, self.QWEN, ""))
+        monkeypatch.setenv(cb.GPU_FREE_ENV, "15.50")
+        result = cb.convert_song(song, tmp_path / "run", [], "python")
+        assert result["choices"]["transcriber"] == "qwen3" and result["gpu_gib"] == 15.5
+        assert json.loads((tmp_path / "run" / "result.json").read_text(encoding="utf-8"))["choices"] == result["choices"]
+
+    def test_the_report_counts_them(self):
+        rows = [{"id": "a", "choices": cb.choices_of_log(self.QWEN)},
+                {"id": "b", "choices": cb.choices_of_log(self.WHISPER)}, {"id": "c"}]
+        line = cb.choice_counts(rows)
+        assert "(2 songs)" in line and "Qwen3-ASR 1, Whisper 1" in line and "in pieces 1" in line
+        assert "full vocal 1" in line
+        assert cb.choice_counts([{"id": "c"}]) == ""
+        md = cb.format_summary_md("x", cb.summarize(rows), rows)
+        assert line in md
+
+    def test_two_labels_are_compared(self):
+        q, w = cb.choices_of_log(self.QWEN), cb.choices_of_log(self.WHISPER)
+        a = [{"id": "1", "choices": q}, {"id": "2", "choices": q}, {"id": "3"}]
+        b = [{"id": "1", "choices": q}, {"id": "2", "choices": w}, {"id": "3", "choices": w}]
+        assert cb.choices_differing(a, b) == 1  # song 3 of the first label recorded none
+        assert cb.choices_differing([{"id": "1"}], b) is None
+
+    def test_choices_of_older_runs_come_from_their_logs(self, tmp_path, capsys):
+        work = tmp_path / "work"
+        for song, log in (("song_001", self.QWEN), ("song_002", self.WHISPER)):
+            run = work / "runs" / "old" / song
+            run.mkdir(parents=True)
+            (run / "log.txt").write_text(log, encoding="utf-8")
+        cb.main(["choices", str(work), "old"])
+        out = capsys.readouterr().out
+        assert "(2 songs)" in out and "song_00" not in out  # no song names
+        with pytest.raises(SystemExit, match="no log.txt"):
+            cb.main(["choices", str(work), "none"])
 
 
 class TestInputName:

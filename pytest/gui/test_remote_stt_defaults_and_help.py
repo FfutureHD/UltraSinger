@@ -224,9 +224,10 @@ class TestHelpButton:
                      "Hosted multimodal model", "OpenAI-compatible endpoint",
                      "21.3 %", "26.9 %", "12.6 %", "31.3 %", "100 songs", "Lyrics Lookup switched off",
                      "5.3 points", "6.0 points", "2 points", "notes stayed the same",
-                     "worth trying for songs", "13", "71.3 %", "70.8 %", "Enable Remote Speech-to-Text", "Generative Language API",
+                     "worth trying for songs", "asked for only 13", "71.3 %", "70.8 %", "Enable Remote Speech-to-Text", "Generative Language API",
                      "hand-made reference charts"):
             assert part in text, part
+        assert "recommended first choice" not in text and "best results" not in text
 
     def test_a_card_without_a_title_has_no_title_row(self):
         with pytest.raises(ValueError):
@@ -269,3 +270,21 @@ class TestWhenAudioIsSent:
         assert "when synced lyrics make the notes, no audio is sent" not in readme
         doc = (Path(__file__).resolve().parents[2] / "docs" / "remote-stt-design.md").read_text(encoding="utf-8")
         assert "never when synced lyrics made" not in doc
+
+    def test_no_text_claims_the_best_results(self):
+        """The benchmark at default settings (N3) found no better charts: the texts name the word
+        error rate and say that charts change little where lyrics are found."""
+        from pathlib import Path
+        from modules.common_print import print_help
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            print_help()
+        docs = Path(__file__).resolve().parents[2] / "docs"
+        texts = (out.getvalue(), (docs / "experimental-features.md").read_text(encoding="utf-8"), REMOTE_STT_HELP)
+        for text in texts:
+            assert "best results in our tests" not in text and "recommended first choice" not in text
+        help_text = " ".join(texts[0].split())
+        assert "best word error rate in our tests; little change to charts where lyrics are found" in help_text
+        assert "best word error rate in our tests" in texts[1]
+        assert "changes few charts when lyrics are found" in texts[1]
+        assert "worth trying for songs" in " ".join(REMOTE_STT_HELP.split())

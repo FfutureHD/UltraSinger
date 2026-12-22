@@ -1277,7 +1277,7 @@ by default. Today duet parts count as backing vocals.
 
 - **Status:** done
 - **Depends on:** C3, S3, U8, U11
-- **Areas:** `src/modules/Speech_Recognition/remote_stt.py`, `docs/remote-stt-design.md`, `README.md`
+- **Areas:** `src/modules/Speech_Recognition/remote_stt.py`, `docs/remote-stt-design.md`, `docs/experimental-features.md`, `src/gui/settings_tab.py`, `src/modules/options.py`
 - **Changes charts:** yes — only with `--remote_stt`
 - **Needs the owner:** an API key of each provider for the benchmark runs; decides whether it stops being experimental
 
@@ -1293,7 +1293,7 @@ text is corrected.
 Done (owner's decisions, 2026-12-20): the hosted model only, on the GPU PC's
 full set (99 songs) at default settings, not the CPU set, and no run of the
 OpenAI-compatible provider (no key). It was asked for 13 songs, used for 8;
-overall chart agreement 71.3 -> 70.8, lyrics agreement 68.4 -> 68.4. The help
+overall chart agreement 71.3 -> 70.8, lyrics agreement unchanged at 68.4. The help
 text and the docs say so; remote speech-to-text stays experimental. The run
 with the lyrics lookup off is N3b.
 

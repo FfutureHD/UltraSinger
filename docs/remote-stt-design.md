@@ -1,8 +1,8 @@
 # Design: Remote (Cloud) Speech-to-Text as a Whisper Alternative
 
-Status: implemented, still experimental (it stays off by default; whether it
-leaves `experimental-features.md` is the owner's decision, N3). §1-§6 are the
-original design; where the built feature differs, the section says so, and §8
+Status: implemented, still experimental (off by default; the benchmark of N3, §8.7,
+kept it there). §1-§6 are the
+original design (§7, its effort estimate, is dropped); where the built feature differs, the section says so, and §8
 describes the hosted multimodal model. The user-facing description is
 [experimental-features.md](experimental-features.md#remote-speech-to-text---remote_stt),
 the options are in [cli-reference.md](cli-reference.md).
@@ -325,6 +325,10 @@ despite having remote STT configured.
 5. **Provider-list unification**: not unified; each provider has its own key
    (§4.2, §8.2).
 
+## 7. Effort Estimate
+
+Dropped: the feature is built.
+
 ## 8. A Hosted Multimodal Model as the Provider (`--remote_stt_provider gemini`)
 
 ### 8.1 Why
@@ -338,7 +342,7 @@ lyrics clearly better than the local transcriber: 21.3 % against 26.9 %
 ### 8.2 Provider choice
 
 `remote_stt_provider` (`--remote_stt_provider`, GUI: "Provider") is
-`gemini` (the default, since it gave the best results; remote speech-to-text
+`gemini` (the default, since it transcribed best on the word-error-rate benchmark of §8.1; on the chart benchmark at default settings it changed little, §8.7; remote speech-to-text
 itself stays off by default) or `openai-compatible` (everything above). A
 saved GUI setting keeps its provider; a GUI config that had remote
 speech-to-text switched on before the provider existed keeps
@@ -433,12 +437,13 @@ On the full set of 99 songs with the lyrics lookup on, the hosted model was
 asked for 13 songs (found lyrics aligned for the other 86) and its text made
 the notes of 8; 5 requests failed (HTTP 503 "high demand" or the 120 s timeout)
 and kept the local transcription. Local transcription against the hosted model,
-overall: chart agreement 71.3 % -> 70.8 %, lyrics agreement 68.4 % -> 68.4 %,
+(medians over the songs, as the reports give them; the mean of the chart agreement
+went from 69.4 % to 69.0 %, that of the lyrics agreement stayed at 62.0 %): chart agreement
+71.3 % -> 70.8 %, lyrics agreement unchanged at 68.4 %,
 lyrics agree 84.1 % -> 84.8 %, words found 93.9 % -> 94.1 %, word starts within
 100 ms 77.3 % -> 77.3 %. The 8 songs that used its text agreed 3.5 points less
-on average (two gained, 0.5 and 8.5; five lost 1.7 to 11.8); the songs that never sent
+on average (two gained, six lost); the songs that never sent
 audio differ by 0.03 points on average, which is the noise between two runs.
 A run with the lyrics lookup off (N3b) would test the transcriber itself. The
 OpenAI-compatible provider was not benchmarked again (no key): its
 measurement is the one of §2.
-

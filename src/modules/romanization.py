@@ -306,7 +306,8 @@ def _romaji(morae: list[tuple[list[int], str]]) -> dict[int, str]:
 
 def _particles_apart(words: list[dict]) -> list[dict]:
     """The words of pykakasi, with a ``は`` or ``へ`` that it joined to the kana after it
-    (``明日は|きっと`` comes as ``明日`` ``はきっと``) set apart as a word of its own after a kanji word."""
+    (``明日は|きっと`` comes as ``明日`` ``はきっと``) set apart as a word of its own after a kanji word.
+    A word that really starts with ``は`` after a kanji (``夜はなれて``) is split too: the particle is the common case."""
     out: list[dict] = []
     for word in words:
         orig, hira = word["orig"], word["hira"]

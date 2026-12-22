@@ -93,6 +93,9 @@ flowchart LR
   N5c --> T10 --> N1
   N5b --> T10
   T10 --> N5d
+  N5b --> N5e
+  T10 --> N5e
+  N5d --> N5f
 ```
 
 T4 depends on nothing; it runs alone (see the step).
@@ -1354,6 +1357,66 @@ display gets a romanization.
 Done (owner, board #284 and 2026-12-19): `uroman` for every script without a
 romanization of its own, a note at a time; no LLM; the phoneme vowels for
 Arabic and Hebrew moved to N5f, the library having no song in them.
+
+### N5e · Japanese kanji read in their sentence (`cutlet` against `pykakasi`)
+
+- **Status:** todo
+- **Depends on:** N5b, T10
+- **Areas:** `src/modules/romanization.py`, `src/modules/options.py`, `pyproject.toml`, `uv.lock`, `pytest/modules/test_romanization.py`, `docs/experimental-features.md`, `docs/cli-reference.md`
+- **Changes charts:** no (only the text of the optional romanized twin chart; the chart itself stays byte-identical)
+- **Needs the owner:** whether `cutlet` and a dictionary (`unidic-lite`, about 50 MB as a wheel and 250 MB installed, or the full `unidic`, about 1 GB) become dependencies and `pykakasi` leaves them (CLAUDE.md, "Dependencies"): the owner agrees to the test before it runs and decides on its result
+
+N5b reads kanji with `pykakasi`, which gives one reading to each word without
+its sentence: on the hand-made sample of 40 lines (`JAPANESE_LINES`) it
+misses 5, all of them readings of common lyric words (`君` is `kun`, `愛し`
+`itoshi`, `夏の日` is read `natsu no nichi` where it is sung `natsu no hi`, `明日は` keeps `ha`). `cutlet` (MIT, on
+`fugashi` and a MeCab dictionary) reads a word in its sentence: in a trial
+outside the repository it got all five right, but reads `明日` as `asu` and
+`私` as `watakushi` (the written readings, where songs sing `ashita` and
+`watashi`) and needs its dictionary.
+
+What can be done, to be measured in this order:
+
+1. Fix the miss that is the code's own: `pykakasi` joins the `は` of `明日は
+   きっと` to the kana after it (`はきっと`), and the particle rule, which looks
+   only at the end of a word, never sees it; it has to find a `は` or `へ`
+   that starts a word after a kanji word.
+2. Run `cutlet` next to `pykakasi` on the sample and on more lines (the sample
+   grows to about 100, hand-made, including lines whose sung reading differs
+   from the written one); score both, and the mix: `cutlet`'s word and
+   reading for the sentence, a small table of lyric readings (`明日` as
+   `ashita`, `私` as `watashi`) over it.
+3. If `cutlet` wins by a margin worth its dictionary, it replaces `pykakasi`
+   as the reader of kanji (the kana, small kana, `っ`, `ー`, particle and
+   note-sharing code of N5b stays), `pykakasi` goes out of the dependencies,
+   and the CLI help and docs say which is used. If not, only the table and
+   the fix of item 1 are kept.
+4. Whatever remains wrong stays in the documentation's list of known
+   misreadings. The chart's own audio is not used to choose a reading: the
+   phoneme model of N5d could, but only for a hand-picked few songs, and that
+   is a step of its own if the owner wants it.
+
+Done when the sample's score is in the pull request for both readers, the
+choice follows it, and the suite passes.
+
+### N5f · Arabic and Hebrew with their vowels, from the audio's phonemes
+
+- **Status:** todo
+- **Depends on:** N5d
+- **Areas:** `src/modules/romanization.py`, `src/modules/Speech_Recognition/phoneme_word_starts.py`, `pytest/modules/test_romanization.py`, `docs/experimental-features.md`, and for a new option: `src/modules/options.py`, `src/Settings.py`, `src/UltraSinger.py`, `src/gui/settings_tab.py`, `src/gui/config.py`, `src/gui/ultrasinger_runner.py`, `docs/cli-reference.md`
+- **Changes charts:** no
+- **Needs the owner:** a few Arabic and Hebrew songs (kept outside the repository, like the library; it has none) and the CPU test run on them (CLAUDE.md, "Benchmarks are asked for"); whether the vowels are kept as an option after the measurement
+
+N5d romanizes these scripts with `uroman`, which writes the consonants only
+(`مرحبا` is `mrhba`), as the scripts do. The phoneme model of
+`phoneme_word_starts.py` hears the vowels. A test on four clips found Thai
+close to the charters' spelling and the model drifting into Mandarin sounds in
+places. Measure on the supplied songs whether the vowels it hears, put into
+`uroman`'s consonants note by note, read better than the consonants alone; keep
+it as an option of `--romanize` only if they do, and say so in the docs
+otherwise.
+
+Done when the measurement is in the pull request and the choice follows it.
 
 ### N6a · A song from a Deezer link
 

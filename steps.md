@@ -1472,7 +1472,7 @@ request, nothing else of it into the repository.
 
 ### N6b · A Deezer playlist or album into the queue
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** N6a
 - **Areas:** `src/modules/Audio/streaming_platform.py`, `src/UltraSinger.py`, `src/gui/main_window.py`, `src/gui/queue_manager.py`, `src/gui/queue_tab.py`, `src/gui/queue_file.py`, `src/gui/widgets/queue_list.py`, `README.md`
 - **Changes charts:** no — each song is converted as its track link (N6a)

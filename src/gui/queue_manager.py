@@ -11,6 +11,8 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QObject, QThread, Qt, Signal
 
+from modules.Audio.streaming_platform import is_streaming_link
+
 from .models import QueueItem
 from .own_lyrics import write_own_lyrics
 from .ultrasinger_runner import UltraSingerRunner
@@ -337,8 +339,11 @@ class QueueManager(QObject):
 
         # Interceptor stream path for URL items (fallback when no provider
         # and no PO token)
+        # A link of a streaming service names no video of the browser: it is
+        # resolved by the CLI (N6a), so there is nothing to intercept
         if (
             next_item.input_type == "url"
+            and not is_streaming_link(next_item.input_source)
             and self._media_interceptor is not None
             and not self._potoken_available
             and not po_token

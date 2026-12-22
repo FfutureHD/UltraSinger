@@ -15,6 +15,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from modules.Audio.streaming_platform import is_streaming_link
+
 from ..models import QueueItem
 from .file_drop_zone import ALL_EXTENSIONS
 
@@ -463,6 +465,7 @@ class QueueListWidget(QWidget):
     retry_requested = Signal(str)  # item_id
     clone_requested = Signal(str)  # item_id
     file_dropped = Signal(str)  # file path
+    link_dropped = Signal(str)  # link of a streaming service (text or web address)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -497,7 +500,7 @@ class QueueListWidget(QWidget):
 
         # Drop hint (always visible at the bottom)
         self._drop_hint = QLabel(
-            "Drop audio, video or .txt files here"
+            "Drop audio, video or .txt files or a Deezer link here"
         )
         self._drop_hint.setObjectName("caption")
         self._drop_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -553,7 +556,23 @@ class QueueListWidget(QWidget):
 
     # ── Drag-and-drop support ──────────────────────────────────────
 
+    @staticmethod
+    def _dropped_links(mime) -> list[str]:
+        """The links of a streaming service that a drop holds, as text or as web addresses."""
+        candidates = [url.toString() for url in mime.urls() if not url.isLocalFile()] if mime.hasUrls() else []
+        if mime.hasText():
+            candidates += mime.text().split()
+        links = [text for text in candidates if is_streaming_link(text)]
+        return list(dict.fromkeys(links))
+
     def dragEnterEvent(self, event):
+        if self._dropped_links(event.mimeData()):
+            event.acceptProposedAction()
+            self._drop_hint.setStyleSheet(
+                "color: #ffa726; font-size: 10px; "
+                "padding: 4px 0px; font-weight: bold;"
+            )
+            return
         if event.mimeData().hasUrls():
             for url in event.mimeData().urls():
                 if url.isLocalFile():
@@ -576,6 +595,12 @@ class QueueListWidget(QWidget):
         self._drop_hint.setStyleSheet(
             "color: #605848; font-size: 10px; padding: 4px 0px;"
         )
+        links = self._dropped_links(event.mimeData())
+        for link in links:
+            self.link_dropped.emit(link)
+        if links:
+            event.acceptProposedAction()
+            return
         if event.mimeData().hasUrls():
             for url in event.mimeData().urls():
                 if url.isLocalFile():
@@ -604,9 +629,9 @@ class QueueListWidget(QWidget):
         has_items = len(self._item_widgets) > 0
         if has_items:
             self._drop_hint.setText(
-                "Drop files to add more"
+                "Drop files or links to add more"
             )
         else:
             self._drop_hint.setText(
-                "Drop audio, video or .txt files here"
+                "Drop audio, video or .txt files or a Deezer link here"
             )

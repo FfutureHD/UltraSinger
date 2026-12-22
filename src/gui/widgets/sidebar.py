@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QMenu,
     QPushButton,
     QVBoxLayout,
@@ -52,6 +53,7 @@ class Sidebar(QWidget):
     import_queue_requested = Signal()
     retry_all_requested = Signal()
     file_dropped = Signal(str)  # file path from drop zone
+    link_added = Signal(str)  # link typed into the field or dropped on the queue
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -90,8 +92,30 @@ class Sidebar(QWidget):
         queue_frame = _SidebarSection("Convert Queue")
         self._queue_list = QueueListWidget()
         self._queue_list.file_dropped.connect(self._on_file_dropped)
+        self._queue_list.link_dropped.connect(self.link_added.emit)
         queue_frame.add_widget(self._queue_list, stretch=1)
         layout.addWidget(queue_frame, 1)  # stretch=1 → takes all space
+
+        # ── Add link: a Deezer track, playlist or album ───────────────
+        link_row = QHBoxLayout()
+        link_row.setSpacing(4)
+        link_tip = ("Link of a Deezer track, playlist or album. A track is one song in the "
+                    "queue, a public playlist or album one song per track; each is converted "
+                    "from the matching video on YouTube Music or YouTube. Links can also be "
+                    "dropped on the queue.")
+        self._link_edit = QLineEdit()
+        self._link_edit.setPlaceholderText("Add link (Deezer track, playlist or album)")
+        self._link_edit.setToolTip(link_tip)
+        self._link_edit.setClearButtonEnabled(True)
+        self._link_edit.returnPressed.connect(self._on_link_submitted)
+        link_row.addWidget(self._link_edit, 1)
+        self._link_btn = QPushButton("Add")
+        self._link_btn.setObjectName("ghostButton")
+        self._link_btn.setToolTip(link_tip)
+        self._link_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._link_btn.clicked.connect(self._on_link_submitted)
+        link_row.addWidget(self._link_btn)
+        layout.addLayout(link_row)
 
         # ── Queue Action Buttons ──────────────────────────────────────
         btn_row = QHBoxLayout()
@@ -213,6 +237,13 @@ class Sidebar(QWidget):
             self._start_btn.setText("\u23F3  Running...")
         else:
             self._start_btn.setText("\u25B6  Start All")
+
+    def _on_link_submitted(self):
+        """Hand the typed link on and empty the field."""
+        text = self._link_edit.text().strip()
+        if text:
+            self._link_edit.clear()
+            self.link_added.emit(text)
 
     def _on_file_dropped(self, path: str):
         """Forward file selection from queue list to parent."""

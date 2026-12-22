@@ -2090,6 +2090,34 @@ class TestNotesComparedWithTheVocalStem(unittest.TestCase):
                  segmentation_model="model.pt", calculate_score=True)
         self.assertEqual(scored, {"audio": "lead.wav", "tones": [24, 31]})
 
+    def test_a_duet_takes_the_pitches_of_the_full_vocal_stem(self):
+        for duet, expected in ((False, True), (True, False)):
+            with self.subTest(duet=duet), patch("modules.duet.find_duet_parts"):
+                asked, _ = self._heard_word_starts(duet=duet, lead_vocal_pitch=True)
+                self.assertIs(asked["lead_vocal_pitch"], expected)
+
+    def test_the_info_file_says_what_the_duet_did(self):
+        from modules.duet import DuetResult
+        results = {"two parts": DuetResult("pyannote", 2, {1: 0.6, 2: 0.4}),
+                   "one part": DuetResult("clustering", 1, {1: 1.0}, "only one singer was found"),
+                   "not run": None}
+        wanted = {"two parts": "Duet:                     pyannote: part 1 60%, part 2 40%",
+                  "one part": "Duet:                     one part (only one singer was found)",
+                  "not run": "Duet:                     not run"}
+        for name, result in results.items():
+            with self.subTest(name), tempfile.TemporaryDirectory() as folder, \
+                    patch.object(us.settings, "segmentation_model", "model.pt"), \
+                    patch.object(us.settings, "duet", True), \
+                    patch.object(us.settings, "lead_vocal_pitch", True), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                data = _process_data()
+                data.output_folder_path = folder
+                us._write_settings_info_file(data, us.settings, None, None, duet_result=result)
+                with open(os.path.join(folder, "ultrasinger_parameter.info"), encoding="utf-8") as f:
+                    info = f.read()
+                self.assertIn(wanted[name], info)
+                self.assertIn("Lead-vocal pitch:         False (off: --duet)", info)
+
     _HEARD_WORDS = [("hello ", 1.0, 1.3), ("world ", 1.5, 1.8)]
 
     def _heard_word_starts(self, lyrics=True, heard=_HEARD_WORDS, model=lambda words: 2, **settings_values):

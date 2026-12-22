@@ -1179,6 +1179,8 @@ class ConversionSettingsForm(QWidget):
                            "Tell the singers of a duet apart: the notes of the second "
                            "singer go to part P2 of the chart. Uses the full vocal "
                            "stem's pitch. A song with a single singer stays one part. "
+                           "A first draft to correct by hand: voices alike or singing "
+                           "together are often given to the wrong part. "
                            "More than two voices are grouped into two parts.",
                            reset_callback=lambda: self._duet.setChecked(
                                _DEFAULTS["duet"]))

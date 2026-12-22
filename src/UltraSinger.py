@@ -512,10 +512,11 @@ def run(settings: Settings) -> tuple[str, Score, Score]:
     pitch_context_result = post_processing.pitch_context_result
 
     # The singers of a duet, told apart: the notes of the second singer become part 2
+    duet_result = None
     if settings.duet and not process_data.ignore_audio:
         from modules.duet import find_duet_parts
 
-        find_duet_parts(
+        duet_result = find_duet_parts(
             process_data.midi_segments,
             process_data.process_data_paths.vocals_audio_file_path
             or process_data.process_data_paths.whisper_audio_path,
@@ -624,6 +625,7 @@ def run(settings: Settings) -> tuple[str, Score, Score]:
             chart_confidence_result=chart_confidence_result,
             phoneme_word_starts_result=phoneme_word_starts_result,
             heard_word_starts_result=heard_word_starts_result,
+            duet_result=duet_result,
             lyrics_source=process_data.lyrics_source,
             lyrics_heard=process_data.lyrics_heard,
             lyrics_file=process_data.lyrics_file,
@@ -1137,6 +1139,7 @@ def _write_settings_info_file(
         chart_confidence_result: "ChartConfidence | str | None" = None,
         phoneme_word_starts_result: str | None = None,
         heard_word_starts_result: str | None = None,
+        duet_result=None,
         lyrics_source: str | None = None,
         lyrics_heard: str | None = None,
         lyrics_file: str | None = None,
@@ -1334,10 +1337,19 @@ def _write_settings_info_file(
                 source = (os.path.basename(settings.segmentation_model) if settings.segmentation_model
                           else f"repository {settings.segmentation_model_repo}")
                 f.write(f"  Segmentation model:       {source} ({status})\n")
-                f.write(f"  Lead-vocal pitch:         {settings.lead_vocal_pitch}\n")
+                lead_vocal_used = settings.lead_vocal_pitch and not settings.duet
+                f.write(f"  Lead-vocal pitch:         {lead_vocal_used}{' (off: --duet)' if settings.lead_vocal_pitch and settings.duet else ''}\n")
                 f.write(f"  Notes without lyrics:     {settings.notes_without_lyrics}\n")
             else:
                 f.write(f"  Segmentation model:       (none, word-based notes)\n")
+            if settings.duet:
+                if duet_result is None:
+                    f.write("  Duet:                     not run\n")
+                elif duet_result.parts == 2:
+                    shares = ", ".join(f"part {p} {s:.0%}" for p, s in duet_result.shares.items())
+                    f.write(f"  Duet:                     {duet_result.method}: {shares}\n")
+                else:
+                    f.write(f"  Duet:                     one part ({duet_result.note})\n")
             if settings.pitch_context == PITCH_CONTEXT_OFF:
                 f.write("  Pitch context:            off\n")
             else:

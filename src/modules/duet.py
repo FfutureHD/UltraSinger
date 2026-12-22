@@ -26,13 +26,16 @@ from modules.Midi.MidiSegment import MidiSegment
 MIN_PART_SHARE = 0.1
 # Most voices the diarization looks for; the ones beyond two join a part
 MAX_SPEAKERS = 4
+# The cache folder of the pyannote turns; a change of the two above is a new one
+PYANNOTE_METHOD = f"pyannote-{MAX_SPEAKERS}"
 # A note without a turn of a speaker takes the nearest turn when it is this close (s)
 NEAREST_TURN_S = 1.0
 # A note this short between two notes of the other part is taken for a wrong cut (s)
 FLIP_MAX_S = 0.4
 # How far apart the two groups of the clustering have to be (the distance of their
 # centres, in the spread within the groups) to be two voices and not one voice
-# split in two. Not tuned yet: it wants duet songs of the benchmark library.
+# split in two. Left cautious: on 9 duets of the library the clustering found one
+# duet, at chance level, so without a token most songs stay one part.
 MIN_SEPARATION = 2.0
 # Notes shorter than this carry too little sound for a timbre (s)
 MIN_NOTE_FOR_TIMBRE_S = 0.1
@@ -58,7 +61,7 @@ class DuetResult:
 
 def hf_token(given: str | None) -> str | None:
     """The token to download the model with: the one given, else the one of the
-    environment (HF_TOKEN) or of a login of ``huggingface-cli``; None when there is none."""
+    environment (HF_TOKEN) or of a login of ``hf auth login``; None when there is none."""
     if given:
         return given
     try:
@@ -101,22 +104,35 @@ def fold_speakers(turns: list[SpeakerTurn], embeddings: dict | None) -> list[Spe
     return [SpeakerTurn(t.start, t.end, target[t.speaker]) for t in turns]
 
 
+def cached_pyannote_turns(audio_path: str, cache_folder: str) -> list[SpeakerTurn] | None:
+    """The turns kept by an earlier run on ``audio_path``; None when there are none (or they cannot be read)."""
+    try:
+        with open(_cache_path(cache_folder, audio_path, PYANNOTE_METHOD), encoding="utf-8") as f:
+            return [SpeakerTurn(**t) for t in json.load(f)]
+    except (OSError, ValueError, TypeError):
+        return None
+
+
 def diarize_with_pyannote(audio_path: str, cache_folder: str, token: str | None, device: str = "cpu") -> list[SpeakerTurn]:
     """The turns of the singers of ``audio_path`` by pyannote, at most two speakers
     (see ``fold_speakers``). Cached next to the song. Raises when the model cannot
     be loaded (no access to the gated model, no network) or the diarization fails."""
-    path = _cache_path(cache_folder, audio_path, "pyannote")
-    if os.path.isfile(path):
-        with open(path, encoding="utf-8") as f:
-            return [SpeakerTurn(**t) for t in json.load(f)]
+    cached = cached_pyannote_turns(audio_path, cache_folder)
+    if cached is not None:
+        return cached
+    path = _cache_path(cache_folder, audio_path, PYANNOTE_METHOD)
     from whisperx.diarize import DiarizationPipeline
     from modules.DeviceDetection.device_detection import release_gpu_memory
 
     release_gpu_memory()
-    pipeline = DiarizationPipeline(model_name=PYANNOTE_MODEL, token=token, device=device)
-    table, embeddings = pipeline(audio_path, min_speakers=1, max_speakers=MAX_SPEAKERS, return_embeddings=True)
-    del pipeline
-    release_gpu_memory()
+    pipeline = None
+    try:
+        pipeline = DiarizationPipeline(model_name=PYANNOTE_MODEL, token=token, device=device)
+        table, embeddings = pipeline(audio_path, min_speakers=1, max_speakers=MAX_SPEAKERS, return_embeddings=True)
+    finally:
+        # (also after a failure: its traceback would keep the model in GPU memory)
+        del pipeline
+        release_gpu_memory()
     turns = fold_speakers([SpeakerTurn(float(r.start), float(r.end), str(r.speaker)) for r in table.itertuples()],
                           embeddings)
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -184,10 +200,11 @@ def note_timbres(midi_segments: list[MidiSegment], audio_path: str) -> np.ndarra
 def cluster_turns(midi_segments: list[MidiSegment], audio_path: str) -> list[SpeakerTurn]:
     """Turns by the timbre of each note, without a model: one turn per note, its group
     the speaker; none when the notes are one voice."""
-    labels = two_groups(note_timbres(midi_segments, audio_path))
+    sung = [ms for ms in midi_segments if not ms.no_lyrics] or midi_segments
+    labels = two_groups(note_timbres(sung, audio_path))
     if labels is None:
         return []
-    return [SpeakerTurn(ms.start, ms.end, str(int(k))) for ms, k in zip(midi_segments, labels)]
+    return [SpeakerTurn(ms.start, ms.end, str(int(k))) for ms, k in zip(sung, labels)]
 
 
 # --- the parts of the notes
@@ -249,6 +266,12 @@ def assign_parts(midi_segments: list[MidiSegment], turns: list[SpeakerTurn],
         return DuetResult("", 1, {1: 1.0}, f"the second singer sings only {min(shares.values()):.0%} of the time")
     for n, p in zip(notes, filled):
         n.part = p
+    # A note without lyrics (a "~" placeholder) belongs to the singer of the sung note before it
+    sung_notes = sorted(zip((n.start for n in notes), filled))
+    for ms in midi_segments:
+        if ms.no_lyrics and sung_notes:
+            before = [p for start, p in sung_notes if start <= ms.start]
+            ms.part = (before or [sung_notes[0][1]])[-1]
     return DuetResult("", 2, shares)
 
 
@@ -257,8 +280,10 @@ def find_duet_parts(midi_segments: list[MidiSegment], audio_path: str, cache_fol
     """Tells the notes to two singers (``part`` of each note), by pyannote when there is
     a Hugging Face token and its model can be loaded, else by the notes' timbre."""
     token = hf_token(token)
-    turns, method, note = None, "clustering", ""
-    if token:
+    turns, method, note = cached_pyannote_turns(audio_path, cache_folder), "clustering", ""
+    if turns is not None:
+        method = "pyannote"
+    elif token:
         try:
             turns, method = diarize_with_pyannote(audio_path, cache_folder, token, device), "pyannote"
         except Exception as e:  # a gated model, no network, a model that fails: the fallback is meant for all of them

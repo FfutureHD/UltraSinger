@@ -147,12 +147,47 @@ class TestFindDuetParts(unittest.TestCase):
             self.assertEqual(duet.hf_token(None), "env")
 
 
+class TestNoLyricsNotes(unittest.TestCase):
+    def test_a_placeholder_note_takes_the_part_of_the_note_before_it(self):
+        notes = _notes([(0, 4), (4, 5), (5, 9), (9, 10)])
+        notes[1].no_lyrics = True
+        notes[3].no_lyrics = True
+        turns = [SpeakerTurn(0, 4, "A"), SpeakerTurn(5, 9, "B")]
+        assign_parts(notes, turns)
+        self.assertEqual([n.part for n in notes], [1, 1, 2, 2])
+
+    def test_the_clustering_leaves_them_out(self):
+        notes = _notes([(0, 1), (1, 2), (2, 3), (3, 4), (4, 5)])
+        notes[2].no_lyrics = True
+        with patch.object(duet, "note_timbres", side_effect=lambda segs, path: np.zeros((len(segs), 3))) as timbres:
+            duet.cluster_turns(notes, "v.wav")
+        self.assertEqual(len(timbres.call_args.args[0]), 4)
+
+
 class TestCache(unittest.TestCase):
+    def test_a_cache_that_cannot_be_read_is_no_cache(self):
+        with tempfile.TemporaryDirectory() as folder:
+            audio = os.path.join(folder, "v.wav")
+            open(audio, "wb").close()
+            path = duet._cache_path(folder, audio, duet.PYANNOTE_METHOD)
+            os.makedirs(os.path.dirname(path))
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("[{")
+            self.assertIsNone(duet.cached_pyannote_turns(audio, folder))
+
+    def test_a_cached_diarization_is_used_without_a_token(self):
+        notes = _notes([(0, 1), (1, 2), (2, 3), (3, 4)])
+        turns = [SpeakerTurn(0, 1, "A"), SpeakerTurn(1, 2, "B"), SpeakerTurn(2, 3, "A"), SpeakerTurn(3, 4, "B")]
+        with patch.object(duet, "hf_token", return_value=None), \
+                patch.object(duet, "cached_pyannote_turns", return_value=turns):
+            result = duet.find_duet_parts(notes, "v.wav", "cache")
+        self.assertEqual((result.method, result.parts), ("pyannote", 2))
+
     def test_the_turns_are_kept_in_the_cache_folder(self):
         with tempfile.TemporaryDirectory() as folder:
             audio = os.path.join(folder, "v.wav")
             open(audio, "wb").close()
-            path = duet._cache_path(folder, audio, "pyannote")
+            path = duet._cache_path(folder, audio, duet.PYANNOTE_METHOD)
             os.makedirs(os.path.dirname(path))
             with open(path, "w", encoding="utf-8") as f:
                 f.write('[{"start": 0, "end": 1, "speaker": "A"}]')

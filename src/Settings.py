@@ -119,9 +119,11 @@ class Settings:
     # Golden notes (bonus notes worth double score in-game)
     golden_notes = False  # Mark 10 held notes (long, sung on pitch) as golden "*" bonus notes (disabled by default: changes score distribution)
 
-    # Romanized chart (lyrics in Latin letters, as a second chart next to the first)
+    # Duet (the singers told apart, as parts P1 and P2 of the chart)
     duet = False  # Tell the singers of a duet apart: the notes of a second singer go to part P2 of the chart
     hf_token = None  # Hugging Face token for the diarization model of --duet, or set the HF_TOKEN env var
+
+    # Romanized chart (lyrics in Latin letters, as a second chart next to the first)
     romanize = False  # Write "<name> [romanized].txt" with the lyrics of Cyrillic, Greek, Chinese, Japanese, Korean and other scripts in Latin letters
 
     # Vocal runs, riffs and acrobatics as notes (harder to sing; professional charts mostly keep one held note)

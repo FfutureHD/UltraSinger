@@ -500,3 +500,115 @@ class TestDownloadFromStreamingLink(unittest.TestCase):
     def test_every_video_failing_is_the_same_error(self):
         with self.assertRaisesRegex(InputError, "local file"):
             self._download([("https://v/1", {})], [yt_dlp.utils.DownloadError("members only")])
+
+
+class TestDeezerLinkKind(unittest.TestCase):
+    def test_what_a_link_names(self):
+        for link, expected in (("https://www.deezer.com/track/42", ("track", 42)),
+                               ("https://www.deezer.com/en/playlist/7?utm_source=x", ("playlist", 7)),
+                               ("https://deezer.com/fr/album/9/", ("album", 9)),
+                               ("https://www.deezer.com/pt-br/album/9", ("album", 9))):
+            with self.subTest(link=link):
+                self.assertEqual(sp.deezer_link_kind(link), expected)
+
+    def test_a_short_link_is_resolved(self):
+        with patch.object(sp, "_resolved", return_value="https://www.deezer.com/en/playlist/7"):
+            self.assertEqual(sp.deezer_link_kind("https://link.deezer.com/s/abc"), ("playlist", 7))
+
+    def test_other_links_end_with_an_error(self):
+        for link in ("https://www.deezer.com/en/artist/27", "https://www.deezer.com/", "https://example.invalid/album/5"):
+            with self.subTest(link=link), self.assertRaises(InputError):
+                sp.deezer_link_kind(link)
+
+    def test_the_command_line_sends_a_playlist_to_the_gui(self):
+        with self.assertRaisesRegex(InputError, "in the GUI"):
+            sp.deezer_track_id("https://www.deezer.com/playlist/5")
+
+
+def _page(ids, next_url=None):
+    page = {"data": [{"id": i, "title": f"Song {i}", "artist": {"name": "Test Band"}} for i in ids]}
+    if next_url:
+        page["next"] = next_url
+    return page
+
+
+class TestGetDeezerCollection(unittest.TestCase):
+    def _read(self, answers, kind="playlist"):
+        pauses, urls = [], []
+
+        def get_json(url, **kwargs):
+            urls.append(url)
+            return answers.pop(0)
+
+        with patch.object(sp, "_get_json", side_effect=get_json):
+            result = sp.get_deezer_collection(kind, 5, pause=pauses.append)
+        return result, urls, pauses
+
+    def test_pages_are_followed_with_a_pause_before_each_request(self):
+        next_url = "https://api.deezer.com/playlist/5/tracks?limit=100&index=100"
+        (title, tracks), urls, pauses = self._read([{"title": "Road Songs"}, _page([1, 2], next_url), _page([3])])
+        self.assertEqual(title, "Road Songs")
+        self.assertEqual([t.id for t in tracks], [1, 2, 3])
+        self.assertEqual(urls[-1], next_url)
+        self.assertEqual(pauses, [sp._PAGE_PAUSE_S] * 2)
+        self.assertEqual(tracks[0].link, "https://www.deezer.com/track/1")
+        self.assertEqual(tracks[0].display, "Test Band - Song 1")
+
+    def test_album_tracks_come_from_the_album_listing(self):
+        _, urls, _ = self._read([{"title": "Album"}, _page([1])], kind="album")
+        self.assertTrue(urls[0].endswith("/album/5"))
+        self.assertIn("/album/5/tracks", urls[1])
+
+    def test_tracks_without_an_id_or_title_are_left_out(self):
+        page = {"data": [{"id": 0, "title": "Gone"}, {"id": 2, "title": ""}, "x", {"id": 3, "title": "Kept"}]}
+        (_, tracks), _, _ = self._read([{}, page])
+        self.assertEqual([(t.id, t.artist, t.title) for t in tracks], [(3, "", "Kept")])
+        self.assertEqual(tracks[0].display, "Kept")
+
+    def test_a_next_page_off_deezers_api_is_refused(self):
+        for url in ("https://example.invalid/page2", "http://api.deezer.com/page2"):
+            with self.subTest(url=url), self.assertRaisesRegex(InputError, "not to its API"):
+                self._read([{"title": "T"}, _page([1], url)])
+
+    def test_an_empty_list_ends_with_an_error(self):
+        with self.assertRaisesRegex(InputError, "has no tracks"):
+            self._read([{"title": "Empty"}, _page([])], kind="album")
+
+    def test_a_private_playlist_names_the_list_not_a_track(self):
+        opener = MagicMock(return_value=_answer({"error": {"type": "DataException", "message": "no data",
+                                                          "code": 800}}))
+        with self.assertRaisesRegex(InputError, "no such playlist"):
+            sp.get_deezer_collection("playlist", 5, opener=opener, pause=lambda _: None)
+
+    def test_a_failing_later_page_keeps_the_tracks_read(self):
+        next_url = "https://api.deezer.com/playlist/5/tracks?limit=100&index=100"
+        answers = [{"title": "T"}, _page([1, 2], next_url), InputError("Deezer does not answer")]
+
+        def get_json(url, **kwargs):
+            answer = answers.pop(0)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        problems = []
+        with patch.object(sp, "_get_json", side_effect=get_json):
+            _, tracks = sp.get_deezer_collection("playlist", 5, pause=lambda _: None, problems=problems)
+        self.assertEqual([t.id for t in tracks], [1, 2])
+        self.assertEqual(len(problems), 1)
+        self.assertIn("first 2 tracks", problems[0])
+
+    def test_a_failing_first_page_is_an_error(self):
+        with patch.object(sp, "_get_json", side_effect=[{"title": "T"}, InputError("down")]), \
+                self.assertRaisesRegex(InputError, "down"):
+            sp.get_deezer_collection("playlist", 5, pause=lambda _: None)
+
+    def test_cancelling_stops_before_the_next_page(self):
+        calls = []
+        with patch.object(sp, "_get_json", side_effect=lambda url, **k: calls.append(url) or {"title": "T"}), \
+                self.assertRaisesRegex(InputError, "has no tracks"):
+            sp.get_deezer_collection("playlist", 5, pause=lambda _: None, cancelled=lambda: True)
+        self.assertEqual(len(calls), 1)  # the head only
+
+    def test_only_playlists_and_albums(self):
+        with self.assertRaises(ValueError):
+            sp.get_deezer_collection("artist", 5)

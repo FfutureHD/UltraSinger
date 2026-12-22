@@ -58,6 +58,12 @@ _SHORT_LINK_HOST = "link.deezer.com"
 # Firebase dynamic links, shut down in 2025: they lead nowhere any more
 _DEAD_LINK_HOSTS = ("deezer.page.link", "dzr.page.link")
 _TRACK_PATH_RE = re.compile(r"^/(?:[a-z]{2}(?:-[a-z]{2,4})?/)?track/(\d+)/?$", re.IGNORECASE)
+_COLLECTION_PATH_RE = re.compile(r"^/(?:[a-z]{2}(?:-[a-z]{2,4})?/)?(playlist|album)/(\d+)/?$", re.IGNORECASE)
+# Deezer allows about 50 requests in 5 seconds: the pages of a list come at this distance
+_PAGE_PAUSE_S = 0.2
+_PAGE_SIZE = 100
+# Pages of one list that are read at most (5000 tracks; a playlist holds 2000, an album far fewer)
+_MAX_PAGES = 50
 # The most that the audio may be off the track's length, in seconds
 MAX_LENGTH_DIFFERENCE_S = 3.0
 # Candidate videos of one search that are looked at in full (one request each)
@@ -93,13 +99,12 @@ def is_streaming_link(path: str) -> bool:
     return host in _DEEZER_HOSTS or host == _SHORT_LINK_HOST or host in _DEAD_LINK_HOSTS
 
 
-def deezer_track_id(link: str) -> int:
-    """The id of the track that a Deezer link names (``deezer.com/<lang>/track/<id>``,
-    with or without ``www.`` and the language, query parameters dropped); a
-    short link (``link.deezer.com/s/...``) is resolved first.
+def _deezer_path(link: str) -> tuple[str, urllib.parse.ParseResult]:
+    """The link, stripped, and its parts on deezer.com (a short link
+    resolved first).
 
     Raises:
-        InputError: for a link that names no track."""
+        InputError: for a dead Firebase link and a host that is not Deezer's."""
     link = link.strip()
     parsed = urllib.parse.urlparse(link)
     host = (parsed.hostname or "").lower()
@@ -112,16 +117,41 @@ def deezer_track_id(link: str) -> int:
         host = (parsed.hostname or "").lower()
     if host not in _DEEZER_HOSTS:
         raise InputError(f"{ULTRASINGER_HEAD} the link {blue_highlighted(link)} is no link of a Deezer track")
+    return link, parsed
+
+
+def deezer_link_kind(link: str) -> tuple[str, int]:
+    """What a Deezer link names: ``("track", id)``, ``("playlist", id)`` or
+    ``("album", id)`` (a short link is resolved first).
+
+    Raises:
+        InputError: for a link that names none of them."""
+    link, parsed = _deezer_path(link)
     match = _TRACK_PATH_RE.match(parsed.path)
     if match:
-        return int(match.group(1))
-    kind = next((k for k in ("playlist", "album", "artist", "podcast", "episode", "show")
-                 if f"/{k}/" in f"{parsed.path}/"), None)
-    if kind in ("playlist", "album"):
-        raise InputError(f"{ULTRASINGER_HEAD} {blue_highlighted(link)} is a Deezer {kind}: give the link of "
-                         f"one track")
-    raise InputError(f"{ULTRASINGER_HEAD} {blue_highlighted(link)} is no link of a Deezer track"
-                     + (f" (a Deezer {kind} cannot be converted)" if kind else ""))
+        return "track", int(match.group(1))
+    match = _COLLECTION_PATH_RE.match(parsed.path)
+    if match:
+        return match.group(1).lower(), int(match.group(2))
+    kind = next((k for k in ("artist", "podcast", "episode", "show") if f"/{k}/" in f"{parsed.path}/"), None)
+    raise InputError(f"{ULTRASINGER_HEAD} {blue_highlighted(link)} is no link of a Deezer track, playlist "
+                     f"or album" + (f" (a Deezer {kind} cannot be converted)" if kind else ""))
+
+
+def deezer_track_id(link: str) -> int:
+    """The id of the track that a Deezer link names (``deezer.com/<lang>/track/<id>``,
+    with or without ``www.`` and the language, query parameters dropped); a
+    short link (``link.deezer.com/s/...``) is resolved first.
+
+    Raises:
+        InputError: for a link that names no track (a playlist or album
+            link says to use the GUI, which queues their tracks)."""
+    kind, track_id = deezer_link_kind(link)
+    if kind != "track":
+        raise InputError(f"{ULTRASINGER_HEAD} {blue_highlighted(link.strip())} is a Deezer {kind}: the command "
+                         f"line converts one song, give the link of a track, or add the {kind} in the GUI, "
+                         f"which queues each of its tracks")
+    return track_id
 
 
 class _DeezerRedirects(urllib.request.HTTPRedirectHandler):
@@ -149,10 +179,11 @@ def _resolved(link: str, opener: urllib.request.OpenerDirector | None = None) ->
 
 
 def _get_json(url: str, opener: Callable[..., Any] = urllib.request.urlopen,
-              sleep: Callable[[float], None] = time.sleep) -> dict:
+              sleep: Callable[[float], None] = time.sleep, what: str = "track") -> dict:
     """The JSON answer of Deezer's API. A busy server (HTTP 429, 5xx) and the
     quota error (HTTP 200 with an ``error`` object, code 4) are tried again
-    after a pause; other errors in the body (800 no data) end with an InputError."""
+    after a pause; other errors in the body (800 no data) end with an InputError
+    that names ``what`` was asked for."""
     request = urllib.request.Request(url, headers={"User-Agent": "UltraSinger/1.0"})
     failure = ""
     for attempt in range(_MAX_RETRIES + 1):
@@ -182,7 +213,7 @@ def _get_json(url: str, opener: Callable[..., Any] = urllib.request.urlopen,
         if code == _QUOTA_ERROR:
             continue
         if code == _NO_DATA_ERROR:
-            raise InputError(f"{ULTRASINGER_HEAD} Deezer has no such track (private, removed or a wrong link)")
+            raise InputError(f"{ULTRASINGER_HEAD} Deezer has no such {what} (private, removed or a wrong link)")
         raise InputError(f"{ULTRASINGER_HEAD} Deezer refused the request ({failure})")
     raise InputError(f"{ULTRASINGER_HEAD} Deezer does not answer ({failure})")
 
@@ -206,6 +237,78 @@ def get_deezer_track(track_id: int, **kwargs: Any) -> DeezerTrack:
         release_date=(data.get("release_date") or album.get("release_date") or "").strip(),
         artists=artists,
     )
+
+
+@dataclass
+class CollectionTrack:
+    """One track of a playlist or album, as its listing names it."""
+    id: int
+    artist: str
+    title: str
+
+    @property
+    def link(self) -> str:
+        return f"https://www.deezer.com/track/{self.id}"
+
+    @property
+    def display(self) -> str:
+        return f"{self.artist} - {self.title}" if self.artist else self.title
+
+
+def _api_page_url(url: str) -> str:
+    """The ``next`` of a listing, which is followed only on Deezer's API."""
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme != "https" or (parsed.hostname or "").lower() != urllib.parse.urlparse(_API_URL).hostname:
+        raise InputError(f"{ULTRASINGER_HEAD} Deezer's list points to {url.split('?')[0]}, not to its API")
+    return url
+
+
+def get_deezer_collection(kind: str, collection_id: int, *, pause: Callable[[float], None] = time.sleep,
+                          cancelled: Callable[[], bool] = lambda: False, problems: list[str] | None = None,
+                          **kwargs: Any) -> tuple[str, list[CollectionTrack]]:
+    """The title and the tracks of a public playlist or album, page by page
+    (``next``), with a pause between the requests for Deezer's rate limit.
+    A track without an id (removed from the list) is left out. A page that
+    fails after the first keeps the tracks read so far (its message is added to
+    ``problems``); ``cancelled`` is asked before each page and ends the reading.
+
+    Raises:
+        InputError: for a private or deleted list (Deezer's ``error`` object),
+            an empty one or a server that does not answer."""
+    if kind not in ("playlist", "album"):
+        raise ValueError(f"no such kind of list: {kind}")
+    head = _get_json(f"{_API_URL}/{kind}/{collection_id}", what=kind, **kwargs)
+    title = (head.get("title") or "").strip() or f"{kind} {collection_id}"
+    tracks: list[CollectionTrack] = []
+    url: str | None = f"{_API_URL}/{kind}/{collection_id}/tracks?limit={_PAGE_SIZE}"
+    for _ in range(_MAX_PAGES):
+        if cancelled():
+            break
+        pause(_PAGE_PAUSE_S)
+        try:
+            page = _get_json(url, what=kind, **kwargs)
+        except InputError as error:
+            if not tracks:
+                raise
+            if problems is not None:
+                problems.append(f"only the first {len(tracks)} tracks of {blue_highlighted(title)} were read: {error}")
+            break
+        for entry in page.get("data") or []:
+            if not isinstance(entry, dict):
+                continue
+            track_id = entry.get("id")
+            name = (entry.get("title") or "").strip()
+            if not isinstance(track_id, int) or track_id <= 0 or not name:
+                continue
+            artist = ((entry.get("artist") or {}).get("name") or "").strip()
+            tracks.append(CollectionTrack(track_id, artist, name))
+        url = page.get("next")
+        if not url:
+            break
+        url = _api_page_url(url)
+    if not tracks:
+        raise InputError(f"{ULTRASINGER_HEAD} the Deezer {kind} {blue_highlighted(title)} has no tracks")
+    return title, tracks
 
 
 def _search_urls(track: DeezerTrack) -> list[str]:

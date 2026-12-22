@@ -20,9 +20,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from modules.Audio.streaming_platform import is_streaming_link
+
 from .browser_tab import BrowserTab
 from .config import config_dir, load_config, save_config
 from .cookie_file import remove_cookie_file, remove_stale_copies
+from .link_reader import LinkReader
 from .preferences_tab import PreferencesTab
 from .queue_file import (
     keep_unread_queue,
@@ -245,6 +248,8 @@ class MainWindow(QMainWindow):
 
         # Queue manager (owns the runner, drives batch execution)
         self._queue_mgr = QueueManager(self)
+        # Readers of added links that still run (a playlist is read page by page)
+        self._link_readers: list[LinkReader] = []
         self._queue_mgr.set_media_interceptor(
             self._browser_tab.media_interceptor
         )
@@ -255,6 +260,7 @@ class MainWindow(QMainWindow):
         # Wire queue add flows
         self._browser_tab.convert_requested.connect(self._on_add_from_browser)
         self._sidebar.file_dropped.connect(self._on_add_from_file)
+        self._sidebar.link_added.connect(self._on_add_link)
 
         # Wire queue list ↔ queue manager
         self._queue_mgr.item_added.connect(self._sidebar.queue_list.add_item)
@@ -665,6 +671,42 @@ class MainWindow(QMainWindow):
         logger.info("Add to queue from file: %s", title)
         self._queue_mgr.add_item(path, "file", title)
         self._update_queue_buttons()
+
+    def _on_add_link(self, link: str):
+        """Add the song(s) of a link to the queue: a Deezer track is one item,
+        a playlist or album one item per track. The link is read in a thread."""
+        if not is_streaming_link(link):
+            self._queue_tab.append_log(
+                f"[Error] {link} is no link of a Deezer track, playlist or album. "
+                f"Videos are added from the Video tab."
+            )
+            self._sidebar.set_active(self._TAB_CONSOLE)
+            return
+        self._queue_tab.append_log(f"[Queue] Reading {link} ...")
+        reader = LinkReader(link, self)
+        reader.songs_read.connect(self._on_link_read)
+        reader.failed.connect(self._on_link_failed)
+        self._link_readers.append(reader)
+        reader.finished.connect(lambda r=reader: self._link_reader_done(r))
+        reader.start()
+
+    def _link_reader_done(self, reader: "LinkReader"):
+        if reader in self._link_readers:
+            self._link_readers.remove(reader)
+        reader.deleteLater()
+
+    def _on_link_read(self, link: str, name: str, songs: list):
+        for track_link, title in songs:
+            self._queue_mgr.add_item(track_link, "url", title)
+        self._queue_tab.append_log(
+            f"[Queue] Added {len(songs)} song(s) from {name}"
+            if len(songs) != 1 else f"[Queue] Added: {songs[0][1]}"
+        )
+        self._update_queue_buttons()
+
+    def _on_link_failed(self, link: str, message: str):
+        self._queue_tab.append_log(f"[Error] {message}")
+        self._sidebar.set_active(self._TAB_CONSOLE)
 
     def _on_remove_from_queue(self, item_id: str):
         """Remove a pending, failed or cancelled item from the queue."""
@@ -1231,6 +1273,13 @@ class MainWindow(QMainWindow):
         # Let model list fetches end (they time out after a few seconds) and
         # start no new ones, e.g. when the hiding window ends a field edit
         shut_down_model_fetches()
+
+        # Readers of links stop after their running request, a thread
+        # destroyed while it runs aborts the application
+        for reader in list(self._link_readers):
+            reader.requestInterruption()
+        for reader in list(self._link_readers):
+            reader.wait()
 
         # Stop a pending provider start / the server we launched
         self._shutdown_potoken_provider()

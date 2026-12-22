@@ -560,8 +560,8 @@ class QueueListWidget(QWidget):
     def _dropped_links(mime) -> list[str]:
         """The links of a streaming service that a drop holds, as text or as web addresses."""
         candidates = [url.toString() for url in mime.urls() if not url.isLocalFile()] if mime.hasUrls() else []
-        if mime.hasText():
-            candidates += mime.text().split()
+        if not candidates and mime.hasText():  # a browser sends both: the address once
+            candidates = mime.text().split()
         links = [text for text in candidates if is_streaming_link(text)]
         return list(dict.fromkeys(links))
 

@@ -29,7 +29,8 @@ def print_help() -> None:
     -h      This help text.
     -i      Ultrastar.txt
             audio/video like .mp3, .mp4, .wav, video link,
-            Deezer track link (audio from YouTube Music or YouTube)
+            Deezer track link (audio from YouTube Music or YouTube;
+            a playlist or album: add it in the GUI)
     -o      Output folder
     
     [mode]

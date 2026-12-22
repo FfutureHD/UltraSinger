@@ -1474,7 +1474,7 @@ request, nothing else of it into the repository.
 
 - **Status:** done
 - **Depends on:** N6a
-- **Areas:** `src/modules/Audio/streaming_platform.py`, `src/UltraSinger.py`, `src/gui/main_window.py`, `src/gui/queue_manager.py`, `src/gui/queue_tab.py`, `src/gui/queue_file.py`, `src/gui/widgets/queue_list.py`, `README.md`
+- **Areas:** `src/modules/Audio/streaming_platform.py`, `src/gui/link_reader.py`, `src/gui/main_window.py`, `src/gui/queue_manager.py`, `src/gui/widgets/sidebar.py`, `src/gui/widgets/queue_list.py`, `pytest/gui/test_queue_links.py`, `README.md`
 - **Changes charts:** no — each song is converted as its track link (N6a)
 - **Needs the owner:** —
 

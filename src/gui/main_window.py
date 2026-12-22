@@ -1274,8 +1274,10 @@ class MainWindow(QMainWindow):
         # start no new ones, e.g. when the hiding window ends a field edit
         shut_down_model_fetches()
 
-        # Readers of links end within the time-out of a request, a thread
+        # Readers of links stop after their running request, a thread
         # destroyed while it runs aborts the application
+        for reader in list(self._link_readers):
+            reader.requestInterruption()
         for reader in list(self._link_readers):
             reader.wait()
 

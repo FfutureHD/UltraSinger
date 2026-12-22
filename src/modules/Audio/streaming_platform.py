@@ -62,7 +62,7 @@ _COLLECTION_PATH_RE = re.compile(r"^/(?:[a-z]{2}(?:-[a-z]{2,4})?/)?(playlist|alb
 # Deezer allows about 50 requests in 5 seconds: the pages of a list come at this distance
 _PAGE_PAUSE_S = 0.2
 _PAGE_SIZE = 100
-# Pages of one list that are read at most (a playlist holds 2000 tracks, an album far fewer)
+# Pages of one list that are read at most (5000 tracks; a playlist holds 2000, an album far fewer)
 _MAX_PAGES = 50
 # The most that the audio may be off the track's length, in seconds
 MAX_LENGTH_DIFFERENCE_S = 3.0
@@ -264,10 +264,13 @@ def _api_page_url(url: str) -> str:
 
 
 def get_deezer_collection(kind: str, collection_id: int, *, pause: Callable[[float], None] = time.sleep,
+                          cancelled: Callable[[], bool] = lambda: False, problems: list[str] | None = None,
                           **kwargs: Any) -> tuple[str, list[CollectionTrack]]:
     """The title and the tracks of a public playlist or album, page by page
     (``next``), with a pause between the requests for Deezer's rate limit.
-    A track without an id (removed from the list) is left out.
+    A track without an id (removed from the list) is left out. A page that
+    fails after the first keeps the tracks read so far (its message is added to
+    ``problems``); ``cancelled`` is asked before each page and ends the reading.
 
     Raises:
         InputError: for a private or deleted list (Deezer's ``error`` object),
@@ -279,8 +282,17 @@ def get_deezer_collection(kind: str, collection_id: int, *, pause: Callable[[flo
     tracks: list[CollectionTrack] = []
     url: str | None = f"{_API_URL}/{kind}/{collection_id}/tracks?limit={_PAGE_SIZE}"
     for _ in range(_MAX_PAGES):
+        if cancelled():
+            break
         pause(_PAGE_PAUSE_S)
-        page = _get_json(url, what=kind, **kwargs)
+        try:
+            page = _get_json(url, what=kind, **kwargs)
+        except InputError as error:
+            if not tracks:
+                raise
+            if problems is not None:
+                problems.append(f"only the first {len(tracks)} tracks of {blue_highlighted(title)} were read: {error}")
+            break
         for entry in page.get("data") or []:
             if not isinstance(entry, dict):
                 continue

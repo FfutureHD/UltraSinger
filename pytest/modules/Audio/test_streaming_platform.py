@@ -580,6 +580,35 @@ class TestGetDeezerCollection(unittest.TestCase):
         with self.assertRaisesRegex(InputError, "no such playlist"):
             sp.get_deezer_collection("playlist", 5, opener=opener, pause=lambda _: None)
 
+    def test_a_failing_later_page_keeps_the_tracks_read(self):
+        next_url = "https://api.deezer.com/playlist/5/tracks?limit=100&index=100"
+        answers = [{"title": "T"}, _page([1, 2], next_url), InputError("Deezer does not answer")]
+
+        def get_json(url, **kwargs):
+            answer = answers.pop(0)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        problems = []
+        with patch.object(sp, "_get_json", side_effect=get_json):
+            _, tracks = sp.get_deezer_collection("playlist", 5, pause=lambda _: None, problems=problems)
+        self.assertEqual([t.id for t in tracks], [1, 2])
+        self.assertEqual(len(problems), 1)
+        self.assertIn("first 2 tracks", problems[0])
+
+    def test_a_failing_first_page_is_an_error(self):
+        with patch.object(sp, "_get_json", side_effect=[{"title": "T"}, InputError("down")]), \
+                self.assertRaisesRegex(InputError, "down"):
+            sp.get_deezer_collection("playlist", 5, pause=lambda _: None)
+
+    def test_cancelling_stops_before_the_next_page(self):
+        calls = []
+        with patch.object(sp, "_get_json", side_effect=lambda url, **k: calls.append(url) or {"title": "T"}), \
+                self.assertRaisesRegex(InputError, "has no tracks"):
+            sp.get_deezer_collection("playlist", 5, pause=lambda _: None, cancelled=lambda: True)
+        self.assertEqual(len(calls), 1)  # the head only
+
     def test_only_playlists_and_albums(self):
         with self.assertRaises(ValueError):
             sp.get_deezer_collection("artist", 5)

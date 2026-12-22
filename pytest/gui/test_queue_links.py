@@ -36,7 +36,7 @@ class TestReadLink:
         tracks = [CollectionTrack(1, "A", "One"), CollectionTrack(2, "B", "Two")]
         with patch.object(link_reader, "get_deezer_collection", return_value=("Mix", tracks)) as get:
             name, songs = link_reader.read_link("https://www.deezer.com/en/playlist/7")
-        get.assert_called_once_with("playlist", 7)
+        assert get.call_args.args == ("playlist", 7)
         assert name == "Mix"
         assert songs == [("https://www.deezer.com/track/1", "A - One"), ("https://www.deezer.com/track/2", "B - Two")]
 
@@ -50,6 +50,25 @@ class TestLinkReader:
         with patch.object(link_reader, "read_link", **patches):
             reader.run()  # in this thread: the signals arrive at once
         return read, failed
+
+    def test_problems_of_a_partial_read_are_reported_after_the_songs(self):
+        def read(link, cancelled, problems):
+            problems.append("only the first 2 tracks were read")
+            return "Mix", [("l", "t")]
+
+        songs, failed = self._run(side_effect=read)
+        songs.assert_called_once()
+        failed.assert_called_once_with("https://www.deezer.com/playlist/7", "only the first 2 tracks were read")
+
+    def test_an_interrupted_reader_adds_nothing(self):
+        reader = link_reader.LinkReader("https://www.deezer.com/playlist/7")
+        read = MagicMock()
+        reader.songs_read.connect(read)
+        # requestInterruption does nothing while the thread does not run
+        with patch.object(reader, "isInterruptionRequested", return_value=True), \
+                patch.object(link_reader, "read_link", return_value=("Mix", [("l", "t")])):
+            reader.run()
+        read.assert_not_called()
 
     def test_the_songs_are_reported(self):
         read, failed = self._run(return_value=("Mix", [("l", "t")]))
@@ -124,3 +143,42 @@ class TestRunNextForALink:
         manager._run_next()
         assert not any("No video ID" in line for line in lines)
         assert manager._runner.start.call_args.args[0][:2] == ["-i", _TRACK]
+
+
+class TestMainWindowHandlers:
+    """The wiring of MainWindow's link handlers, on a stand-in for the window."""
+
+    def _window(self):
+        from src.gui.main_window import MainWindow
+        window = MagicMock()
+        window._link_readers = []
+        window._TAB_CONSOLE = "console"
+        return MainWindow, window
+
+    def test_a_link_that_is_no_streaming_link_is_refused(self):
+        window_class, window = self._window()
+        with patch("src.gui.main_window.LinkReader") as reader:
+            window_class._on_add_link(window, "https://www.youtube.com/watch?v=abc")
+        reader.assert_not_called()
+        assert "no link of a Deezer" in window._queue_tab.append_log.call_args.args[0]
+        window._sidebar.set_active.assert_called_once_with("console")
+
+    def test_a_link_starts_a_reader(self):
+        window_class, window = self._window()
+        with patch("src.gui.main_window.LinkReader") as reader:
+            window_class._on_add_link(window, _TRACK)
+        reader.return_value.start.assert_called_once()
+        assert window._link_readers == [reader.return_value]
+
+    def test_the_songs_read_become_items_one_each(self):
+        window_class, window = self._window()
+        window_class._on_link_read(window, "l", "Mix", [("a", "A - One"), ("b", "B - Two")])
+        assert [c.args for c in window._queue_mgr.add_item.call_args_list] == [
+            ("a", "url", "A - One"), ("b", "url", "B - Two")]
+        window._update_queue_buttons.assert_called_once()
+
+    def test_a_failed_link_shows_the_console(self):
+        window_class, window = self._window()
+        window_class._on_link_failed(window, "l", "Deezer has no such playlist")
+        assert "no such playlist" in window._queue_tab.append_log.call_args.args[0]
+        window._sidebar.set_active.assert_called_once_with("console")

@@ -436,15 +436,14 @@ machines without a GPU.
 
 On the full set of 99 songs with the lyrics lookup on, the hosted model was
 asked for 13 songs (found lyrics aligned for the other 86) and its text made
-the notes of 8; 5 requests failed (HTTP 503 "high demand" or the 120 s timeout)
-and kept the local transcription. Local transcription against the hosted model,
-(medians over the songs, as the reports give them; the mean of the chart agreement
-went from 69.4 % to 69.0 %, that of the lyrics agreement stayed at 62.0 %): chart agreement
-71.3 % -> 70.8 %, lyrics agreement unchanged at 68.4 %,
-lyrics agree 84.1 % -> 84.8 %, words found 93.9 % -> 94.1 %, word starts within
-100 ms 77.3 % -> 77.3 %. The 8 songs that used its text agreed 3.5 points less
-on average (two gained, six lost); the songs that never sent
-audio differ by 0.03 points on average, which is the noise between two runs.
-A run with the lyrics lookup off (N3b) would test the transcriber itself. The
-OpenAI-compatible provider was not benchmarked again (no key): its
-measurement is the one of §2.
+the notes of 8; 5 requests failed (HTTP 503 "high demand" or the 120 s
+timeout) and kept the local transcription. Local transcription against the
+hosted model (medians over the songs, as the reports give them): chart
+agreement 71.3 % -> 70.8 %, lyrics agreement unchanged at 68.4 %, lyrics agree
+84.1 % -> 84.8 %, words found 93.9 % -> 94.1 %, word starts within 100 ms
+77.3 % -> 77.3 %; the means: chart agreement 69.4 % -> 69.0 %, lyrics
+agreement 62.0 % in both. The 8 songs that used its text agreed 3.5 points less
+on average (two gained, six lost); the songs that never sent audio differ by
+0.03 points on average, which is the noise between two runs. A run with the
+lyrics lookup off (N3b) would test the transcriber itself. The OpenAI-compatible
+provider was not benchmarked again (no key): its measurement is the one of §2.

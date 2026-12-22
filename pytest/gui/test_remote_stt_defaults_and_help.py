@@ -227,7 +227,6 @@ class TestHelpButton:
                      "worth trying for songs", "asked for only 13", "71.3 %", "70.8 %", "Enable Remote Speech-to-Text", "Generative Language API",
                      "hand-made reference charts"):
             assert part in text, part
-        assert "recommended first choice" not in text and "best results" not in text
 
     def test_a_card_without_a_title_has_no_title_row(self):
         with pytest.raises(ValueError):
@@ -271,9 +270,12 @@ class TestWhenAudioIsSent:
         doc = (Path(__file__).resolve().parents[2] / "docs" / "remote-stt-design.md").read_text(encoding="utf-8")
         assert "never when synced lyrics made" not in doc
 
-    def test_no_text_claims_the_best_results(self):
-        """The benchmark at default settings (N3) found no better charts: the texts name the word
-        error rate and say that charts change little where lyrics are found."""
+
+class TestBenchmarkClaims:
+    """The benchmark at default settings (N3) found no better charts: the texts name the word
+    error rate and say that charts change little where lyrics are found."""
+
+    def test_the_texts_say_what_the_benchmark_found(self):
         from pathlib import Path
         from modules.common_print import print_help
         out = io.StringIO()
@@ -288,3 +290,6 @@ class TestWhenAudioIsSent:
         assert "best word error rate in our tests" in texts[1]
         assert "changes few charts when lyrics are found" in texts[1]
         assert "worth trying for songs" in " ".join(REMOTE_STT_HELP.split())
+        assert "median over all songs" in REMOTE_STT_HELP
+        assert "(mean 69.4 % to 69.0 %)" in texts[1]
+        assert "use a paid key for songs you want kept private" in texts[1]

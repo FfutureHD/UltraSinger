@@ -1363,8 +1363,8 @@ Arabic and Hebrew moved to N5f, the library having no song in them.
 - **Status:** todo
 - **Depends on:** N5b, T10
 - **Areas:** `src/modules/romanization.py`, `src/modules/options.py`, `pyproject.toml`, `uv.lock`, `pytest/modules/test_romanization.py`, `docs/experimental-features.md`, `docs/cli-reference.md`
-- **Changes charts:** no
-- **Needs the owner:** whether `cutlet` and a dictionary (`unidic-lite`, about 50 MB, or the full `unidic`, about 1 GB) become dependencies and `pykakasi` leaves them (CLAUDE.md, "Dependencies"): the owner agrees to the test before it runs and decides on its result
+- **Changes charts:** no (only the text of the optional romanized twin chart; the chart itself stays byte-identical)
+- **Needs the owner:** whether `cutlet` and a dictionary (`unidic-lite`, about 50 MB as a wheel and 250 MB installed, or the full `unidic`, about 1 GB) become dependencies and `pykakasi` leaves them (CLAUDE.md, "Dependencies"): the owner agrees to the test before it runs and decides on its result
 
 N5b reads kanji with `pykakasi`, which gives one reading to each word without
 its sentence: on the hand-made sample of 40 lines (`JAPANESE_LINES`) it
@@ -1377,8 +1377,10 @@ outside the repository it got all five right, but reads `明日` as `asu` and
 
 What can be done, to be measured in this order:
 
-1. Fix the miss that is the code's own: `は` after `明日` stays `ha`, where
-   the particle rule should make it `wa`.
+1. Fix the miss that is the code's own: `pykakasi` joins the `は` of `明日は
+   きっと` to the kana after it (`はきっと`), and the particle rule, which looks
+   only at the end of a word, never sees it; it has to find a `は` or `へ`
+   that starts a word after a kanji word.
 2. Run `cutlet` next to `pykakasi` on the sample and on more lines (the sample
    grows to about 100, hand-made, including lines whose sung reading differs
    from the written one); score both, and the mix: `cutlet`'s word and

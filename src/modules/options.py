@@ -930,8 +930,9 @@ OPTIONS: tuple[Option, ...] = (
                help=(
             "gemini|openai-compatible >> ((default) is gemini)\n"
             "gemini: a hosted multimodal model (generativelanguage.googleapis.com)\n"
-            "transcribes the sung lyrics, one sung line per line (best results\n"
-            "in our tests). It gives no times, so the local transcription runs\n"
+            "transcribes the sung lyrics, one sung line per line (best word\n"
+            "error rate in our tests; little change to charts where lyrics are\n"
+            "found). It gives no times, so the local transcription runs\n"
             "as without --remote_stt (its words place the lines, also those of\n"
             "plain lyrics); the remote text only replaces its text when no found\n"
             "lyrics could be aligned (no audio is sent when they could at the\n"

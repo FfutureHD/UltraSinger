@@ -224,7 +224,8 @@ class TestHelpButton:
                      "Hosted multimodal model", "OpenAI-compatible endpoint",
                      "21.3 %", "26.9 %", "12.6 %", "31.3 %", "100 songs", "Lyrics Lookup switched off",
                      "5.3 points", "6.0 points", "2 points", "notes stayed the same",
-                     "recommended first choice", "Enable Remote Speech-to-Text", "Generative Language API",
+                     "worth trying for songs", "asked for only 13", "71.3 %", "70.8 %",
+                     "Enable Remote Speech-to-Text", "Generative Language API",
                      "hand-made reference charts"):
             assert part in text, part
 
@@ -269,3 +270,27 @@ class TestWhenAudioIsSent:
         assert "when synced lyrics make the notes, no audio is sent" not in readme
         doc = (Path(__file__).resolve().parents[2] / "docs" / "remote-stt-design.md").read_text(encoding="utf-8")
         assert "never when synced lyrics made" not in doc
+
+
+class TestBenchmarkClaims:
+    """The benchmark at default settings (N3) found no better charts: the texts name the word
+    error rate and say that charts change little where lyrics are found."""
+
+    def test_the_texts_say_what_the_benchmark_found(self):
+        from pathlib import Path
+        from modules.common_print import print_help
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            print_help()
+        docs = Path(__file__).resolve().parents[2] / "docs"
+        texts = (out.getvalue(), (docs / "experimental-features.md").read_text(encoding="utf-8"), REMOTE_STT_HELP)
+        for text in texts:
+            assert "best results in our tests" not in text and "recommended first choice" not in text
+        help_text = " ".join(texts[0].split())
+        assert "best word error rate in our tests; little change to charts where lyrics are found" in help_text
+        assert "best word error rate in our tests" in texts[1]
+        assert "changes few charts when lyrics are found" in texts[1]
+        assert "worth trying for songs" in " ".join(REMOTE_STT_HELP.split())
+        assert "median over all songs" in REMOTE_STT_HELP
+        assert "(mean 69.4 % to 69.0 %)" in texts[1]
+        assert "use a paid key for songs you want kept private" in texts[1]

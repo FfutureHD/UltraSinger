@@ -91,9 +91,9 @@ def fold_speakers(turns: list[SpeakerTurn], embeddings: dict | None) -> list[Spe
         if speaker in target:
             continue
         vec = None if not embeddings else embeddings.get(speaker)
-        if vec is not None and first in embeddings and second in embeddings:
-            def distance(other):
-                a, b = np.asarray(vec, float), np.asarray(embeddings[other], float)
+        if embeddings and vec is not None and first in embeddings and second in embeddings:
+            def distance(other: str) -> float:
+                a, b = np.asarray(vec, dtype=float), np.asarray(embeddings[other], dtype=float)
                 return 1.0 - float(a @ b / (np.linalg.norm(a) * np.linalg.norm(b) + 1e-12))
             target[speaker] = min((first, second), key=distance)
         else:
@@ -200,7 +200,7 @@ def _speaker_of(ms: MidiSegment, turns: list[SpeakerTurn]) -> str | None:
         if o > 0:
             overlap[t.speaker] = overlap.get(t.speaker, 0.0) + o
     if overlap:
-        return max(overlap, key=overlap.get)
+        return max(overlap, key=lambda speaker: overlap[speaker])
     mid = (ms.start + ms.end) / 2
     nearest = min(turns, key=lambda t: 0.0 if t.start <= mid <= t.end else min(abs(mid - t.start), abs(mid - t.end)), default=None)
     if nearest is not None and min(abs(mid - nearest.start), abs(mid - nearest.end)) <= NEAREST_TURN_S:
@@ -225,29 +225,29 @@ def assign_parts(midi_segments: list[MidiSegment], turns: list[SpeakerTurn],
     order = sorted(range(len(notes)), key=lambda i: notes[i].start)
     time_of = {s: 0.0 for s in found}
     for note, s in zip(notes, speakers):
-        if s:
+        if s is not None:
             time_of[s] += note.end - note.start
-    first = next(speakers[i] for i in order if speakers[i])
+    first = next(s for s in (speakers[i] for i in order) if s is not None)
     main = max(time_of.values())
     if time_of[first] < main:
         first = max(found, key=lambda s: (time_of[s], s == first))
-    parts = [None if s is None else (1 if s == first else 2) for s in speakers]
+    parts: list[int | None] = [None if s is None else (1 if s == first else 2) for s in speakers]
     # A note with no speaker takes the part of the note before it; a short note
     # between two notes of the other part is a wrong cut of the turns
     previous = 1
+    filled: list[int] = [1] * len(notes)
     for i in order:
-        if parts[i] is None:
-            parts[i] = previous
-        previous = parts[i]
+        previous = parts[i] or previous
+        filled[i] = previous
     for a, b, c in zip(order, order[1:], order[2:]):
-        if parts[a] == parts[c] != parts[b] and notes[b].end - notes[b].start < FLIP_MAX_S:
-            parts[b] = parts[a]
-    sung = {p: sum(n.end - n.start for n, q in zip(notes, parts) if q == p) for p in (1, 2)}
+        if filled[a] == filled[c] != filled[b] and notes[b].end - notes[b].start < FLIP_MAX_S:
+            filled[b] = filled[a]
+    sung = {p: sum(n.end - n.start for n, q in zip(notes, filled) if q == p) for p in (1, 2)}
     total = sum(sung.values()) or 1.0
     shares = {p: sung[p] / total for p in sung}
     if min(shares.values()) < min_share:
         return DuetResult("", 1, {1: 1.0}, f"the second singer sings only {min(shares.values()):.0%} of the time")
-    for n, p in zip(notes, parts):
+    for n, p in zip(notes, filled):
         n.part = p
     return DuetResult("", 2, shares)
 

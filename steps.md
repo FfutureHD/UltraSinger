@@ -1358,18 +1358,18 @@ Done (owner, board #284 and 2026-12-19): `uroman` for every script without a
 romanization of its own, a note at a time; no LLM; the phoneme vowels for
 Arabic and Hebrew moved to N5f, the library having no song in them.
 
-### N5e · Japanese readings compared: `pykakasi` against `cutlet`
+### N5e · Japanese kanji read in their sentence (`cutlet` against `pykakasi`)
 
 - **Status:** todo
 - **Depends on:** N5b, T10
-- **Areas:** `src/modules/romanization.py`, `pyproject.toml`, `uv.lock`, `pytest/modules/test_romanization.py`, `docs/experimental-features.md`
+- **Areas:** `src/modules/romanization.py`, `src/modules/options.py`, `pyproject.toml`, `uv.lock`, `pytest/modules/test_romanization.py`, `docs/experimental-features.md`, `docs/cli-reference.md`
 - **Changes charts:** no
-- **Needs the owner:** whether `cutlet` and a dictionary (`unidic-lite`, about 50 MB, or the full `unidic`, about 1 GB) become dependencies (CLAUDE.md, "Dependencies"); the comparison decides, so the owner agrees to the test before it runs
+- **Needs the owner:** whether `cutlet` and a dictionary (`unidic-lite`, about 50 MB, or the full `unidic`, about 1 GB) become dependencies and `pykakasi` leaves them (CLAUDE.md, "Dependencies"): the owner agrees to the test before it runs and decides on its result
 
 N5b reads kanji with `pykakasi`, which gives one reading to each word without
 its sentence: on the hand-made sample of 40 lines (`JAPANESE_LINES`) it
 misses 5, all of them readings of common lyric words (`君` is `kun`, `愛し`
-`itoshi`, `夏の日` ends `nichi`, `明日は` keeps `ha`). `cutlet` (MIT, on
+`itoshi`, `夏の日` is read `natsu no nichi` where it is sung `natsu no hi`, `明日は` keeps `ha`). `cutlet` (MIT, on
 `fugashi` and a MeCab dictionary) reads a word in its sentence: in a trial
 outside the repository it got all five right, but reads `明日` as `asu` and
 `私` as `watakushi` (the written readings, where songs sing `ashita` and
@@ -1401,9 +1401,9 @@ choice follows it, and the suite passes.
 
 - **Status:** todo
 - **Depends on:** N5d
-- **Areas:** `src/modules/romanization.py`, `src/modules/Speech_Recognition/phoneme_word_starts.py`, `docs/experimental-features.md`
+- **Areas:** `src/modules/romanization.py`, `src/modules/Speech_Recognition/phoneme_word_starts.py`, `pytest/modules/test_romanization.py`, `docs/experimental-features.md`, and for a new option: `src/modules/options.py`, `src/Settings.py`, `src/UltraSinger.py`, `src/gui/settings_tab.py`, `src/gui/config.py`, `src/gui/ultrasinger_runner.py`, `docs/cli-reference.md`
 - **Changes charts:** no
-- **Needs the owner:** a few Arabic and Hebrew songs (kept outside the repository, like the library; it has none) and the CPU test run on them (CLAUDE.md, "Benchmarks are asked for")
+- **Needs the owner:** a few Arabic and Hebrew songs (kept outside the repository, like the library; it has none) and the CPU test run on them (CLAUDE.md, "Benchmarks are asked for"); whether the vowels are kept as an option after the measurement
 
 N5d romanizes these scripts with `uroman`, which writes the consonants only
 (`مرحبا` is `mrhba`), as the scripts do. The phoneme model of
@@ -1413,6 +1413,8 @@ places. Measure on the supplied songs whether the vowels it hears, put into
 `uroman`'s consonants note by note, read better than the consonants alone; keep
 it as an option of `--romanize` only if they do, and say so in the docs
 otherwise.
+
+Done when the measurement is in the pull request and the choice follows it.
 
 ### N6a · A song from a Deezer link
 

@@ -98,7 +98,7 @@ def _run(process_data, pitched_data, transcribe, *, early_lyrics=None, fast_lang
         # (the tests of the hosted model name it: remote_stt alone is the OpenAI-compatible endpoint here)
         remote_stt_provider="openai-compatible",
         cache_folder=None, keep_cache=False, use_separated_vocal=True, create_karaoke=True,
-        check_synced_lyrics=False, romanize=False,
+        check_synced_lyrics=False, romanize=False, duet=False, hf_token=None, lead_vocal_pitch=True,
     )
     input_is_ultrastar_txt = settings_values.pop("input_file_is_ultrastar_txt", False)
     values.update(settings_values)
@@ -2466,3 +2466,22 @@ class TestNotePitchesFromContext(unittest.TestCase):
         self.assertEqual(notes, ["C4", "E4", "C4"])
         self.assertIn("pitch context not applied: the notes are not from a segmentation model", out)
         self.assertIn("not applied (the notes are not from a segmentation model)", info)
+
+
+class TestDuetParts(unittest.TestCase):
+    """--duet tells the singers apart once the notes are final."""
+
+    def _run_with(self, **settings_values):
+        words = [("Hello ", 0.0, 0.5), ("world ", 0.6, 1.0)]
+        pitched = _pitch_track([(0.0, 0.5, "C4"), (0.6, 1.0, "D4")])
+        with patch("modules.duet.find_duet_parts") as find:
+            _run(_process_data(), pitched, _transcription(words, "en"), bpm_override=60.0, **settings_values)
+        return find
+
+    def test_the_parts_are_found_when_asked(self):
+        find = self._run_with(duet=True, hf_token="hf_x")
+        find.assert_called_once()
+        self.assertEqual(find.call_args.kwargs["token"], "hf_x")
+
+    def test_no_parts_by_default(self):
+        self._run_with().assert_not_called()

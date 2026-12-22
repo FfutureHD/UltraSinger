@@ -139,7 +139,7 @@ The pages below hold the details of every option; the command line help lists th
 - [Command line reference](docs/cli-reference.md#-how-to-use-the-app) — every option of the CLI, with its default.
 - [Options of the pipeline](docs/options.md) — input (a file, a video link or a Deezer track link), transcriber, pitcher, separation, key, BPM, octaves, sheet music, format version, line breaks, cache folder and the settings info file.
 - [Lyrics](docs/lyrics.md) — the reference-lyrics-first pipeline, your own lyrics, lyrics sources of your own, freestyle detection.
-- [Experimental features](docs/experimental-features.md) — benchmark and review tools, segmentation, pitch context and chart confidence models, LLM lyric correction, remote speech-to-text, golden notes, romanized chart and more.
+- [Experimental features](docs/experimental-features.md) — benchmark and review tools, segmentation, pitch context and chart confidence models, LLM lyric correction, remote speech-to-text, golden notes, romanized chart, duets and more.
 - [Ultrastar score calculation](docs/score.md)
 - [Use the GPU](docs/gpu.md) — CUDA, and what to do about low VRAM.
 - [Containerized (Docker or Podman)](docs/container.md)

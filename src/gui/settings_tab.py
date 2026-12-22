@@ -1172,6 +1172,29 @@ class ConversionSettingsForm(QWidget):
                            reset_callback=lambda: self._romanize.setChecked(
                                _DEFAULTS["romanize"]))
 
+        self._duet = ToggleSwitch(
+            checked=self._config.get("duet", False)
+        )
+        card.add_toggle_row("Duet", self._duet,
+                           "Tell the singers of a duet apart: the notes of the second "
+                           "singer go to part P2 of the chart. Uses the full vocal "
+                           "stem's pitch. A song with a single singer stays one part. "
+                           "More than two voices are grouped into two parts.",
+                           reset_callback=lambda: self._duet.setChecked(
+                               _DEFAULTS["duet"]))
+        self._hf_token = QLineEdit(self._config.get("hf_token", ""))
+        self._hf_token.setEchoMode(QLineEdit.EchoMode.Password)
+        self._hf_token.setPlaceholderText("For the speaker model of Duet")
+        card.add_row("Hugging Face Token", self._hf_token,
+                     "Free Hugging Face token (read access) for the speaker "
+                     "diarization model of Duet: accept the terms of "
+                     "huggingface.co/pyannote/speaker-diarization-community-1, then "
+                     "create the token at huggingface.co/settings/tokens. Stored in "
+                     "the system keyring, never in the settings file. Without it the "
+                     "notes' timbre is used, which is less reliable.",
+                     reset_callback=lambda: self._hf_token.setText(
+                         _DEFAULTS["hf_token"]))
+
         self._keep_numbers = ToggleSwitch(
             checked=self._config.get("keep_numbers", False)
         )
@@ -2263,6 +2286,8 @@ class ConversionSettingsForm(QWidget):
             "vocal_gap_fill": self._vocal_gap_fill.isChecked(),
             "golden_notes": self._golden_notes.isChecked(),
             "romanize": self._romanize.isChecked(),
+            "duet": self._duet.isChecked(),
+            "hf_token": self._hf_token.text().strip(),
             "vocal_runs_as_notes": self._vocal_runs_as_notes.isChecked(),
             "vocal_runs_threshold": self._vocal_runs_threshold.value(),
             "pitch_change_split": self._pitch_change_split.isChecked(),

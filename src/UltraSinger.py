@@ -414,7 +414,8 @@ def run(settings: Settings) -> tuple[str, Score, Score]:
             model_path=model_path,
             language=process_data.media_info.language,
             device=settings.pytorch_device,
-            lead_vocal_pitch=settings.lead_vocal_pitch,
+            # (a duet's second singer is backing to the karaoke separation)
+            lead_vocal_pitch=settings.lead_vocal_pitch and not settings.duet,
             cache_folder=process_data.process_data_paths.cache_folder_path,
             force_cpu=settings.force_cpu,
             split_words=settings.hyphenation,
@@ -509,6 +510,18 @@ def run(settings: Settings) -> tuple[str, Score, Score]:
         fallback_frames=fallback_frames,
     ))
     pitch_context_result = post_processing.pitch_context_result
+
+    # The singers of a duet, told apart: the notes of the second singer become part 2
+    if settings.duet and not process_data.ignore_audio:
+        from modules.duet import find_duet_parts
+
+        find_duet_parts(
+            process_data.midi_segments,
+            process_data.process_data_paths.vocals_audio_file_path
+            or process_data.process_data_paths.whisper_audio_path,
+            process_data.process_data_paths.cache_folder_path,
+            token=settings.hf_token, device=settings.pytorch_device,
+        )
 
     # Create plot
     if settings.create_plot:

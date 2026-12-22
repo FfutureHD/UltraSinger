@@ -1,8 +1,8 @@
 # Design: Remote (Cloud) Speech-to-Text as a Whisper Alternative
 
-Status: implemented, still experimental (off by default; the benchmark of N3, §8.7,
-kept it there). §1-§6 are the
-original design (§7, its effort estimate, is dropped); where the built feature differs, the section says so, and §8
+Status: implemented, still experimental (off by default; the benchmark of N3,
+§8.7, kept it there). §1-§6 are the original design (§7, its effort estimate,
+is dropped); where the built feature differs, the section says so, and §8
 describes the hosted multimodal model. The user-facing description is
 [experimental-features.md](experimental-features.md#remote-speech-to-text---remote_stt),
 the options are in [cli-reference.md](cli-reference.md).
@@ -342,8 +342,9 @@ lyrics clearly better than the local transcriber: 21.3 % against 26.9 %
 ### 8.2 Provider choice
 
 `remote_stt_provider` (`--remote_stt_provider`, GUI: "Provider") is
-`gemini` (the default, since it transcribed best on the word-error-rate benchmark of §8.1; on the chart benchmark at default settings it changed little, §8.7; remote speech-to-text
-itself stays off by default) or `openai-compatible` (everything above). A
+`gemini` (the default, since it transcribed best on the word-error-rate
+benchmark of §8.1; on the chart benchmark at default settings it changed
+little, §8.7; remote speech-to-text itself stays off by default) or `openai-compatible` (everything above). A
 saved GUI setting keeps its provider; a GUI config that had remote
 speech-to-text switched on before the provider existed keeps
 `openai-compatible`, and the GUI always passes the provider explicitly. On the

@@ -1293,7 +1293,8 @@ text is corrected.
 Done (owner's decisions, 2026-12-20): the hosted model only, on the GPU PC's
 full set (99 songs) at default settings, not the CPU set, and no run of the
 OpenAI-compatible provider (no key). It was asked for 13 songs, used for 8;
-median chart agreement 71.3 -> 70.8 (mean 69.4 -> 69.0), median lyrics agreement unchanged at 68.4. The help
+median chart agreement 71.3 -> 70.8 (mean 69.4 -> 69.0), median lyrics
+agreement unchanged at 68.4. The help
 text and the docs say so; remote speech-to-text stays experimental. The run
 with the lyrics lookup off is N3b.
 

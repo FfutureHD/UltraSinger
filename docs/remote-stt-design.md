@@ -344,8 +344,8 @@ lyrics clearly better than the local transcriber: 21.3 % against 26.9 %
 `remote_stt_provider` (`--remote_stt_provider`, GUI: "Provider") is
 `gemini` (the default, since it transcribed best on the word-error-rate
 benchmark of §8.1; on the chart benchmark at default settings it changed
-little, §8.7; remote speech-to-text itself stays off by default) or `openai-compatible` (everything above). A
-saved GUI setting keeps its provider; a GUI config that had remote
+little, §8.7; remote speech-to-text itself stays off by default) or
+`openai-compatible` (everything above). A saved GUI setting keeps its provider; a GUI config that had remote
 speech-to-text switched on before the provider existed keeps
 `openai-compatible`, and the GUI always passes the provider explicitly. On the
 command line, `--remote_stt` without `--remote_stt_provider`, without a key of

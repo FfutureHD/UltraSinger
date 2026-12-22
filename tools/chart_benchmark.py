@@ -1422,16 +1422,19 @@ def choices_of_log(log: str, out: Path | None = None) -> dict:
     ``out``): the transcriber (``qwen3`` or ``whisper``), Qwen3-ASR's batch size (8 from
     ``QWEN_BATCH_FREE_GIB`` free, else 2), whether the reference lyrics were aligned in
     pieces, and whether the pitches came from the ``lead`` vocal or the ``full`` stem
-    (None where the run did not say). Each is None when the log does not say."""
+    (None where the run did not say). Each but ``aligned_in_pieces`` (False without the line) is None
+    when the log does not say. A free memory printed as 7.0 that was 6.95 to 6.99 reads as a batch of 8,
+    where it was 2 (only a run by the memory free at the moment can have it)."""
     choices: dict = {"transcriber": None, "qwen_batch": None, "aligned_in_pieces": "aligning it in 30-s pieces" in log,
                      "pitch_from": None}
-    if m := re.search(r"Loading Qwen3-ASR \(([\d.]+) GB of GPU memory free\)", log):
+    if re.search(r"ranscribing with Whisper", log):
+        # Also after Qwen3-ASR was loaded and failed (out of memory): Whisper transcribed
+        choices["transcriber"] = "whisper"
+    elif m := re.search(r"Loading Qwen3-ASR \(([\d.]+) GB of GPU memory free\)", log):
         choices["transcriber"] = "qwen3"
         choices["qwen_batch"] = 8 if float(m.group(1)) >= QWEN_BATCH_FREE_GIB else 2
     elif "Loading Qwen3-ASR" in log:
         choices["transcriber"] = "qwen3"
-    elif re.search(r"ranscribing with Whisper", log):
-        choices["transcriber"] = "whisper"
     elif out is not None and out.exists():
         names = [p.name for p in out.rglob("*") if p.is_file()]
         choices["transcriber"] = ("qwen3" if any(n.startswith("qwen3_") for n in names)

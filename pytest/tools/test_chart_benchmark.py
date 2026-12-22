@@ -1106,6 +1106,12 @@ class TestChoices:
         assert cb.choices_of_log(self.WHISPER) == {"transcriber": "whisper", "qwen_batch": None,
                                                    "aligned_in_pieces": True, "pitch_from": "full"}
 
+    def test_whisper_after_qwen_failed_is_whisper(self):
+        log = (self.QWEN.splitlines()[0] + "\n[UltraSinger] Note: transcribing with Whisper: Qwen3-ASR failed "
+               "(CUDA out of memory)\n")
+        assert cb.choices_of_log(log)["transcriber"] == "whisper"
+        assert cb.choices_of_log(log)["qwen_batch"] is None
+
     def test_a_log_that_says_nothing(self):
         assert cb.choices_of_log("")["transcriber"] is None
         assert cb.choices_of_log("")["pitch_from"] is None
@@ -1145,6 +1151,25 @@ class TestChoices:
         b = [{"id": "1", "choices": q}, {"id": "2", "choices": w}, {"id": "3", "choices": w}]
         assert cb.choices_differing(a, b) == 1  # song 3 of the first label recorded none
         assert cb.choices_differing([{"id": "1"}], b) is None
+
+    def test_evaluate_copies_the_choices_and_compare_counts_the_differences(self, tmp_path, monkeypatch, capsys):
+        work = tmp_path / "work"
+        reports = tmp_path / "reports"
+        songs = [{"id": "song_001"}, {"id": "song_002"}]
+        (work).mkdir()
+        (work / "songs.json").write_text(json.dumps(songs), encoding="utf-8")
+        monkeypatch.setattr(cb, "evaluate_song", lambda song, run_dir, fit, plots: {"id": song["id"], "status": "ok"})
+        for label, logs in (("a", (self.QWEN, self.QWEN)), ("b", (self.QWEN, self.WHISPER))):
+            for song, log in zip(songs, logs):
+                run = work / "runs" / label / song["id"]
+                run.mkdir(parents=True)
+                (run / "result.json").write_text(json.dumps({"choices": cb.choices_of_log(log)}), encoding="utf-8")
+            cb.main(["evaluate", str(work), "--label", label, "--reports-dir", str(reports)])
+        rows = json.loads((reports / "b.json").read_text(encoding="utf-8"))["songs"]
+        assert rows[1]["choices"]["transcriber"] == "whisper"
+        capsys.readouterr()
+        cb.main(["compare", str(work), "a", "b", "--reports-dir", str(reports)])
+        assert "Choices by the GPU memory differ in 1 songs" in capsys.readouterr().out
 
     def test_choices_of_older_runs_come_from_their_logs(self, tmp_path, capsys):
         work = tmp_path / "work"

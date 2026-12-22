@@ -1421,9 +1421,9 @@ Arabic and Hebrew moved to N5f, the library having no song in them.
 
 ### N5e · Japanese kanji read in their sentence (`cutlet` against `pykakasi`)
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** N5b, T10
-- **Areas:** `src/modules/romanization.py`, `src/modules/options.py`, `pyproject.toml`, `uv.lock`, `pytest/modules/test_romanization.py`, `docs/experimental-features.md`, `docs/cli-reference.md`
+- **Areas:** `src/modules/romanization.py`, `pytest/modules/test_romanization.py`, `docs/experimental-features.md`
 - **Changes charts:** no (only the text of the optional romanized twin chart; the chart itself stays byte-identical)
 - **Needs the owner:** whether `cutlet` and a dictionary (`unidic-lite`, about 50 MB as a wheel and 250 MB installed, or the full `unidic`, about 1 GB) become dependencies and `pykakasi` leaves them (CLAUDE.md, "Dependencies"): the owner agrees to the test before it runs and decides on its result
 

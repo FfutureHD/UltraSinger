@@ -131,6 +131,12 @@ _LOAN_MORAE = {
     "うぉ": "wo", "しぇ": "she", "じぇ": "je", "ゔぁ": "va", "ゔぃ": "vi", "ゔぇ": "ve", "ゔぉ": "vo", "ゔ": "vu",
 }
 _PARTICLE_SOUND = {"は": "わ", "へ": "え"}
+# Words that pykakasi reads in the way of prose, where songs sing another reading: by the word as it
+# comes from pykakasi, a lone ``日`` or ``人`` is ``hi`` and ``hito`` in a lyric (``夏の日``), not ``nichi``/``nin``
+_LYRIC_READINGS = {
+    "明日": "あした", "私": "わたし", "君": "きみ", "貴方": "あなた", "故郷": "ふるさと", "愛し": "あいし",
+    "今日は": "きょうは", "日": "ひ", "人": "ひと",
+}
 
 
 def _runs(flat: str, script: str) -> list[list[int]]:
@@ -312,6 +318,12 @@ def _particles_apart(words: list[dict]) -> list[dict]:
     return out
 
 
+def _lyric_readings(words: list[dict]) -> list[dict]:
+    """The words of pykakasi, with the reading of a song for those in ``_LYRIC_READINGS``."""
+    return [{**word, "hira": _LYRIC_READINGS[word["orig"]]} if word["orig"] in _LYRIC_READINGS else word
+            for word in words]
+
+
 def _japanese(flat: str, note_of: list[int]) -> dict[int, str]:
     """The Latin letters of the kana and kanji of ``flat``, by position."""
     out: dict[int, str] = {}
@@ -320,7 +332,7 @@ def _japanese(flat: str, note_of: list[int]) -> dict[int, str]:
         words = _kakasi().convert(text)
         if sum(len(word["orig"]) for word in words) != len(text):
             continue  # a character pykakasi counts otherwise (outside the BMP): the run stays as it is
-        words = _particles_apart(words)
+        words = _particles_apart(_lyric_readings(words))
         morae: list[tuple[list[int], str]] = []
         at = 0
         for word in words:

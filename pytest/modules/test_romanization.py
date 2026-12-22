@@ -6,6 +6,7 @@ import unittest
 
 from korean_romanizer.romanizer import Romanizer
 
+from modules import romanization
 from modules.romanization import ROMANIZED_SUFFIX, romanize_notes, romanized_chart, write_romanized_chart
 
 
@@ -178,7 +179,7 @@ class TestJapanese(unittest.TestCase):
 
     def test_the_particles(self):
         self.assertEqual(romanize_notes(["私", "は", "君", "を"], "ja")[1::2], ["wa", "wo"])
-        self.assertEqual(romanize_notes(["今", "日", "は"], "ja"), ["kon", "nichi", "wa"])
+        self.assertEqual(romanize_notes(["今", "日", "は"], "ja"), ["kyo", "u", "wa"])
         self.assertEqual(romanize_notes(["東京", "へ", "行", "く"], "ja")[1], "e")
         self.assertEqual(romanize_notes(["は", "な"], "ja"), ["ha", "na"])  # not a particle: the start of a word
 
@@ -244,6 +245,66 @@ JAPANESE_LINES = [
     ("夏の日", "natsu no hi"),
     ("雨の中", "ame no naka"),
     ("白い雪", "shiroi yuki"),
+    ("今日は晴れ", "kyou wa hare"),
+    ("夜明けの空", "yoake no sora"),
+    ("君の声が聞こえる", "kimi no koe ga kikoeru"),
+    ("僕は歩いていく", "boku wa aruite iku"),
+    ("風の中で", "kaze no naka de"),
+    ("愛を歌おう", "ai wo utaou"),
+    ("泣かないで", "nakanaide"),
+    ("忘れないよ", "wasurenai yo"),
+    ("青い空", "aoi sora"),
+    ("夢の続き", "yume no tsuzuki"),
+    ("星に願いを", "hoshi ni negai wo"),
+    ("二人で歩こう", "futari de arukou"),
+    ("春が来た", "haru ga kita"),
+    ("秋の夜長", "aki no yonaga"),
+    ("冬の朝", "fuyu no asa"),
+    ("花びらが舞う", "hanabira ga mau"),
+    ("月明かりの下", "tsukiakari no shita"),
+    ("大切な人", "taisetsu na hito"),
+    ("守りたいもの", "mamoritai mono"),
+    ("信じている", "shinjite iru"),
+    ("明日へ向かって", "ashita e mukatte"),
+    ("昨日の夢", "kinou no yume"),
+    ("今を生きる", "ima wo ikiru"),
+    ("私の声", "watashi no koe"),
+    ("貴方に届け", "anata ni todoke"),
+    ("笑ってよ", "waratte yo"),
+    ("手をつないで", "te wo tsunaide"),
+    ("抱きしめて", "dakishimete"),
+    ("輝く未来", "kagayaku mirai"),
+    ("遠い街", "tooi machi"),
+    ("川の流れ", "kawa no nagare"),
+    ("山の向こう", "yama no mukou"),
+    ("夕焼け空", "yuuyakezora"),
+    ("雨上がり", "ameagari"),
+    ("虹の彼方", "niji no kanata"),
+    ("孤独な夜", "kodoku na yoru"),
+    ("痛みを抱いて", "itami wo daite"),
+    ("眠れない夜", "nemurenai yoru"),
+    ("恋の歌", "koi no uta"),
+    ("好きだと言って", "suki da to itte"),
+    ("会いに行く", "ai ni iku"),
+    ("約束の場所", "yakusoku no basho"),
+    ("変わらない想い", "kawaranai omoi"),
+    ("何度でも", "nando demo"),
+    ("最後の夜", "saigo no yoru"),
+    ("始まりの朝", "hajimari no asa"),
+    ("旅立ちの日", "tabidachi no hi"),
+    ("自由な心", "jiyuu na kokoro"),
+    ("強くなりたい", "tsuyoku naritai"),
+    ("一人じゃない", "hitori janai"),
+    ("友よ", "tomo yo"),
+    ("故郷の歌", "furusato no uta"),
+    ("本当の気持ち", "hontou no kimochi"),
+    ("素直になれない", "sunao ni narenai"),
+    ("彼女の笑顔", "kanojo no egao"),
+    ("彼は走る", "kare wa hashiru"),
+    ("教室の窓", "kyoushitsu no mado"),
+    ("放課後の空", "houkago no sora"),
+    ("電車に乗って", "densha ni notte"),
+    ("桜の下で", "sakura no shita de"),
 ]
 
 
@@ -251,9 +312,29 @@ class TestJapaneseReadings(unittest.TestCase):
     def test_most_of_a_hand_made_sample_of_lines_is_read_right(self):
         wrong = [text for text, romaji in JAPANESE_LINES
                  if "".join(romanize_notes(list(text), "ja")) != romaji.replace(" ", "")]
-        # the misses are words pykakasi reads in one way (君 is "kun", 愛し "itoshi", 夏の日 ends "nichi")
-        # and a "は" after a kanji word it takes for part of it (明日は is "ashitaha")
-        self.assertLessEqual(len(wrong), len(JAPANESE_LINES) // 8, wrong)
+        # the misses are words pykakasi reads in one way, outside the table of lyric readings:
+        # 月明かりの下 ("getsumeikari" for "tsukiakari") and 夕焼け空 ("yuuyakesora" for "yuuyakezora")
+        self.assertEqual(wrong, ["月明かりの下", "夕焼け空"])
+
+    def test_a_word_is_read_as_a_song_sings_it(self):
+        for text, romaji in (("明日", "ashita"), ("私", "watashi"), ("君", "kimi"), ("夏の日", "natsunohi"),
+                             ("大切な人", "taisetsunahito"), ("今日は晴れ", "kyouwahare")):
+            with self.subTest(text=text):
+                self.assertEqual("".join(romanize_notes(list(text), "ja")), romaji)
+
+
+class TestParticlesJoinedToKana(unittest.TestCase):
+    """pykakasi reads 明日は|きっと as 明日 + はきっと: the は of the particle is set apart."""
+
+    def test_a_particle_after_a_kanji_word_joined_to_the_kana_after_it(self):
+        self.assertEqual("".join(romanize_notes(list("明日はきっと"), "ja")), "ashitawakitto")
+        self.assertEqual("".join(romanize_notes(list("海へいこう"), "ja")), "umieikou")
+
+    def test_the_words_are_split_only_after_a_kanji(self):
+        words = [{"orig": "明日", "hira": "あした"}, {"orig": "はきっと", "hira": "はきっと"}]
+        self.assertEqual([w["orig"] for w in romanization._particles_apart(words)], ["明日", "は", "きっと"])
+        words = [{"orig": "あ", "hira": "あ"}, {"orig": "はきっと", "hira": "はきっと"}]
+        self.assertEqual(romanization._particles_apart(words), words)
 
 
 class TestOtherScripts(unittest.TestCase):

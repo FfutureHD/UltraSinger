@@ -131,6 +131,12 @@ _LOAN_MORAE = {
     "うぉ": "wo", "しぇ": "she", "じぇ": "je", "ゔぁ": "va", "ゔぃ": "vi", "ゔぇ": "ve", "ゔぉ": "vo", "ゔ": "vu",
 }
 _PARTICLE_SOUND = {"は": "わ", "へ": "え"}
+# Words that pykakasi reads as prose and songs sing otherwise, by the word as pykakasi gives it
+# (a lone ``日`` is ``hi`` in ``夏の日``, not ``nichi``)
+_LYRIC_READINGS = {
+    "明日": "あした", "私": "わたし", "君": "きみ", "貴方": "あなた", "故郷": "ふるさと", "愛し": "あいし",
+    "今日は": "きょうは", "日": "ひ", "人": "ひと",
+}
 
 
 def _runs(flat: str, script: str) -> list[list[int]]:
@@ -298,6 +304,27 @@ def _romaji(morae: list[tuple[list[int], str]]) -> dict[int, str]:
     return out
 
 
+def _particles_apart(words: list[dict]) -> list[dict]:
+    """The words of pykakasi, with a ``は`` or ``へ`` that it joined to the kana after it
+    (``明日は|きっと`` comes as ``明日`` ``はきっと``) set apart as a word of its own after a kanji word.
+    A word that really starts with ``は`` after a kanji (``夜はなれて``) is split too: the particle is the common case."""
+    out: list[dict] = []
+    for word in words:
+        orig, hira = word["orig"], word["hira"]
+        if (out and len(orig) > 1 and orig[0] in _PARTICLE_SOUND and all(_is_kana(c) for c in orig)
+                and hira.startswith(orig[0]) and not _is_kana(out[-1]["orig"][-1])):
+            out += [{**word, "orig": orig[0], "hira": hira[0]}, {**word, "orig": orig[1:], "hira": hira[1:]}]
+        else:
+            out.append(word)
+    return out
+
+
+def _lyric_readings(words: list[dict]) -> list[dict]:
+    """The words of pykakasi, with the reading of a song for those in ``_LYRIC_READINGS``."""
+    return [{**word, "hira": _LYRIC_READINGS[word["orig"]]} if word["orig"] in _LYRIC_READINGS else word
+            for word in words]
+
+
 def _japanese(flat: str, note_of: list[int]) -> dict[int, str]:
     """The Latin letters of the kana and kanji of ``flat``, by position."""
     out: dict[int, str] = {}
@@ -306,6 +333,7 @@ def _japanese(flat: str, note_of: list[int]) -> dict[int, str]:
         words = _kakasi().convert(text)
         if sum(len(word["orig"]) for word in words) != len(text):
             continue  # a character pykakasi counts otherwise (outside the BMP): the run stays as it is
+        words = _particles_apart(_lyric_readings(words))
         morae: list[tuple[list[int], str]] = []
         at = 0
         for word in words:

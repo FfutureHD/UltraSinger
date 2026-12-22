@@ -131,8 +131,8 @@ _LOAN_MORAE = {
     "うぉ": "wo", "しぇ": "she", "じぇ": "je", "ゔぁ": "va", "ゔぃ": "vi", "ゔぇ": "ve", "ゔぉ": "vo", "ゔ": "vu",
 }
 _PARTICLE_SOUND = {"は": "わ", "へ": "え"}
-# Words that pykakasi reads in the way of prose, where songs sing another reading: by the word as it
-# comes from pykakasi, a lone ``日`` or ``人`` is ``hi`` and ``hito`` in a lyric (``夏の日``), not ``nichi``/``nin``
+# Words that pykakasi reads as prose and songs sing otherwise, by the word as pykakasi gives it
+# (a lone ``日`` is ``hi`` in ``夏の日``, not ``nichi``)
 _LYRIC_READINGS = {
     "明日": "あした", "私": "わたし", "君": "きみ", "貴方": "あなた", "故郷": "ふるさと", "愛し": "あいし",
     "今日は": "きょうは", "日": "ひ", "人": "ひと",

@@ -312,9 +312,9 @@ class TestJapaneseReadings(unittest.TestCase):
     def test_most_of_a_hand_made_sample_of_lines_is_read_right(self):
         wrong = [text for text, romaji in JAPANESE_LINES
                  if "".join(romanize_notes(list(text), "ja")) != romaji.replace(" ", "")]
-        # the misses are words pykakasi reads in one way, outside the table of lyric readings
-        # (夕焼け空 is "yuuyakesora", 月明かりの下 "getsumeikari")
-        self.assertLessEqual(len(wrong), len(JAPANESE_LINES) // 25, wrong)
+        # the misses are words pykakasi reads in one way, outside the table of lyric readings:
+        # 月明かりの下 ("getsumeikari" for "tsukiakari") and 夕焼け空 ("yuuyakesora" for "yuuyakezora")
+        self.assertEqual(wrong, ["月明かりの下", "夕焼け空"])
 
     def test_a_word_is_read_as_a_song_sings_it(self):
         for text, romaji in (("明日", "ashita"), ("私", "watashi"), ("君", "kimi"), ("夏の日", "natsunohi"),

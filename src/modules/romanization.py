@@ -298,6 +298,20 @@ def _romaji(morae: list[tuple[list[int], str]]) -> dict[int, str]:
     return out
 
 
+def _particles_apart(words: list[dict]) -> list[dict]:
+    """The words of pykakasi, with a ``は`` or ``へ`` that it joined to the kana after it
+    (``明日は|きっと`` comes as ``明日`` ``はきっと``) set apart as a word of its own after a kanji word."""
+    out: list[dict] = []
+    for word in words:
+        orig, hira = word["orig"], word["hira"]
+        if (out and len(orig) > 1 and orig[0] in _PARTICLE_SOUND and all(_is_kana(c) for c in orig)
+                and hira.startswith(orig[0]) and not _is_kana(out[-1]["orig"][-1])):
+            out += [{**word, "orig": orig[0], "hira": hira[0]}, {**word, "orig": orig[1:], "hira": hira[1:]}]
+        else:
+            out.append(word)
+    return out
+
+
 def _japanese(flat: str, note_of: list[int]) -> dict[int, str]:
     """The Latin letters of the kana and kanji of ``flat``, by position."""
     out: dict[int, str] = {}
@@ -306,6 +320,7 @@ def _japanese(flat: str, note_of: list[int]) -> dict[int, str]:
         words = _kakasi().convert(text)
         if sum(len(word["orig"]) for word in words) != len(text):
             continue  # a character pykakasi counts otherwise (outside the BMP): the run stays as it is
+        words = _particles_apart(words)
         morae: list[tuple[list[int], str]] = []
         at = 0
         for word in words:

@@ -6,6 +6,7 @@ import unittest
 
 from korean_romanizer.romanizer import Romanizer
 
+from modules import romanization
 from modules.romanization import ROMANIZED_SUFFIX, romanize_notes, romanized_chart, write_romanized_chart
 
 
@@ -254,6 +255,20 @@ class TestJapaneseReadings(unittest.TestCase):
         # the misses are words pykakasi reads in one way (君 is "kun", 愛し "itoshi", 夏の日 ends "nichi")
         # and a "は" after a kanji word it takes for part of it (明日は is "ashitaha")
         self.assertLessEqual(len(wrong), len(JAPANESE_LINES) // 8, wrong)
+
+
+class TestParticlesJoinedToKana(unittest.TestCase):
+    """pykakasi reads 明日は|きっと as 明日 + はきっと: the は of the particle is set apart."""
+
+    def test_a_particle_after_a_kanji_word_joined_to_the_kana_after_it(self):
+        self.assertEqual("".join(romanize_notes(list("明日はきっと"), "ja")), "ashitawakitto")
+        self.assertEqual("".join(romanize_notes(list("海へいこう"), "ja")), "umieikou")
+
+    def test_the_words_are_split_only_after_a_kanji(self):
+        words = [{"orig": "明日", "hira": "あした"}, {"orig": "はきっと", "hira": "はきっと"}]
+        self.assertEqual([w["orig"] for w in romanization._particles_apart(words)], ["明日", "は", "きっと"])
+        words = [{"orig": "あ", "hira": "あ"}, {"orig": "はきっと", "hira": "はきっと"}]
+        self.assertEqual(romanization._particles_apart(words), words)
 
 
 class TestOtherScripts(unittest.TestCase):

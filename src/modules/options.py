@@ -829,6 +829,26 @@ OPTIONS: tuple[Option, ...] = (
             "in each tenth of the song, so they do not pile up in one section."
         )),
     ),
+    *_section("duet",
+        Option("--duet", "duet", gui=GuiMapping("duet"),
+               help=(
+            "Tell the singers of a duet apart: the notes of the second singer are written\n"
+            "as part P2 of the chart, the main singer as P1. The speaker diarization of pyannote\n"
+            "finds the singers (its model needs a free Hugging Face token, see --hf_token);\n"
+            "without a token the timbre of the notes is clustered, which tells two voices\n"
+            "apart less reliably. More than two voices are grouped into the two parts; choirs\n"
+            "and voices singing at once stay a weak spot. A song with a single singer stays\n"
+            "a chart of one part. Notes get the full vocal stem's pitch (no lead-vocal\n"
+            "pitch), so that the second singer is not lost as backing. Disabled by default."
+        )),
+        Option("--hf_token", "hf_token", _or_none,
+               help=(
+            "Hugging Face token (read access) for the diarization model of --duet. Accept the\n"
+            "terms of huggingface.co/pyannote/speaker-diarization-community-1 once, then\n"
+            "create the token at huggingface.co/settings/tokens. Can also be given as HF_TOKEN\n"
+            "environment variable, which keeps it out of the process list."
+        )),
+    ),
     *_section("romanized chart",
         Option("--romanize", "romanize", gui=GuiMapping("romanize"),
                help=(

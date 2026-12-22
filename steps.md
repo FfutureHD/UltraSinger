@@ -1263,7 +1263,7 @@ The comparison and the benchmark compare a duet part by part.
 
 ### N2c · Two singers told apart
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** N2a, N2b, C4, S3
 - **Areas:** `src/modules/duet.py`, `src/modules/Segmentation/lead_vocal.py`, `src/UltraSinger.py`, `README.md`
 - **Changes charts:** yes — only with the new option, off by default

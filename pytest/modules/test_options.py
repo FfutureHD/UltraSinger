@@ -51,7 +51,7 @@ def _same(argv: list[str]) -> None:
 
 
 # Options made after the legacy parser was frozen: it does not know them (they have tests of their own)
-NEWER_FLAGS = {"--romanize", "--disable_chart_confidence", "--chart_confidence_model",
+NEWER_FLAGS = {"--romanize", "--duet", "--hf_token", "--disable_chart_confidence", "--chart_confidence_model",
                "--remote_stt_provider", "--remote_stt_gemini_model", "--remote_stt_gemini_api_key",
                "--disable_line_splitting", "--title_note", "--disable_notes_without_lyrics",
                "--disable_held_note_joining", "--song_artist", "--song_title", "--song_year", "--song_genre"}
@@ -78,6 +78,14 @@ def _unique_prefixes():
             if sum(other.startswith(prefix) for other in longs) == 1:
                 yield prefix
                 break
+
+
+def test_duet_is_a_flag_that_is_off_by_default_and_the_token_a_value():
+    assert not Settings.duet and Settings.hf_token is None
+    _outcome(init_settings, ["-i", "a.mp3", "--duet", "--hf_token", "hf_x"])
+    assert cli_settings.duet is True and cli_settings.hf_token == "hf_x"
+    _outcome(init_settings, ["-i", "a.mp3"])  # the settings are the defaults again
+    assert cli_settings.duet is False and cli_settings.hf_token is None
 
 
 def test_romanize_is_a_flag_that_is_off_by_default():
@@ -267,6 +275,8 @@ def test_retired_and_deprecated_options_stay_out_of_the_help():
     ({"whisper_compute_type": "int8"}, "--whisper_compute_type", ["--whisper_compute_type", "int8"]),
     ({"whisper_compute_type": ""}, "--whisper_compute_type", []),
     ({"ffmpeg_path": "/bin/ffmpeg"}, "--ffmpeg", ["--ffmpeg", "/bin/ffmpeg"]),
+    ({"duet": True}, "--duet", ["--duet"]),
+    ({"duet": False}, "--duet", []),
     ({"romanize": True}, "--romanize", ["--romanize"]),
     ({"romanize": False}, "--romanize", []),
     ({}, "--romanize", []),

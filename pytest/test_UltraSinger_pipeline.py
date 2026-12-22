@@ -98,7 +98,7 @@ def _run(process_data, pitched_data, transcribe, *, early_lyrics=None, fast_lang
         # (the tests of the hosted model name it: remote_stt alone is the OpenAI-compatible endpoint here)
         remote_stt_provider="openai-compatible",
         cache_folder=None, keep_cache=False, use_separated_vocal=True, create_karaoke=True,
-        check_synced_lyrics=False, romanize=False,
+        check_synced_lyrics=False, romanize=False, duet=False, hf_token=None, lead_vocal_pitch=True,
     )
     input_is_ultrastar_txt = settings_values.pop("input_file_is_ultrastar_txt", False)
     values.update(settings_values)
@@ -2090,6 +2090,34 @@ class TestNotesComparedWithTheVocalStem(unittest.TestCase):
                  segmentation_model="model.pt", calculate_score=True)
         self.assertEqual(scored, {"audio": "lead.wav", "tones": [24, 31]})
 
+    def test_a_duet_takes_the_pitches_of_the_full_vocal_stem(self):
+        for duet, expected in ((False, True), (True, False)):
+            with self.subTest(duet=duet), patch("modules.duet.find_duet_parts"):
+                asked, _ = self._heard_word_starts(duet=duet, lead_vocal_pitch=True)
+                self.assertIs(asked["lead_vocal_pitch"], expected)
+
+    def test_the_info_file_says_what_the_duet_did(self):
+        from modules.duet import DuetResult
+        results = {"two parts": DuetResult("pyannote", 2, {1: 0.6, 2: 0.4}),
+                   "one part": DuetResult("clustering", 1, {1: 1.0}, "only one singer was found"),
+                   "not run": None}
+        wanted = {"two parts": "Duet:                     pyannote: part 1 60%, part 2 40%",
+                  "one part": "Duet:                     one part (only one singer was found)",
+                  "not run": "Duet:                     not run"}
+        for name, result in results.items():
+            with self.subTest(name), tempfile.TemporaryDirectory() as folder, \
+                    patch.object(us.settings, "segmentation_model", "model.pt"), \
+                    patch.object(us.settings, "duet", True), \
+                    patch.object(us.settings, "lead_vocal_pitch", True), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                data = _process_data()
+                data.output_folder_path = folder
+                us._write_settings_info_file(data, us.settings, None, None, duet_result=result)
+                with open(os.path.join(folder, "ultrasinger_parameter.info"), encoding="utf-8") as f:
+                    info = f.read()
+                self.assertIn(wanted[name], info)
+                self.assertIn("Lead-vocal pitch:         False (off: --duet)", info)
+
     _HEARD_WORDS = [("hello ", 1.0, 1.3), ("world ", 1.5, 1.8)]
 
     def _heard_word_starts(self, lyrics=True, heard=_HEARD_WORDS, model=lambda words: 2, **settings_values):
@@ -2466,3 +2494,22 @@ class TestNotePitchesFromContext(unittest.TestCase):
         self.assertEqual(notes, ["C4", "E4", "C4"])
         self.assertIn("pitch context not applied: the notes are not from a segmentation model", out)
         self.assertIn("not applied (the notes are not from a segmentation model)", info)
+
+
+class TestDuetParts(unittest.TestCase):
+    """--duet tells the singers apart once the notes are final."""
+
+    def _run_with(self, **settings_values):
+        words = [("Hello ", 0.0, 0.5), ("world ", 0.6, 1.0)]
+        pitched = _pitch_track([(0.0, 0.5, "C4"), (0.6, 1.0, "D4")])
+        with patch("modules.duet.find_duet_parts") as find:
+            _run(_process_data(), pitched, _transcription(words, "en"), bpm_override=60.0, **settings_values)
+        return find
+
+    def test_the_parts_are_found_when_asked(self):
+        find = self._run_with(duet=True, hf_token="hf_x")
+        find.assert_called_once()
+        self.assertEqual(find.call_args.kwargs["token"], "hf_x")
+
+    def test_no_parts_by_default(self):
+        self._run_with().assert_not_called()

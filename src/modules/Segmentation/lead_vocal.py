@@ -6,7 +6,8 @@ charted. A karaoke separation model splits the vocal stem into lead and
 backing; the lead stem's pitch is then used for the notes, but only when the
 lead stem kept most of the singing: when the separation misjudges the melody
 (e.g. unison or group singing) it removes large parts of it, and the full
-vocal stem is the safer source.
+vocal stem is the safer source. With --duet the lead stem is not used: it
+would take the second singer for backing (see modules/duet.py).
 """
 
 from __future__ import annotations

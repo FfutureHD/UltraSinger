@@ -112,6 +112,7 @@ ignore_missing_imports = true
 follow_imports = "silent"
 check_untyped_defs = true
 files = [
+    "src/gui/link_reader.py",
     "src/modules/Audio/streaming_platform.py",
     "src/modules/duet.py",
     "src/modules/errors.py",

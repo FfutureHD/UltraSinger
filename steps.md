@@ -1275,7 +1275,7 @@ by default. Today duet parts count as backing vocals.
 
 ### N3 · Remote speech-to-text out of experimental
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** C3, S3, U8, U11
 - **Areas:** `src/modules/Speech_Recognition/remote_stt.py`, `docs/remote-stt-design.md`, `README.md`
 - **Changes charts:** yes — only with `--remote_stt`
@@ -1289,6 +1289,30 @@ local transcription on the CPU set. The benchmark also checks what the
 help button of the GUI's Remote Speech-to-Text card says (the hosted model
 gives the "best results in our tests"); when the numbers disagree, the help
 text is corrected.
+
+Done (owner's decisions, 2026-12-20): the hosted model only, on the GPU PC's
+full set (99 songs) at default settings, not the CPU set, and no run of the
+OpenAI-compatible provider (no key). It was asked for 13 songs, used for 8;
+overall chart agreement 71.3 -> 70.8, lyrics agreement 68.4 -> 68.4. The help
+text and the docs say so; remote speech-to-text stays experimental. The run
+with the lyrics lookup off is N3b.
+
+### N3b · Remote speech-to-text benchmarked with the lyrics lookup off (optional)
+
+- **Status:** todo
+- **Depends on:** N3
+- **Areas:** `docs/remote-stt-design.md`, `docs/experimental-features.md`, `src/gui/settings_tab.py`
+- **Changes charts:** no — benchmark runs and text only
+- **Needs the owner:** agrees to the session on the GPU PC (CLAUDE.md, "Benchmarks are asked for"); a Gemini key; whether the numbers change what the help says
+
+N3's runs ask the hosted model for 13 of 99 songs, because found lyrics
+align for the rest. Two full-set runs with `--disable_lyrics_lookup`, one
+without and one with `--remote_stt` (the hosted model), test the
+transcriber itself on the current code, as the earlier 100-song measurement
+did. Expect most songs to ask the model: a free key may be refused when
+the service is busy (N3: 5 of 13 requests failed), so use a key that is
+paid or retry the failed songs. Correct the help text and the docs where
+the numbers differ from those in them.
 
 ### N4 · Progress in long steps
 

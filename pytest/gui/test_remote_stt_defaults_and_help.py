@@ -224,7 +224,7 @@ class TestHelpButton:
                      "Hosted multimodal model", "OpenAI-compatible endpoint",
                      "21.3 %", "26.9 %", "12.6 %", "31.3 %", "100 songs", "Lyrics Lookup switched off",
                      "5.3 points", "6.0 points", "2 points", "notes stayed the same",
-                     "recommended first choice", "Enable Remote Speech-to-Text", "Generative Language API",
+                     "worth trying for songs", "13", "71.3 %", "70.8 %", "Enable Remote Speech-to-Text", "Generative Language API",
                      "hand-made reference charts"):
             assert part in text, part
 

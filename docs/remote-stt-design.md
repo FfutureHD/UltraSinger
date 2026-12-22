@@ -1,7 +1,7 @@
 # Design: Remote (Cloud) Speech-to-Text as a Whisper Alternative
 
 Status: implemented, still experimental (it stays off by default; whether it
-leaves `experimental-features.md` is the owner's decision, N3). §1-§7 are the
+leaves `experimental-features.md` is the owner's decision, N3). §1-§6 are the
 original design; where the built feature differs, the section says so, and §8
 describes the hosted multimodal model. The user-facing description is
 [experimental-features.md](experimental-features.md#remote-speech-to-text---remote_stt),
@@ -426,3 +426,19 @@ model fails, the local transcription makes the notes as it would without
 remote speech-to-text. The cost is the time of the local transcription,
 which this provider does not save; it is chosen for the better text, not for
 machines without a GPU.
+
+### 8.7 Benchmark at default settings (N3)
+
+On the full set of 99 songs with the lyrics lookup on, the hosted model was
+asked for 13 songs (found lyrics aligned for the other 86) and its text made
+the notes of 8; 5 requests failed (HTTP 503 "high demand" or the 120 s timeout)
+and kept the local transcription. Local transcription against the hosted model,
+overall: chart agreement 71.3 % -> 70.8 %, lyrics agreement 68.4 % -> 68.4 %,
+lyrics agree 84.1 % -> 84.8 %, words found 93.9 % -> 94.1 %, word starts within
+100 ms 77.3 % -> 77.3 %. The 8 songs that used its text agreed 3.5 points less
+on average (two gained, 0.5 and 8.5; five lost 1.7 to 11.8); the songs that never sent
+audio differ by 0.03 points on average, which is the noise between two runs.
+A run with the lyrics lookup off (N3b) would test the transcriber itself. The
+OpenAI-compatible provider was not benchmarked again (no key): its
+measurement is the one of §2.
+

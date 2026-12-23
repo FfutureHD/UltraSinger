@@ -22,7 +22,7 @@ The song is looked up in the song database ([MusicBrainz](https://musicbrainz.or
 - `tags`: the tags name the song, the file name what they lack; no lookup, and so no cover from it.
 - `musicbrainz`: the tags are ignored and the file name is looked up, for badly tagged files.
 
-With `--video_url` the video names the song, with `--song_artist` and `--song_title` the name given; the tags are not read then.
+With `--video_url` the video names the song (the file as above, when the video's details cannot be read), with `--song_artist` and `--song_title` the name given; the tags are not read then. Control characters and line breaks in tags are left out. Of a tag with several values (two artists) the first is taken. Live and cover marks are checked against the file name and the title tag both: `Artist - Song (Live).mp3` tagged `Song` stays `Song (Live)`.
 
 #### Video URL
 

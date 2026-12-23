@@ -376,7 +376,8 @@ _Not all options working now!_
                             tags: the tags name the song (the file name what they lack), no lookup
                             and no cover from it.
                             musicbrainz: the tags are ignored, for badly tagged files.
-                            With --video_url the video names the song, with --song_title the name given
+                            With --video_url the video names the song (the file, when the video's
+                            details cannot be read), with --song_title the name given
     --yt_po_token           GVS Proof-of-Origin token for yt-dlp (web.gvs). Without it the
                             video platform limits downloads to a reduced format set or blocks
                             them (HTTP 403). The GUI captures this token automatically from its

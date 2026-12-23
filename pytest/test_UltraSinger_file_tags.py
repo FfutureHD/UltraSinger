@@ -23,6 +23,7 @@ def _fresh_settings():
 
 
 def _infos(tmp_path, monkeypatch, tags, found, *argv, name="File Artist - File Title.mp3", **infos):
+    tmp_path.mkdir(parents=True, exist_ok=True)
     source = tmp_path / name
     source.write_bytes(b"ID3")
     lookups = []
@@ -98,6 +99,74 @@ class TestAuto:
         basename, media_info, _ = _infos(tmp_path, monkeypatch, tags, None)
         assert "?" not in basename and "/" not in basename
         assert (media_info.artist, media_info.title) == ("AC/DC", "Why?")
+
+
+class TestMarks:
+    """The marks of a live recording or a cover, and the suffixes of the song
+    database, are checked against the file name and the title tag both."""
+
+    def test_the_live_mark_of_the_file_name_stays(self, tmp_path, monkeypatch):
+        tags = {"title": "Song", "artist": "Artist", "year": None, "genre": None}
+        found = SongInfo(title="Song", artist="Artist", found=True)
+        _, media_info, lookups = _infos(tmp_path, monkeypatch, tags, found, name="Artist - Song (Live).mp3")
+        assert lookups == [("Song", "Artist")]
+        assert media_info.title == "Song (Live)"
+
+    def test_the_cover_mark_of_the_file_name_stays(self, tmp_path, monkeypatch):
+        tags = {"title": "Song", "artist": "Artist", "year": None, "genre": None}
+        found = SongInfo(title="Song", artist="Artist", found=True)
+        _, media_info, _ = _infos(tmp_path, monkeypatch, tags, found, name="Artist - Song (Somebody Cover).mp3")
+        assert media_info.title == "Song (Somebody Cover)"
+
+    def test_the_marks_of_the_title_tag(self, tmp_path, monkeypatch):
+        found = SongInfo(title="Song", artist="Artist", found=True)
+        for tag, title in (("Song (Live)", "Song (Live)"), ("Song (Somebody Cover)", "Song (Somebody Cover)")):
+            tags = {"title": tag, "artist": "Artist", "year": None, "genre": None}
+            _, media_info, _ = _infos(tmp_path / tag, monkeypatch, tags, found, name="some_file.mp3")
+            assert media_info.title == title
+
+    def test_a_suffix_of_the_title_tag_stays_when_it_names_the_song(self, tmp_path, monkeypatch):
+        tags = {"title": "Song (Acoustic)", "artist": None, "year": None, "genre": None}
+        for argv in ((), ("--metadata_source", "tags")):
+            _, media_info, _ = _infos(tmp_path / str(len(argv)), monkeypatch, tags, None, *argv,
+                                      name="Artist - Song.mp3")
+            assert (media_info.artist, media_info.title) == ("Artist", "Song (Acoustic)")
+
+    def test_a_suffix_of_neither_is_stripped(self, tmp_path, monkeypatch):
+        tags = {"title": "Song", "artist": "Artist", "year": None, "genre": None}
+        found = SongInfo(title="Song (Acoustic)", artist="Artist", found=True)
+        _, media_info, _ = _infos(tmp_path, monkeypatch, tags, found, name="Artist - Song.mp3")
+        assert media_info.title == "Song"
+
+
+class TestTagValues:
+    def test_control_characters_and_line_breaks_left_out(self, tmp_path, monkeypatch):
+        tags = {"title": "Line\nTwo", "artist": "Art\tist", "year": None, "genre": "Rock\x00"}
+        basename, media_info, lookups = _infos(tmp_path, monkeypatch, tags, None)
+        assert lookups == [("Line Two", "Art ist")]
+        assert basename == "Art ist - Line Two"
+        assert (media_info.genre,) == ("Rock",)
+
+    @pytest.mark.parametrize("date, year", [
+        ("2013", "2013"), ("2013-05-01", "2013"), ("01.05.2013", "2013"), ("12345", None), ("05/01/13", None),
+    ])
+    def test_the_year_of_a_date(self, date, year):
+        assert us.with_file_tags(SongInfo(title="T", artist="A"), {"year": date}).year == year
+
+    def test_a_tagged_file(self, tmp_path, monkeypatch):
+        """Through the tag reader (mutagen), as a real file has them."""
+        generators = pytest.importorskip("pydub.generators")
+        from modules.Audio.metadata_writer import write_metadata_to_audio
+        source = tmp_path / "some_file.mp3"
+        generators.Sine(440).to_audio_segment(duration=300).export(str(source), format="mp3")
+        assert write_metadata_to_audio(str(source), title="Tag Title", artist="Tag Artist",
+                                       year="2013-05-01", genre="Rock")
+        us.init_settings(["-i", str(source), "-o", str(tmp_path / "out")])
+        monkeypatch.setattr(us, "search_musicbrainz", lambda title, artist, **kwargs: SongInfo(
+            title=title, artist=artist))
+        basename, _, _, media_info = us.infos_from_audio_video_input_file(us.settings)
+        assert basename == "Tag Artist - Tag Title"
+        assert _name(media_info) == ("Tag Artist", "Tag Title", "2013", "Rock")
 
 
 class TestTags:

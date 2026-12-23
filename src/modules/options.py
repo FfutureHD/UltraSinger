@@ -383,7 +383,8 @@ OPTIONS: tuple[Option, ...] = (
             "tags: the tags name the song (the file name what they lack), no lookup\n"
             "and no cover from it.\n"
             "musicbrainz: the tags are ignored, for badly tagged files.\n"
-            "With --video_url the video names the song, with --song_title the name given"
+            "With --video_url the video names the song (the file, when the video's\n"
+            "details cannot be read), with --song_title the name given"
         )),
         Option("--yt_po_token", "yt_po_token", _text,
                help=(

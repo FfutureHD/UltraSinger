@@ -1,4 +1,4 @@
-"""The pipeline's helpers get the settings handed over: only main() and init_settings() read the
+"""The pipeline's helpers get the settings handed over: only convert() (which main() ends the process with) and init_settings() read the
 module's ``settings`` (step C6), and a run changes no option of the Settings it is given."""
 
 import ast
@@ -11,7 +11,7 @@ import src.UltraSinger as us
 from src.Settings import Settings
 
 # The functions that make the module's settings, and hand them on
-OWN_THE_GLOBAL = {"main", "init_settings"}
+OWN_THE_GLOBAL = {"main", "convert", "init_settings"}
 SOURCE = os.path.join(os.path.dirname(__file__), "..", "src", "UltraSinger.py")
 
 

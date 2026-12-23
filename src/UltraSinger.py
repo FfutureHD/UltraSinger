@@ -1,9 +1,11 @@
 """UltraSinger uses AI to automatically create UltraStar song files"""
 
 import copy
+import dataclasses
 import importlib.util
 import logging
 import os
+import re
 import sys
 import warnings
 
@@ -35,6 +37,7 @@ from modules import os_helper
 # as upstream's code and the tests have them)
 from modules.init_interactive_mode import init_settings_interactive
 from modules.Audio.denoise import denoise_vocal_audio
+from modules.Audio.metadata_reader import read_media_metadata
 from modules.Audio.separation import (
     AudioSeparatorModel,
     DemucsModel,
@@ -2785,6 +2788,21 @@ def transcribe_audio(process_data: ProcessData, settings: Settings) -> Transcrip
     return transcription_result
 
 
+def with_file_tags(song_info: SongInfo, tags: dict) -> SongInfo:
+    """The song named by the tags of its file (``read_media_metadata``, without
+    blank ones) that it has, each on its own: artist, title, year (of a date)
+    and genre; the others stay as they are."""
+    year = re.search(r"\d{4}", tags.get("year") or "")
+    named = {"artist": tags.get("artist"), "title": tags.get("title"),
+             "year": year.group() if year else None, "genres": tags.get("genre")}
+    named = {field: value for field, value in named.items() if value}
+    if named:
+        song_info = dataclasses.replace(song_info, **named)
+        print(f"{ULTRASINGER_HEAD} Named by the tags of the file: {blue_highlighted(song_info.artist)} - "
+              f"{blue_highlighted(song_info.title)}")
+    return song_info
+
+
 def infos_from_audio_video_input_file(
         settings: Settings,
         artist: str | None = None,
@@ -2800,7 +2818,9 @@ def infos_from_audio_video_input_file(
     The song is looked up by ``artist`` and ``title`` when a title is given
     (the metadata of the --video_url video, whose raw title is
     ``video_title`` and whose description is ``description``), else by the
-    file name. The song folder and its files are named after what the
+    artist and title tags of the file, or by the file name when it has not
+    both; when the song database finds nothing, each tag names the song
+    (--metadata_source, see ``with_file_tags``). The song folder and its files are named after what the
     lookup finds. The lookup gets the length of the audio: ``duration``,
     the length of the --video_url video, or else the length of the file.
     The cover of a live recording is the video's thumbnail (at
@@ -2814,11 +2834,23 @@ def infos_from_audio_video_input_file(
     # The title in the file name ("Artist - Title.ext")
     file_title = basename_without_ext.split(" - ", 1)[1] if " - " in basename_without_ext else basename_without_ext
 
+    # The tags of the file (--metadata_source): without the video's metadata
+    # and without a name given
+    named_by_file = not title and not settings.song_title
+    tags = {}
+    if named_by_file and settings.metadata_source != "musicbrainz":
+        tags = {key: value.strip() for key, value in read_media_metadata(settings.input_file_path).items()
+                if value and value.strip()}
     if not title:
         artist, title = None, None
-        if " - " in basename_without_ext:
-            artist = basename_without_ext.split(" - ", 1)[0]
-        title = file_title
+        if tags.get("artist") and tags.get("title"):
+            # Only both tags replace the file name as the search terms
+            artist, title = tags["artist"], tags["title"]
+            file_title = title
+        else:
+            if " - " in basename_without_ext:
+                artist = basename_without_ext.split(" - ", 1)[0]
+            title = file_title
 
     if settings.song_title:
         # The name as given (--song_artist and the others): no lookup, and no cover
@@ -2826,9 +2858,14 @@ def infos_from_audio_video_input_file(
               f"{blue_highlighted(settings.song_title)}")
         song_info = SongInfo(title=settings.song_title, artist=settings.song_artist,
                              year=settings.song_year, genres=settings.song_genre)
+    elif named_by_file and settings.metadata_source == "tags":
+        # No lookup, and no cover
+        song_info = with_file_tags(SongInfo(title=title, artist=artist or "Unknown Artist"), tags)
     else:
         song_info = search_musicbrainz(title, artist or None,
                                        duration=duration or get_duration(settings.input_file_path))
+        if not song_info.found:
+            song_info = with_file_tags(song_info, tags)
     if video_id:
         from modules.song_name_memory import with_memory
         song_info = with_memory(video_id, song_info)
@@ -2876,7 +2913,6 @@ def infos_from_audio_video_input_file(
             ultrastar_audio_input_path, basename_without_ext, song_folder_output_path, audio_ext
         )
 
-    # Todo: Read ID3 tags
     # As for a video URL input: the cover of a live recording or of a cover
     # is the video's thumbnail, the song database's only when there is no
     # thumbnail (without the video's metadata, the file name tells)

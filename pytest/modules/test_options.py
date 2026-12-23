@@ -54,7 +54,8 @@ def _same(argv: list[str]) -> None:
 NEWER_FLAGS = {"--romanize", "--duet", "--hf_token", "--disable_chart_confidence", "--chart_confidence_model",
                "--remote_stt_provider", "--remote_stt_gemini_model", "--remote_stt_gemini_api_key",
                "--disable_line_splitting", "--title_note", "--disable_notes_without_lyrics",
-               "--disable_held_note_joining", "--song_artist", "--song_title", "--song_year", "--song_genre"}
+               "--disable_held_note_joining", "--song_artist", "--song_title", "--song_year", "--song_genre",
+               "--metadata_source"}
 # the short ones are -a (does nothing now), -m, -v and the two of the input
 FLAGS = [flag for option in options.OPTIONS for flag in option.flags if flag != "-a" and flag not in NEWER_FLAGS]
 
@@ -108,6 +109,17 @@ def test_chart_confidence_is_on_by_default_and_takes_a_model_file():
     # (a missing file is no error of the options: the step says so)
     _outcome(init_settings, ["-i", "a.mp3", "--chart_confidence_model", ""])
     assert cli_settings.chart_confidence_model is None
+    _outcome(init_settings, ["-i", "a.mp3"])  # the settings are the defaults again
+
+
+def test_metadata_source():
+    _outcome(init_settings, ["-i", "a.mp3"])
+    assert cli_settings.metadata_source == "auto"
+    for given, value in ((" Tags ", "tags"), ("musicbrainz", "musicbrainz"), ("auto", "auto")):
+        _outcome(init_settings, ["-i", "a.mp3", "--metadata_source", given])
+        assert cli_settings.metadata_source == value
+    with pytest.raises(UsageError):
+        init_settings(["-i", "a.mp3", "--metadata_source", "id3"])
     _outcome(init_settings, ["-i", "a.mp3"])  # the settings are the defaults again
 
 
@@ -292,6 +304,9 @@ def test_retired_and_deprecated_options_stay_out_of_the_help():
     ({"disable_line_splitting": True}, "--disable_line_splitting", ["--disable_line_splitting"]),
     ({"disable_line_splitting": False}, "--disable_line_splitting", []),
     ({}, "--disable_line_splitting", []),
+    ({"metadata_source": "tags"}, "--metadata_source", ["--metadata_source", "tags"]),
+    ({"metadata_source": "auto"}, "--metadata_source", []),
+    ({}, "--metadata_source", []),
     ({"title_note": "[confidence on]"}, "--title_note", ["--title_note", "[confidence on]"]),
     ({"title_note": ""}, "--title_note", []),
     ({}, "--title_note", []),

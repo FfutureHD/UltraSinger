@@ -209,6 +209,15 @@ def _pitcher(opt: str, arg: str) -> str:
     return arg.lower()
 
 
+METADATA_SOURCES = ("auto", "tags", "musicbrainz")
+
+
+def _metadata_source(opt: str, arg: str) -> str:
+    if arg.strip().lower() not in METADATA_SOURCES:
+        raise _error(f"Unknown metadata source '{arg}'. Use: {blue_highlighted(', '.join(METADATA_SOURCES))}")
+    return arg.strip().lower()
+
+
 def _remote_stt_provider(opt: str, arg: str) -> str:
     from modules.Speech_Recognition.remote_stt import PROVIDERS
     if arg.strip().lower() not in PROVIDERS:
@@ -361,6 +370,20 @@ OPTIONS: tuple[Option, ...] = (
                help=(
             "The song's genres, comma-separated, with --song_artist and --song_title\n"
             "(written as #GENRE)"
+        )),
+        Option("--metadata_source", "metadata_source", _metadata_source,
+               gui=GuiMapping("metadata_source", "differs", "auto"),
+               help=(
+            "auto|tags|musicbrainz - where the name of a local audio or video file\n"
+            "comes from (artist, title, year, genre) >> ((default) is auto)\n"
+            "auto: the song is looked up in the song database (MusicBrainz) by the\n"
+            "artist and title tags of the file (ID3 and the tags of other formats),\n"
+            "by its file name (\"Artist - Title\") when it has not both; when nothing\n"
+            "is found, each tag the file has names the song instead.\n"
+            "tags: the tags name the song (the file name what they lack), no lookup\n"
+            "and no cover from it.\n"
+            "musicbrainz: the tags are ignored, for badly tagged files.\n"
+            "With --video_url the video names the song, with --song_title the name given"
         )),
         Option("--yt_po_token", "yt_po_token", _text,
                help=(

@@ -89,7 +89,8 @@ one CPU core), so the jobs start a minute apart, at different stages.
   lead-vocal separation, the alignment over the whole song or in pieces. In a
   parallel run every job makes them as on a GPU of its own (see "Choices by
   the GPU memory"; with `--choose-by-free-memory`, by the memory that was free
-  when the run started), not by what the other jobs hold at that moment. Whisper transcribes at a batch size of 8 (unless `--args` gives
+  when the run started), not by what the other jobs hold at that moment.
+  Whisper transcribes at a batch size of 8 (unless `--args` gives
   `--whisper_batch_size`): a smaller batch takes longer but finds the same
   words, and the default of 16 would take memory from the other jobs (a run
   with `--force_cpu` keeps it). The memory a job takes as free is that of the
@@ -147,8 +148,8 @@ label of the names is checked before any GPU time is spent.
 * `run` refuses to start while more than `--max-gpu-used` percent (default 50)
   of the GPU's memory is in use, then runs `convert` and `evaluate` under the
   label and `compare` against `--baseline`. `--count N` takes the first N songs
-  of the set, `--args`, `--jobs` and `--choose-by-free-memory` are passed on to `convert`. `convert` is
-  resumable: run the same command again after an interrupted session. Use a
+  of the set, `--args`, `--jobs` and `--choose-by-free-memory` are passed on
+  to `convert`. `convert` is resumable: run the same command again after an interrupted session. Use a
   new label for a different number of songs: `evaluate` reports every song
   that has a result under the label. The comparison with `--baseline` (checked before any GPU
   time is spent) is printed and saved as `<set>-<baseline>-vs-<label>.txt`.

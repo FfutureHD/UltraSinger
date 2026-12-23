@@ -1171,6 +1171,24 @@ class TestChoices:
         cb.main(["compare", str(work), "a", "b", "--reports-dir", str(reports)])
         assert "Choices by the GPU memory differ in 1 songs" in capsys.readouterr().out
 
+    def test_a_failed_conversion_records_no_choices(self, tmp_path, monkeypatch):
+        work = tmp_path / "work"
+        work.mkdir()
+        (work / "songs.json").write_text(json.dumps([{"id": "song_001"}]), encoding="utf-8")
+        monkeypatch.setattr(cb, "evaluate_song", lambda song, run_dir, fit, plots: {"id": song["id"],
+                                                                                    "status": "no_output"})
+        run = work / "runs" / "a" / "song_001"
+        run.mkdir(parents=True)
+        (run / "result.json").write_text(json.dumps({"choices": cb.choices_of_log("")}), encoding="utf-8")
+        cb.main(["evaluate", str(work), "--label", "a", "--reports-dir", str(tmp_path / "reports")])
+        rows = json.loads((tmp_path / "reports" / "a.json").read_text(encoding="utf-8"))["songs"]
+        assert "choices" not in rows[0]
+
+    def test_the_batch_threshold_is_that_of_qwen3_asr(self):
+        from modules.Speech_Recognition import qwen3_asr
+
+        assert cb.QWEN_BATCH_FREE_GIB == qwen3_asr.BATCH_FREE_GIB
+
     def test_choices_of_older_runs_come_from_their_logs(self, tmp_path, capsys):
         work = tmp_path / "work"
         for song, log in (("song_001", self.QWEN), ("song_002", self.WHISPER)):

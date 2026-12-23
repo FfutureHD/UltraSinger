@@ -2035,9 +2035,11 @@ def cmd_evaluate(args) -> int:
             continue
         try:
             row = evaluate_song(song, run_dir, args.min_ref_fit, args.plots)
+            # A failed conversion chose nothing: counted, it would differ from every other label
+            if row["status"] != "no_output":
+                row["choices"] = json.loads((run_dir / "result.json").read_text(encoding="utf-8")).get("choices")
         except Exception as exc:  # noqa: BLE001 - one broken song must not stop the report
             row = {"id": song["id"], "status": "error", "error": repr(exc)}
-        row["choices"] = json.loads((run_dir / "result.json").read_text(encoding="utf-8")).get("choices")
         rows.append(row)
         print(f"{row['id']}: {row.get('status')} agreement={row.get(PRIMARY_METRIC)} "
               f"onset100={row.get('onset_hit_100_pct')} ref_fit={row.get('ref_fit_pct')}", flush=True)

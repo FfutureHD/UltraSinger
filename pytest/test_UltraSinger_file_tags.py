@@ -132,6 +132,12 @@ class TestMarks:
                                       name="Artist - Song.mp3")
             assert (media_info.artist, media_info.title) == ("Artist", "Song (Acoustic)")
 
+    def test_a_title_tag_after_a_dash_of_the_file_name_is_no_live_mark(self, tmp_path, monkeypatch):
+        tags = {"title": "Live Wire", "artist": "X", "year": None, "genre": None}
+        found = SongInfo(title="Live Wire", artist="X", found=True)
+        _, media_info, _ = _infos(tmp_path, monkeypatch, tags, found, name="X - Track 3 - Bonus.mp3")
+        assert media_info.title == "Live Wire"
+
     def test_a_suffix_of_neither_is_stripped(self, tmp_path, monkeypatch):
         tags = {"title": "Song", "artist": "Artist", "year": None, "genre": None}
         found = SongInfo(title="Song (Acoustic)", artist="Artist", found=True)

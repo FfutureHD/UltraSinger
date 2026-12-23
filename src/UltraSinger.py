@@ -2848,8 +2848,8 @@ def infos_from_audio_video_input_file(
                 for key, value in read_media_metadata(settings.input_file_path).items()}
         tags = {key: value for key, value in tags.items() if value}
     # The titles the file gives the song: the marks of a live recording or a cover
-    # and the suffixes of the song database are checked against both
-    own_titles = file_title if tags.get("title", file_title) == file_title else f"{file_title} {tags['title']}"
+    # and the suffixes of the song database are checked against each
+    own_titles = list(dict.fromkeys(own for own in (file_title, tags.get("title")) if own))
     if not title:
         artist, title = None, None
         if tags.get("artist") and tags.get("title"):
@@ -2882,9 +2882,13 @@ def infos_from_audio_video_input_file(
     # name) does not have; a cover keeps the cover mark of the video title, of
     # the title it was looked up with or of the file name; a live recording is
     # marked as such (by the video, or without one by the file name)
-    song_info.title = strip_unmatched_suffixes(song_info.title, video_title or own_titles)
-    song_info.title = with_cover_mark(song_info.title, video_title, title, file_title, tags.get("title", ""))
-    song_info.title = with_live_mark(song_info.title, video_title or own_titles, description)
+    # (a suffix that one of the titles has stays; reported for one title only)
+    checked_titles = [video_title] if video_title else own_titles
+    song_info.title = max((strip_unmatched_suffixes(song_info.title, own, verbose=len(checked_titles) == 1)
+                           for own in checked_titles), key=len)
+    song_info.title = with_cover_mark(song_info.title, video_title, title, *own_titles)
+    for own in checked_titles:
+        song_info.title = with_live_mark(song_info.title, own, description)
     # Metadata titles may contain characters that are invalid in paths (e.g. "?" or "/");
     # the title note only goes into the names (song_info keeps the title for lookups)
     basename_without_ext = os_helper.song_basename(song_info.artist, song_info.title, settings.title_note)
@@ -2925,7 +2929,7 @@ def infos_from_audio_video_input_file(
     # is the video's thumbnail, the song database's only when there is no
     # thumbnail (without the video's metadata, the file name tells)
     cover_url, cover_from_video, thumbnail_tried = song_info.cover_url, False, False
-    if settings.video_url and is_special_version(video_title or own_titles, song_info.title, description):
+    if settings.video_url and any(is_special_version(own, song_info.title, description) for own in checked_titles):
         from modules.Audio.video_platform import download_thumbnail
         thumbnail_tried = True
         downloaded_url = download_thumbnail(

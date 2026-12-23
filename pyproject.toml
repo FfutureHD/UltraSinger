@@ -34,6 +34,9 @@ dependencies = [
     "pyhyphen",
     "tqdm",
     "yt-dlp[default]>=2026.6.9",
+    # Tags of the input file (artist and title for the song lookup) and of
+    # the output audio
+    "mutagen>=1.47",
     "deno",
     "music21",
     "dataclasses",

@@ -150,8 +150,10 @@ cut where it starts). Line starts of every voice count:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
+import queue
 import random
 import re
 import shlex
@@ -160,6 +162,8 @@ import signal
 import statistics
 import subprocess
 import sys
+import tempfile
+import threading
 import time
 import unicodedata
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
@@ -1285,10 +1289,119 @@ def _made_with_title_note(label_dir: Path) -> bool:
     return False
 
 
+_NO_REPLY = object()
+
+
+class ConvertWorker:
+    """A ``tools/convert_worker.py`` process that converts the songs it is given one
+    after the other, with PyTorch and what stays loaded in it kept (``convert --worker``)."""
+
+    START_TIMEOUT_S = 600
+
+    def __init__(self, python: str):
+        self._stderr = tempfile.TemporaryFile()
+        self.proc = subprocess.Popen([python, str(REPO / "tools" / "convert_worker.py")], cwd=str(REPO),
+                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._stderr,
+                                     encoding="utf-8", errors="replace")
+        self._replies: queue.Queue = queue.Queue()
+        threading.Thread(target=self._read_replies, daemon=True).start()
+        self.healthy = self._reply(self.START_TIMEOUT_S) == {"ready": True}
+
+
+    def _read_replies(self) -> None:
+        for line in self.proc.stdout:
+            try:
+                self._replies.put(json.loads(line))
+            except ValueError:
+                continue
+        self._replies.put(None)  # the worker ended
+
+    def _reply(self, timeout_s: float | None) -> dict | None:
+        """The next reply; None when the worker ended, ``_NO_REPLY`` when the time ran out."""
+        try:
+            return self._replies.get(timeout=timeout_s)
+        except queue.Empty:
+            return _NO_REPLY  # type: ignore[return-value]
+
+    def convert(self, argv: list[str], log: Path, timeout_s: float | None) -> tuple[int, str, bool]:
+        """Convert with ``argv``, the output into ``log``: the return code, what the worker
+        itself had to say (when it died) and whether the time ran out. A worker that failed
+        a conversion, died or ran out of time is not used again (``healthy``)."""
+        timed_out = False
+        note = ""
+        reply: dict | None
+        try:
+            self.proc.stdin.write(json.dumps({"argv": argv, "log": str(log)}) + "\n")
+            self.proc.stdin.flush()
+        except OSError:
+            reply = None
+        else:
+            reply = self._reply(timeout_s)
+            timed_out = reply is _NO_REPLY
+        if isinstance(reply, dict) and "returncode" in reply:
+            returncode = reply["returncode"]
+            self.healthy = self.healthy and returncode == 0
+            return returncode, note, False
+        self.healthy = False
+        if timed_out:
+            self.close()
+            return -1, note, True
+        returncode = self.proc.wait()
+        self._stderr.seek(0)
+        note = self._stderr.read().decode("utf-8", errors="replace")
+        return returncode, note, False
+
+    def close(self) -> None:
+        """End the worker (the end of its requests; killed when it does not end by itself)."""
+        with contextlib.suppress(OSError):
+            self.proc.stdin.close()
+        try:
+            self.proc.wait(timeout=0 if self.proc.poll() is None and not self.healthy else 30)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+            self.proc.wait()
+        self._stderr.close()
+
+
+class WorkerPool:
+    """The workers of a ``convert --worker``: one for each song that is converted at once.
+    A worker that failed or ran out of time is replaced, as a process per song would be."""
+
+    def __init__(self, python: str):
+        self.python = python
+        self._idle: list[ConvertWorker] = []
+        self._lock = threading.Lock()
+
+    @contextlib.contextmanager
+    def lease(self):
+        with self._lock:
+            worker = self._idle.pop() if self._idle else None
+        if worker is None:
+            worker = ConvertWorker(self.python)
+        try:
+            yield worker
+        finally:
+            if worker.healthy and worker.proc.poll() is None:
+                with self._lock:
+                    self._idle.append(worker)
+            else:
+                worker.close()
+
+    def close(self) -> None:
+        with self._lock:
+            idle, self._idle = self._idle, []
+        for worker in idle:
+            worker.close()
+
+
 def convert_song(song: dict, run_dir: Path, extra_args: list[str], python: str,
                  keep_audio: bool = False, timeout_s: float | None = DEFAULT_TIMEOUT_S,
-                 names_from: str | None = None, name_args: list[str] | None = None) -> dict:
+                 names_from: str | None = None, name_args: list[str] | None = None,
+                 workers: WorkerPool | None = None) -> dict:
     """Convert one song into ``run_dir`` (resumable via ``result.json``).
+
+    With ``workers`` a worker of the pool converts it, in a process that has converted
+    others (see ``ConvertWorker``); else a process of its own does.
 
     A conversion that exceeds ``timeout_s`` is recorded as failed
     (``returncode`` -1, ``timed_out``) so the batch can continue. ``name_args``
@@ -1310,14 +1423,23 @@ def convert_song(song: dict, run_dir: Path, extra_args: list[str], python: str,
     cmd = [python, str(REPO / "src" / "UltraSinger.py"), "-i", str(inp), "-o", str(out), "--keep_cache",
            "--cache_folder", str(out), *extra_args, *(name_args or [])]
     timed_out = False
-    try:
-        proc = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace",
-                              cwd=str(REPO), timeout=timeout_s)
-        returncode, stdout, stderr = proc.returncode, proc.stdout, proc.stderr
-    except subprocess.TimeoutExpired as exc:
-        timed_out = True
-        returncode, stdout = -1, _as_text(exc.stdout)
-        stderr = _as_text(exc.stderr) + f"\nTIMEOUT after {timeout_s} s\n"
+    if workers is not None:
+        with workers.lease() as worker:
+            returncode, note, timed_out = worker.convert(cmd[2:], run_dir / "log.txt", timeout_s)
+        try:
+            stdout = (run_dir / "log.txt").read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            stdout = ""
+        stderr = note + (f"\nTIMEOUT after {timeout_s} s\n" if timed_out else "")
+    else:
+        try:
+            proc = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace",
+                                  cwd=str(REPO), timeout=timeout_s)
+            returncode, stdout, stderr = proc.returncode, proc.stdout, proc.stderr
+        except subprocess.TimeoutExpired as exc:
+            timed_out = True
+            returncode, stdout = -1, _as_text(exc.stdout)
+            stderr = _as_text(exc.stderr) + f"\nTIMEOUT after {timeout_s} s\n"
     log = re.sub(r"\x1b\[[0-9;]*m", "", _as_text(stdout) + _as_text(stderr))
     (run_dir / "log.txt").write_text(log, encoding="utf-8")
     if returncode in (-signal.SIGINT, -signal.SIGTERM, WINDOWS_CTRL_C_EXIT):
@@ -1723,7 +1845,8 @@ def format_summary_md(label: str, summary: dict, rows: list[dict], conversions: 
     # Per-song times of a parallel run do not compare with a serial one's: the run's own
     for c in conversions or []:
         lines.append(f"Converted: {c.get('songs')} song{'s' if c.get('songs') != 1 else ''} with {c.get('jobs')} "
-                     f"job{'s' if c.get('jobs') != 1 else ''} in {c.get('seconds')} s")
+                     f"job{'s' if c.get('jobs') != 1 else ''}{' (worker)' if c.get('worker') else ''} "
+                     f"in {c.get('seconds')} s")
     if conversions:
         lines.append("")
     counted = choice_counts(rows)
@@ -1945,9 +2068,12 @@ def cmd_convert(args) -> int:
         print(f"[{job.index}/{len(songs)}] {job.song['id']}: rc={res['returncode']} {res['seconds']}s "
               f"{'ok' if res['txt'] else 'NO OUTPUT'}", flush=True)
 
+    workers = WorkerPool(args.python) if args.worker else None
+
     def convert(job: Job) -> dict:
         return convert_song(job.song, workdir / "runs" / label / job.song["id"], extra, args.python,
-                            args.keep_audio, args.timeout or None, names_from, job.name_args)
+                            args.keep_audio, args.timeout or None, names_from, job.name_args,
+                            **({"workers": workers} if workers else {}))
 
     t0 = time.time()
     new = [job for job in todo if not (workdir / "runs" / label / job.song["id"] / "result.json").exists()]
@@ -1959,7 +2085,10 @@ def cmd_convert(args) -> int:
         print(f"choices by the GPU memory as on a GPU of its own: "
               + (f"{own_gib:.1f} GB" if own_gib is not None else "not pinned (nvidia-smi cannot be read)"),
               flush=True)
-    with gpu_of_its_own(own_gib):
+    # (the workers are started within it: they take the pinned memory of the process's environment)
+    with gpu_of_its_own(own_gib), contextlib.ExitStack() as stack:
+        if workers is not None:
+            stack.callback(workers.close)
         if args.jobs == 1:
             for job in todo:
                 report(job, convert(job))
@@ -1973,7 +2102,8 @@ def cmd_convert(args) -> int:
                 _convert_in_parallel(new, args.jobs, extra, convert, report)
     if new:
         record_conversion(workdir / "runs" / label, {"jobs": args.jobs, "songs": len(new),
-                                                     "seconds": round(time.time() - t0)})
+                                                     "seconds": round(time.time() - t0),
+                                                     **({"worker": True} if workers else {})})
     if looked_up:
         print(f"looked up: {looked_up} song{'s' if looked_up != 1 else ''} that {names_from} has no chart of",
               flush=True)
@@ -2135,6 +2265,9 @@ def build_parser() -> argparse.ArgumentParser:
                         "moment; by default by the whole GPU less its CUDA context, as on a GPU of its own")
     c.add_argument("--jobs", type=_positive, default=1,
                    help="convert up to N songs at once, as the free GPU memory and RAM allow (default 1)")
+    c.add_argument("--worker", action="store_true",
+                   help="convert the songs in processes that stay (one for each of --jobs) with the models that "
+                        "stay loaded, not in a process per song; a failed song starts a new one")
     c.set_defaults(func=cmd_convert)
 
     e = sub.add_parser("evaluate", help="measure generated charts against the reference charts")

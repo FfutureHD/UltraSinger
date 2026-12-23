@@ -268,3 +268,8 @@ def test_cuda_install_script_picks_the_cu128_wheels_of_torch_2_8():
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert f"s|whl/cpu|whl/{rb.CUDA_INDEX}|" in install and rb.CUDA_INDEX == "cu128"
     assert '"torch==2.8.0"' in pyproject and "https://download.pytorch.org/whl/cpu" in pyproject
+
+
+def test_run_script_passes_the_worker_on():
+    assert "--worker" in rb.run_script(pc(FakeSsh()), "cpu-set", "new", ["song_001"], "", worker=True)
+    assert "--worker" not in rb.run_script(pc(FakeSsh()), "cpu-set", "new", ["song_001"], "")

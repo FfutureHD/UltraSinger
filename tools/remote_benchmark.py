@@ -198,10 +198,11 @@ def song_ids_script(pc: Pc, set_name: str, count: int | None) -> str:
 
 
 def run_script(pc: Pc, set_name: str, label: str, ids: list[str], convert_args: str,
-               names_from: str | None = None, jobs: int = 1, choose_by_free_memory: bool = False) -> str:
+               names_from: str | None = None, jobs: int = 1, choose_by_free_memory: bool = False,
+               worker: bool = False) -> str:
     """Convert + evaluate the songs under ``label``, named as the run of ``names_from`` named them,
     ``jobs`` songs at once (the choices by the GPU memory by the memory free at the moment, when
-    ``choose_by_free_memory``)."""
+    ``choose_by_free_memory``), in processes that stay with ``worker``."""
     workdir = f'"{pc.path("runs", set_name)}"'
     convert = ["convert", workdir, "--label", label, "--only", *ids]
     if names_from:
@@ -210,6 +211,8 @@ def run_script(pc: Pc, set_name: str, label: str, ids: list[str], convert_args: 
         convert += ["--jobs", str(jobs)]
     if choose_by_free_memory:
         convert += ["--choose-by-free-memory"]
+    if worker:
+        convert += ["--worker"]
     if convert_args:
         convert += [f"--args={shlex.quote(convert_args)}"]
     # model downloads go into the work folder: the owner's own cache is not ours to fill (or to fix);
@@ -310,7 +313,8 @@ def cmd_run(args) -> int:
     print(f"{len(ids)} songs, label {label}", flush=True)
     if names_from:
         print(f"song names from {names_from}", flush=True)
-    pc.script(run_script(pc, args.set, label, ids, args.args, names_from, args.jobs, args.choose_by_free_memory))
+    pc.script(run_script(pc, args.set, label, ids, args.args, names_from, args.jobs, args.choose_by_free_memory,
+                         args.worker))
     paths = fetch_report(pc, args.set, label, Path(args.dest))
     if baseline:
         text = pc.script(compare_script(pc, args.set, baseline, label), capture=True)
@@ -374,6 +378,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--choose-by-free-memory", action="store_true",
                    help="as for chart_benchmark convert: the choices by the GPU memory free at the moment, "
                         "not by the whole GPU")
+    s.add_argument("--worker", action="store_true",
+                   help="convert in processes that stay with the models loaded, as for chart_benchmark convert")
     s.add_argument("--max-gpu-used", type=float, default=DEFAULT_MAX_GPU_USED_PCT,
                    help="do not start when more of the GPU memory is in use "
                         f"(percent, default {DEFAULT_MAX_GPU_USED_PCT:g})")

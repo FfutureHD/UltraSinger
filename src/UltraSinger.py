@@ -2949,12 +2949,30 @@ def pitch_audio(process_data: ProcessData, settings: Settings) -> PitchedData:
     return pitched_data
 
 
-def main(argv: list[str]) -> None:
-    """Main function"""
+def forget_the_conversion_before() -> None:
+    """What a conversion leaves in the process, besides the ``settings`` that
+    ``init_settings`` starts again: the numbers of its steps are reset by
+    ``run``; the rest is here, so a process that converts several songs starts
+    each as a process of its own would (what is the same for every song stays:
+    the hyphenators, the plugins taken, the models kept loaded)."""
+    from modules.DeviceDetection.device_detection import forget_warnings
+    from modules.song_name_memory import forget_report
+    forget_warnings()
+    forget_report()
+
+
+def convert(argv: list[str]) -> int | None:
+    """Convert as the command line ``argv`` says; the exit code of the run
+    (None when it ended without an error and without ``-h``).
+
+    ``main`` ends the process with it. A process that converts several songs
+    (the benchmark's worker, ``tools/convert_worker.py``) calls this for each.
+    """
     # Corporate-proxy friendliness (loopback bypass + OS certificate store).
     # Must run before the first HTTPS connection (MusicBrainz, downloads, ...).
     from modules.proxy_setup import setup_proxy_environment
     setup_proxy_environment()
+    forget_the_conversion_before()
     print_version(settings.APP_VERSION)
     try:
         init_settings(argv)
@@ -2968,8 +2986,13 @@ def main(argv: list[str]) -> None:
     except UltraSingerError as error:
         if error.message:
             print(error.message)
-        sys.exit(error.exit_code)
-    sys.exit()
+        return error.exit_code
+    return None
+
+
+def main(argv: list[str]) -> None:
+    """Main function"""
+    sys.exit(convert(argv))
 
 
 def check_requirements(settings: Settings) -> None:

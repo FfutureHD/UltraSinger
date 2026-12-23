@@ -390,5 +390,33 @@ class TestMain(unittest.TestCase):
         self.assertEqual(self._main(None, run=lambda settings: None), (None, ""))
 
 
+class TestConvert(unittest.TestCase):
+    """convert() is main() without the end of the process: a process that converts several songs calls it."""
+
+    def _convert(self, init, run=None):
+        with patch.object(us, "print_version"), patch("modules.proxy_setup.setup_proxy_environment"), \
+                patch.object(us, "init_settings", side_effect=init), \
+                patch.object(us, "check_requirements"), \
+                patch.object(us, "run", side_effect=run), \
+                contextlib.redirect_stdout(io.StringIO()):
+            return us.convert(["-i", "test.mp3"])
+
+    def test_the_exit_code_of_an_error_is_returned(self):
+        self.assertEqual(self._convert(UltraSingerError("[UltraSinger] odd", 7)), 7)
+        self.assertEqual(self._convert(EarlyExit()), 0)
+
+    def test_a_finished_run_returns_none(self):
+        self.assertIsNone(self._convert(None, run=lambda settings: None))
+
+    def test_what_the_song_before_left_is_forgotten(self):
+        from modules.DeviceDetection import device_detection
+        from modules import song_name_memory
+        device_detection.nondeterministic_warnings.append("an op")
+        song_name_memory._reported = True
+        self._convert(None, run=lambda settings: None)
+        self.assertEqual(device_detection.nondeterministic_warnings, [])
+        self.assertFalse(song_name_memory._reported)
+
+
 if __name__ == "__main__":
     unittest.main()

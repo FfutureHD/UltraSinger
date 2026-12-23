@@ -113,6 +113,30 @@ one CPU core), so the jobs start a minute apart, at different stages.
 The free GPU memory is read with `nvidia-smi` (the first GPU); without it,
 `--jobs` needs `--args --force_cpu`.
 
+### Processes that stay (`--worker`)
+
+Each song's conversion is a process of its own by default: it imports PyTorch
+and loads its models again. `convert --worker` converts the songs in processes
+that stay (`tools/convert_worker.py`, one for each of `--jobs`), so what a
+process keeps loaded for the rest of its life (SwiftF0, the segmentation and
+the pitch context model) is loaded once. The default stays a process per song,
+the safer one: a worker could carry something from one song to the next.
+
+* The state a song leaves is reset before the next (the settings, the numbers
+  the steps note for the chart confidence, the non-deterministic ops found, the
+  note that the remembered song names cannot be written); what is the same for
+  every song stays (the hyphenators, the plugins taken). A worker's options
+  are those of its first song, so a run takes one `--args` for all its songs
+  (it does).
+* A conversion that fails, runs out of time (`--timeout`) or kills its
+  process (out of memory) is recorded as failed as before, and its worker is
+  replaced by a new one.
+* `log.txt` of a song holds both output streams of its conversion in the order
+  they were written, not the standard output and then the errors.
+* `convert.json` notes that the run used workers, and the report of `evaluate`
+  says so (the times of a run with workers do not compare with those without).
+* `remote_benchmark.py run --worker` passes it on.
+
 ---
 
 ## Running it on the GPU PC
@@ -148,8 +172,8 @@ label of the names is checked before any GPU time is spent.
 * `run` refuses to start while more than `--max-gpu-used` percent (default 50)
   of the GPU's memory is in use, then runs `convert` and `evaluate` under the
   label and `compare` against `--baseline`. `--count N` takes the first N songs
-  of the set, `--args`, `--jobs` and `--choose-by-free-memory` are passed on
-  to `convert`. `convert` is resumable: run the same command again after an interrupted session. Use a
+  of the set, `--args`, `--jobs`, `--worker` and `--choose-by-free-memory` are
+  passed on to `convert`. `convert` is resumable: run the same command again after an interrupted session. Use a
   new label for a different number of songs: `evaluate` reports every song
   that has a result under the label. The comparison with `--baseline` (checked before any GPU
   time is spent) is printed and saved as `<set>-<baseline>-vs-<label>.txt`.

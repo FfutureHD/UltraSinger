@@ -119,6 +119,12 @@ def _failed(error: OSError) -> None:
     _report(error)
 
 
+def forget_report() -> None:
+    """Report a file that cannot be read or written again (once per conversion)."""
+    global _reported
+    _reported = False
+
+
 def _report(error: Exception) -> None:
     global _reported
     if not _reported:

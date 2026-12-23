@@ -54,6 +54,12 @@ def check_gpu_support() -> str:
     return device
 
 
+def forget_warnings() -> None:
+    """Forget the non-deterministic ops of the conversion before (a process
+    that converts several songs calls this between them)."""
+    nondeterministic_warnings.clear()
+
+
 def _enable_deterministic_mode():
     """Enable deterministic CUDA operations for reproducible results.
 
@@ -82,8 +88,10 @@ def _enable_deterministic_mode():
     torch.utils.deterministic.fill_uninitialized_memory = False
 
     # Install custom warning handler to capture non-deterministic op warnings
-    _original_showwarning = warnings.showwarning
-    warnings.showwarning = _capture_deterministic_warning
+    # (once: a process that converts several songs gets here for each)
+    if _original_showwarning is None:
+        _original_showwarning = warnings.showwarning
+        warnings.showwarning = _capture_deterministic_warning
 
     print(
         f"{ULTRASINGER_HEAD} {blue_highlighted('Deterministic mode')} enabled "

@@ -8,6 +8,7 @@ from __future__ import annotations
 import pytest
 
 import src.UltraSinger as us
+from modules.ProcessData import ProcessData
 from modules.musicbrainz_client import SongInfo
 
 TAGS = {"title": "Tag Title", "artist": "Tag Artist", "album": "Tag Album", "year": "2013-05-01", "genre": "Rock"}
@@ -141,3 +142,15 @@ class TestMusicbrainz:
         assert lookups == [("File Title", "File Artist")]
         assert basename == "File Artist - File Title"
         assert media_info.year is None
+
+
+class TestInfoFile:
+    def test_a_source_other_than_the_default(self, tmp_path):
+        us.init_settings(["-i", "test.mp3", "--metadata_source", "tags"])
+        us._write_settings_info_file(ProcessData(output_folder_path=str(tmp_path)), us.settings, None, None)
+        text = (tmp_path / "ultrasinger_parameter.info").read_text(encoding="utf-8")
+        assert "Metadata source:          tags" in text
+
+    def test_no_line_for_the_default(self, tmp_path):
+        us._write_settings_info_file(ProcessData(output_folder_path=str(tmp_path)), us.settings, None, None)
+        assert "Metadata source" not in (tmp_path / "ultrasinger_parameter.info").read_text(encoding="utf-8")

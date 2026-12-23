@@ -1168,6 +1168,9 @@ def _write_settings_info_file(
             f.write(f"  Output folder:            {process_data.output_folder_path}\n")
             if settings.title_note:
                 f.write(f"  Title note:               {settings.title_note}\n")
+            if settings.metadata_source != "auto":
+                # (the default writes no line: the info files of earlier versions stay as they were)
+                f.write(f"  Metadata source:          {settings.metadata_source}\n")
             f.write(f"  Format version:           {settings.format_version.value}\n")
             f.write(f"  Line break timing:        {settings.linebreak_timing}\n")
             f.write(f"  Line splitting:           {settings.split_lines}\n")
@@ -2798,7 +2801,7 @@ def with_file_tags(song_info: SongInfo, tags: dict) -> SongInfo:
     named = {field: value for field, value in named.items() if value}
     if named:
         song_info = dataclasses.replace(song_info, **named)
-        print(f"{ULTRASINGER_HEAD} Named by the tags of the file: {blue_highlighted(song_info.artist)} - "
+        print(f"{ULTRASINGER_HEAD} Named by the tags of the file instead: {blue_highlighted(song_info.artist)} - "
               f"{blue_highlighted(song_info.title)}")
     return song_info
 

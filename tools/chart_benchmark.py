@@ -163,6 +163,7 @@ import sys
 import time
 import unicodedata
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -1327,7 +1328,9 @@ def convert_song(song: dict, run_dir: Path, extra_args: list[str], python: str,
     txt = _song_output_txt(out) if out.exists() and not timed_out else None
     result = {"returncode": returncode, "seconds": round(time.time() - t0),
               "txt": str(txt) if txt else None, "timed_out": timed_out,
-              "args": extra_args, "names_from": names_from if name_args else None}
+              "args": extra_args, "names_from": names_from if name_args else None,
+              "gpu_gib": float(os.environ[GPU_FREE_ENV]) if os.environ.get(GPU_FREE_ENV) else None,
+              "choices": choices_of_log(log, out)}
     shutil.rmtree(inp.parent, ignore_errors=True)
     if not keep_audio and out.exists():
         prune_run_output(out)
@@ -1338,6 +1341,8 @@ def convert_song(song: dict, run_dir: Path, extra_args: list[str], python: str,
 # The name of device_detection.GPU_FREE_ENV (imported from there, the tool
 # would load PyTorch)
 GPU_FREE_ENV = "ULTRASINGER_GPU_FREE_GIB"
+# Qwen3-ASR takes batches of eight from this much free GPU memory (qwen3_asr.BATCH_FREE_GIB), else of two
+QWEN_BATCH_FREE_GIB = 7.0
 
 
 @dataclass
@@ -1375,6 +1380,70 @@ def gpu_free_gib() -> float | None:
         return float(proc.stdout.strip()) / 1024 if proc.returncode == 0 else None
     except (OSError, subprocess.TimeoutExpired, ValueError):
         return None
+
+
+def gpu_total_gib() -> float | None:
+    """Memory of the first GPU by nvidia-smi, in GiB; None when it cannot be read."""
+    try:
+        proc = subprocess.run(["nvidia-smi", "-i", "0", "--query-gpu=memory.total", "--format=csv,noheader,nounits"],
+                              capture_output=True, encoding="utf-8", errors="replace", timeout=60)
+        return float(proc.stdout.strip()) / 1024 if proc.returncode == 0 else None
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return None
+
+
+@contextmanager
+def gpu_of_its_own(gib: float | None):
+    """Every conversion in the block makes its choices by the free GPU memory as on a GPU
+    of its own with ``gib`` GiB free (``GPU_FREE_ENV``); None leaves them to the memory free at the moment."""
+    previous = os.environ.get(GPU_FREE_ENV)
+    if gib is not None:
+        os.environ[GPU_FREE_ENV] = f"{gib:.2f}"
+    try:
+        yield
+    finally:
+        if gib is not None:
+            if previous is None:
+                os.environ.pop(GPU_FREE_ENV, None)
+            else:
+                os.environ[GPU_FREE_ENV] = previous
+
+
+def own_gpu_gib() -> float | None:
+    """The memory a benchmark run's conversions choose by: all of the GPU's, less the CUDA context
+    of the process (what nothing else on the GPU changes); None when it cannot be read."""
+    total = gpu_total_gib()
+    return None if total is None else total - CUDA_CONTEXT_GIB
+
+
+def choices_of_log(log: str, out: Path | None = None) -> dict:
+    """What a conversion chose by the free GPU memory, read from its ``log.txt`` (and,
+    where the log has no line for the transcriber, from the names of the cache files in
+    ``out``): the transcriber (``qwen3`` or ``whisper``), Qwen3-ASR's batch size (8 from
+    ``QWEN_BATCH_FREE_GIB`` free, else 2), whether the reference lyrics were aligned in
+    pieces, and whether the pitches came from the ``lead`` vocal or the ``full`` stem
+    (None where the run did not say). Each but ``aligned_in_pieces`` (False without the line) is None
+    when the log does not say. A free memory printed as 7.0 that was 6.95 to 6.99 reads as a batch of 8,
+    where it was 2 (only a run by the memory free at the moment can have it)."""
+    choices: dict = {"transcriber": None, "qwen_batch": None, "aligned_in_pieces": "aligning it in 30-s pieces" in log,
+                     "pitch_from": None}
+    if re.search(r"ranscribing with Whisper", log):
+        # Also after Qwen3-ASR was loaded and failed (out of memory): Whisper transcribed
+        choices["transcriber"] = "whisper"
+    elif m := re.search(r"Loading Qwen3-ASR \(([\d.]+) GB of GPU memory free\)", log):
+        choices["transcriber"] = "qwen3"
+        choices["qwen_batch"] = 8 if float(m.group(1)) >= QWEN_BATCH_FREE_GIB else 2
+    elif "Loading Qwen3-ASR" in log:
+        choices["transcriber"] = "qwen3"
+    elif out is not None and out.exists():
+        names = [p.name for p in out.rglob("*") if p.is_file()]
+        choices["transcriber"] = ("qwen3" if any(n.startswith("qwen3_") for n in names)
+                                  else "whisper" if any(n.startswith("whisper_") for n in names) else None)
+    if "Note pitches from the lead vocal" in log:
+        choices["pitch_from"] = "lead"
+    elif re.search(r"lead-vocal pitch skipped|Lead-vocal pitch not used|lead-vocal separation failed", log):
+        choices["pitch_from"] = "full"
+    return choices
 
 
 def available_ram_gib() -> float | None:
@@ -1620,6 +1689,32 @@ def summarize(rows: list[dict]) -> dict:
     }
 
 
+def choice_counts(rows: list[dict]) -> str:
+    """One line of how many songs of a run chose what by the free GPU memory (see
+    ``choices_of_log``); empty when no song of the run recorded its choices."""
+    recorded = [r["choices"] for r in rows if r.get("choices")]
+    if not recorded:
+        return ""
+    total = len(recorded)
+    return (f"Choices by the GPU memory ({total} songs): Qwen3-ASR "
+            f"{sum(c.get('transcriber') == 'qwen3' for c in recorded)}, Whisper "
+            f"{sum(c.get('transcriber') == 'whisper' for c in recorded)}, Qwen3-ASR batch of 2 "
+            f"{sum(c.get('qwen_batch') == 2 for c in recorded)}, lyrics aligned in pieces "
+            f"{sum(bool(c.get('aligned_in_pieces')) for c in recorded)}, pitches from the full vocal "
+            f"{sum(c.get('pitch_from') == 'full' for c in recorded)}")
+
+
+def choices_differing(a: list[dict], b: list[dict]) -> int | None:
+    """In how many songs of two evaluated labels the conversions chose differently; None when
+    one label recorded no choices."""
+    ca = {r["id"]: r.get("choices") for r in a}
+    cb = {r["id"]: r.get("choices") for r in b}
+    both = [i for i in ca if i in cb and ca[i] and cb[i]]
+    if not both:
+        return None
+    return sum(ca[i] != cb[i] for i in both)
+
+
 def format_summary_md(label: str, summary: dict, rows: list[dict], conversions: list[dict] | None = None) -> str:
     lines = [f"# Chart benchmark: {label}", "",
              f"Reliable songs: {summary['songs_reliable']} of {summary['songs_total']} "
@@ -1631,6 +1726,9 @@ def format_summary_md(label: str, summary: dict, rows: list[dict], conversions: 
                      f"job{'s' if c.get('jobs') != 1 else ''} in {c.get('seconds')} s")
     if conversions:
         lines.append("")
+    counted = choice_counts(rows)
+    if counted:
+        lines += [counted, ""]
     lines += ["| Metric | Median |", "|---|---|"]
     lines += [f"| {k} | {v} |" for k, v in summary["median"].items()]
     cols = ["chart_agreement_pct", "chart_precision_pct", "chart_f1_pct", "onset_hit_100_pct",
@@ -1853,17 +1951,26 @@ def cmd_convert(args) -> int:
 
     t0 = time.time()
     new = [job for job in todo if not (workdir / "runs" / label / job.song["id"] / "result.json").exists()]
-    if args.jobs == 1:
-        for job in todo:
-            report(job, convert(job))
-    else:
-        if "--force_cpu" not in extra:
-            extra = parallel_args(extra)
-        for job in todo:
-            if job not in new:  # converted before: its result is read back
+    # Every run chooses by the GPU memory as on a GPU of its own, not by what the owner's programs
+    # leave free at the moment (--choose-by-free-memory leaves that to the run)
+    own_gib = None
+    if new and "--force_cpu" not in extra and not args.choose_by_free_memory:
+        own_gib = own_gpu_gib()
+        print(f"choices by the GPU memory as on a GPU of its own: "
+              + (f"{own_gib:.1f} GB" if own_gib is not None else "not pinned (nvidia-smi cannot be read)"),
+              flush=True)
+    with gpu_of_its_own(own_gib):
+        if args.jobs == 1:
+            for job in todo:
                 report(job, convert(job))
-        if new:
-            _convert_in_parallel(new, args.jobs, extra, convert, report)
+        else:
+            if "--force_cpu" not in extra:
+                extra = parallel_args(extra)
+            for job in todo:
+                if job not in new:  # converted before: its result is read back
+                    report(job, convert(job))
+            if new:
+                _convert_in_parallel(new, args.jobs, extra, convert, report)
     if new:
         record_conversion(workdir / "runs" / label, {"jobs": args.jobs, "songs": len(new),
                                                      "seconds": round(time.time() - t0)})
@@ -1888,17 +1995,13 @@ def _convert_in_parallel(jobs: list[Job], workers: int, extra: list[str], conver
     print(f"{workers} jobs at most: "
           + (f"{gpu_budget:.1f} GB of GPU memory free, " if gpu_budget is not None else "")
           + (f"{ram_budget:.1f} GB of RAM available" if ram_budget is not None else "RAM not known"), flush=True)
-    previous = os.environ.get(GPU_FREE_ENV)
-    if gpu_budget is not None:
-        # Each job chooses by the memory that a conversion alone would find free
-        os.environ[GPU_FREE_ENV] = f"{gpu_budget - CUDA_CONTEXT_GIB:.2f}"
-    try:
+    if gpu_budget is not None and not os.environ.get(GPU_FREE_ENV):
+        # Not pinned to the whole GPU (--choose-by-free-memory): the jobs of a parallel run
+        # still choose by the memory that a conversion alone would find free at the start
+        with gpu_of_its_own(gpu_budget - CUDA_CONTEXT_GIB):
+            run_jobs(jobs, workers, gpu_budget, ram_budget, convert, report, JOB_STAGGER_S)
+    else:
         run_jobs(jobs, workers, gpu_budget, ram_budget, convert, report, JOB_STAGGER_S)
-    finally:
-        if previous is None:
-            os.environ.pop(GPU_FREE_ENV, None)
-        else:
-            os.environ[GPU_FREE_ENV] = previous
 
 
 def _names_label(workdir: Path, label: str, names_from: str | None, extra: list[str]) -> str | None:
@@ -1932,6 +2035,9 @@ def cmd_evaluate(args) -> int:
             continue
         try:
             row = evaluate_song(song, run_dir, args.min_ref_fit, args.plots)
+            # A failed conversion chose nothing: counted, it would differ from every other label
+            if row["status"] != "no_output":
+                row["choices"] = json.loads((run_dir / "result.json").read_text(encoding="utf-8")).get("choices")
         except Exception as exc:  # noqa: BLE001 - one broken song must not stop the report
             row = {"id": song["id"], "status": "error", "error": repr(exc)}
         rows.append(row)
@@ -1949,6 +2055,20 @@ def cmd_evaluate(args) -> int:
     return 0
 
 
+def cmd_choices(args) -> int:
+    """Count the choices of the kept ``log.txt`` files of a label: no song names are printed."""
+    runs = _require_outside_repo(Path(args.workdir)) / "runs" / _check_label(args.label)
+    rows = []
+    for log in sorted(runs.glob("*/log.txt")):
+        rows.append({"id": log.parent.name,
+                     "choices": choices_of_log(log.read_text(encoding="utf-8", errors="replace"),
+                                               log.parent / "out")})
+    if not rows:
+        raise SystemExit(f"no log.txt in {runs}")
+    print(choice_counts(rows))
+    return 0
+
+
 def cmd_compare(args) -> int:
     reports = _reports_dir(_require_outside_repo(Path(args.workdir)), args.reports_dir)
     if args.metric not in SUMMARY_METRICS:
@@ -1958,6 +2078,9 @@ def cmd_compare(args) -> int:
     print(f"{'metric':<30}{args.label_a:>14}{args.label_b:>14}{'delta':>10}")
     for k, va, vb, d in compare_summaries(a["summary"], b["summary"]):
         print(f"{k:<30}{str(va):>14}{str(vb):>14}{(f'{d:+.2f}' if d is not None else '-'):>10}")
+    differing = choices_differing(a["songs"], b["songs"])
+    if differing is not None:
+        print(f"\nChoices by the GPU memory differ in {differing} songs")
     pa = {r["id"]: r.get(args.metric) for r in a["songs"] if r.get("status") == "ok"}
     pb = {r["id"]: r.get(args.metric) for r in b["songs"] if r.get("status") == "ok"}
     common = sorted(set(pa) & set(pb))
@@ -2006,6 +2129,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help="seconds per song before a conversion is recorded as failed (0 = no limit)")
     c.add_argument("--keep-audio", action="store_true",
                    help="keep audio/video/stems of the output (default: keep only TXT and JSON)")
+    c.add_argument("--choose-by-free-memory", action="store_true",
+                   help="let each conversion choose (Qwen3-ASR or Whisper and its batch size, the lyrics aligned "
+                        "whole or in pieces, the lead vocal or the full stem) by the GPU memory free at the "
+                        "moment; by default by the whole GPU less its CUDA context, as on a GPU of its own")
     c.add_argument("--jobs", type=_positive, default=1,
                    help="convert up to N songs at once, as the free GPU memory and RAM allow (default 1)")
     c.set_defaults(func=cmd_convert)
@@ -2027,6 +2154,12 @@ def build_parser() -> argparse.ArgumentParser:
     k.add_argument("--metric", default=PRIMARY_METRIC,
                    help=f"metric for the per-song better/worse count (default {PRIMARY_METRIC})")
     k.set_defaults(func=cmd_compare)
+
+    h = sub.add_parser("choices", help="count what the conversions of a label chose by the GPU memory, "
+                                       "from their logs (also for runs made before they were recorded)")
+    h.add_argument("workdir")
+    h.add_argument("label")
+    h.set_defaults(func=cmd_choices)
     return p
 
 

@@ -652,7 +652,7 @@ passes.
 
 ### T9 · Benchmark runs that choose alike whatever the GPU holds
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** T6
 - **Areas:** `tools/chart_benchmark.py`, `tools/remote_benchmark.py`, `pytest/tools/test_chart_benchmark.py`, `pytest/tools/test_remote_benchmark.py`, `docs/chart-benchmark.md`, `docs/benchmark-baseline.md`
 - **Changes charts:** no — benchmark runs only

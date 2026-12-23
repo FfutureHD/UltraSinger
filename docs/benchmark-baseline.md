@@ -30,6 +30,19 @@ compares other settings says so.
 may be run with it against a baseline run without. Its conversion times are
 the run's total, in its report.
 
+A run chooses by the GPU memory as on a GPU of its own, and its report counts
+what its songs chose ("Choices by the GPU memory" in
+[chart-benchmark.md](chart-benchmark.md)). The three baselines below were made
+before that. Counted from the kept `log.txt` of each (2026-12-22, the full set
+on the PC, 99 songs per baseline, the same counts in all three): 97 songs
+transcribed with Qwen3-ASR at a batch of 8, none with Whisper, none with a
+batch of 2, none aligned in pieces, none with the pitches from the full vocal
+stem. The other 2 songs have no transcriber line in their log (not looked
+into: no song took Whisper, whose line is always printed), so by what the logs
+say no song chose otherwise for want of GPU memory: the three baselines compare
+with each other and with a run that pins its choices (Qwen3-ASR at batch 8, the
+whole song aligned at once) without a difference from this cause.
+
 Once a chart-changing pull request is merged, main is run again on every set
 and its numbers go on top of this page as the new baseline, under the label
 `main-<commit>`. A change of the sets (songs or mix) is a new baseline too.

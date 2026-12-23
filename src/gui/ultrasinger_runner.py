@@ -544,6 +544,7 @@ class UltraSingerRunner(QObject):
             args.append("--octave_consistency")
         elif octave_consistency == "off":
             args.append("--disable_octave_consistency")
+        args.extend(gui_args(config, "--metadata_source"))
         args.extend(gui_args(config, "--disable_lyrics_lookup"))
         # The user's own lyrics of the song (per-song setting), as a file
         lyrics_text = config.get("lyrics_text")

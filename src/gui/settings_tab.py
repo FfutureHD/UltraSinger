@@ -106,6 +106,13 @@ _LINEBREAK_TIMING_CHOICES = (
     ("After last note", "after_last_note"),
 )
 
+# "Song Name From" choices: (shown text, config value)
+_METADATA_SOURCE_CHOICES = (
+    ("Tags, then song database", "auto"),
+    ("Tags only", "tags"),
+    ("Song database only", "musicbrainz"),
+)
+
 # "Octave Consistency" choices: (shown text, config value)
 _OCTAVE_CONSISTENCY_CHOICES = (
     ("Segmentation-model notes", "model"),
@@ -725,6 +732,23 @@ class ConversionSettingsForm(QWidget):
                            "off to keep every note as it was found.",
                            reset_callback=lambda: self._held_note_joining.setChecked(
                                not _DEFAULTS["disable_held_note_joining"]))
+
+        # Where the name of a local file comes from
+        self._metadata_source = _NoScrollComboBox()
+        for text, value in _METADATA_SOURCE_CHOICES:
+            self._metadata_source.addItem(text, value)
+        self._set_metadata_source(self._config.get("metadata_source"))
+        card.add_row("Song Name From", self._metadata_source,
+                     "Where the artist, title, year and genre of a local audio or video file "
+                     "come from; they name the song folder and the chart, and the lyrics are "
+                     "searched by them. 'Tags, then song database' (default): the song is looked "
+                     "up in the song database (MusicBrainz) by the artist and title tags of the "
+                     "file, by its file name (\"Artist - Title\") when it has not both; when "
+                     "nothing is found, the tags name the song. 'Tags only': the tags name the "
+                     "song (the file name what they lack), without a lookup and so without a "
+                     "cover from it. 'Song database only': the tags are ignored, for badly "
+                     "tagged files. A video link names the song by its video in every case.",
+                     reset_callback=lambda: self._set_metadata_source(_DEFAULTS["metadata_source"]))
 
         # Lyrics lookup
         self._lyrics_lookup = ToggleSwitch(
@@ -2197,6 +2221,11 @@ class ConversionSettingsForm(QWidget):
         index = self._transcriber.findData(value)
         self._transcriber.setCurrentIndex(index if index >= 0 else 0)
 
+    def _set_metadata_source(self, value) -> None:
+        # A value the setting does not offer (e.g. from a hand-edited config) shows the default
+        index = self._metadata_source.findData(value)
+        self._metadata_source.setCurrentIndex(index if index >= 0 else 0)
+
     def _set_linebreak_timing(self, value) -> None:
         index = self._linebreak_timing.findData(value)
         self._linebreak_timing.setCurrentIndex(index if index >= 0 else 0)
@@ -2313,6 +2342,7 @@ class ConversionSettingsForm(QWidget):
             "disable_chart_confidence": not self._chart_confidence.isChecked(),
             "chart_confidence_model": self._chart_confidence_model.text().strip(),
             "keep_numbers": self._keep_numbers.isChecked(),
+            "metadata_source": self._metadata_source.currentData(),
             "disable_lyrics_lookup": not self._lyrics_lookup.isChecked(),
             "disable_reference_lyrics": not self._reference_lyrics.isChecked(),
             "disable_synced_lyrics_check": not self._synced_lyrics_check.isChecked(),

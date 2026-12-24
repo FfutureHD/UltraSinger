@@ -13,9 +13,9 @@ Run the branch on the GPU PC under a label of its own, against the label of the
 newest baseline, on the full set (and the CPU set for a small change):
 
 ```commandline
-python tools/remote_benchmark.py run agent/my-step --label my-step --baseline main-f85d488
-python tools/remote_benchmark.py run agent/my-step --label my-step --baseline main-f85d488 --set cpu-set --args=--force_cpu
-python tools/remote_benchmark.py run agent/my-step --label my-step --baseline main-f85d488 --set research-set
+python tools/remote_benchmark.py run agent/my-step --label my-step --baseline main-2a7de5c
+python tools/remote_benchmark.py run agent/my-step --label my-step --baseline main-2a7de5c --set cpu-set --args=--force_cpu
+python tools/remote_benchmark.py run agent/my-step --label my-step --baseline main-2a7de5c --set research-set
 ```
 
 The CPU set runs on the PC in CPU mode (`--force_cpu`, as its baseline did):
@@ -28,13 +28,17 @@ compares other settings says so.
 `--jobs 2` converts two songs at once, with the charts of a run with one job
 ("Several songs at once" in [chart-benchmark.md](chart-benchmark.md)): a branch
 may be run with it against a baseline run without. Its conversion times are
-the run's total, in its report.
+the run's total, in its report. A step that runs out of GPU memory beside the
+other job falls back as a step of a serial run would not (one song of
+`main-2a7de5c`'s full set: Qwen3-ASR to Whisper); its log says `failed
+(OutOfMemoryError`, and such a song is converted again alone.
 
 A run chooses by the GPU memory as on a GPU of its own, and its report counts
 what its songs chose ("Choices by the GPU memory" in
-[chart-benchmark.md](chart-benchmark.md)). The three baselines below were made
-before that. Counted from the kept `log.txt` of each (2026-12-22, the full set
-on the PC, 99 songs per baseline, the same counts in all three): 97 songs
+[chart-benchmark.md](chart-benchmark.md)). The three baselines below
+`main-2a7de5c` were made before that. Counted from the kept `log.txt` of each
+(2026-12-22, the full set on the PC, 99 songs per baseline, the same counts in
+all three): 97 songs
 transcribed with Qwen3-ASR at a batch of 8, none with Whisper, none with a
 batch of 2, none aligned in pieces, none with the pitches from the full vocal
 stem. The other 2 songs have no transcriber line in their log (not looked
@@ -53,13 +57,119 @@ A new baseline of `main` takes the names of the baseline before it (the owner's
 decision, 2026-12-18), so the names stay fixed from baseline to baseline:
 
 ```commandline
-python tools/remote_benchmark.py run main --label main-<commit> --names-from main-f85d488
+python tools/remote_benchmark.py run main --label main-<commit> --names-from main-2a7de5c
 ```
 
 `--lookup` looks the songs up anyway, for a step that changes the lookup itself.
-The names of `main-f85d488` are those its lookups found; 62 of its 99 full-set
-songs got no answer from the song database and are named after their file,
-without year and genres.
+The names of `main-2a7de5c` are those of `main-f85d488`, whose lookups found
+them; 62 of its 99 full-set songs got no answer from the song database and are
+named after their file, without year and genres.
+
+## main-2a7de5c · 2026-12-23
+
+- **Commit:** 2a7de5c, the merge of T9 (#69), with U3 to U5 (S5): the first
+  baseline of all three together. Run under the label `main-2a7de5c`, on the
+  GPU PC in `runs/<set>/` of the work folder.
+- **Settings:** the defaults, as for `main-f85d488`; the song names of
+  `main-f85d488` (`--names-from`, no lookup in the song database). The choices
+  by the GPU memory pinned to the whole GPU (T9): 15.4 GB.
+- **Machine:** the GPU PC. The full and the research set with `--jobs 2`, one
+  after the other; the CPU set (`--force_cpu`, one job) beside them. The
+  conversion times of the full and the research set are the run's total with
+  two jobs, not comparable with the serial runs below; the CPU set's are
+  slower than `main-f85d488`'s by the runs beside it.
+- **One song redone alone:** in the full set one song's Qwen3-ASR ran out of
+  GPU memory beside the other job (the pin lets every job plan for the whole
+  GPU) and fell back to Whisper. It was converted again with one job (the
+  owner's decision, 2026-12-23): the numbers are those of a serial run.
+- **Sets:** unchanged since `main-fa2cfbe`.
+- **Choices by the GPU memory:** full set 97 songs Qwen3-ASR at a batch of 8
+  (2 without a transcriber line, as in the older baselines), research set 14
+  Qwen3-ASR at a batch of 8, CPU set 13 Whisper (CPU mode); none aligned in
+  pieces, none with the pitches from the full vocal. No song chose otherwise
+  than in `main-f85d488` (its choices counted from its logs), so the
+  comparison below has no difference from this cause.
+- **Against `main-f85d488`** (what U3 to U5 do together):
+  - Full set: `chart_agreement_pct` 71.3 unchanged (per song 46 better, 41
+    worse of 99); `onset_hit_50_pct` +0.6, `pitch_exact_pct` +0.4,
+    `line_start_500_pct` +0.7, `repeat_consistency_gen_pct` +0.7,
+    `short_notes_pct` −0.9, `median_note_ms` +14, `line_start_precision_500_pct`
+    −1.0, `lyrics_agreement_pct` −0.4; the others within 0.3.
+  - CPU set: `chart_agreement_pct` +0.3 (10 better, 2 worse of 13);
+    `onset_hit_50_pct` +4.4, `onset_precision_100_pct` +3.5,
+    `freestyle_charted_pct` +4.25, `lyrics_agree_pct` +3.3,
+    `word_start_250_pct` +2.05, `lyrics_agreement_pct` +1.3, `pitch_exact_pct`
+    +1.1, `pitch_agree_pct` −0.8, same-pitch `~` notes 0.0 to 1.2 %.
+  - Research set: `chart_agreement_pct` +0.8 (11 better, 3 worse of 14),
+    `chart_f1_pct` +1.3, `onset_hit_50_pct` +5.1, `ref_coverage_pct` +1.75,
+    `onset_hit_100_pct` −1.2, `repeat_consistency_gen_pct` −1.15.
+
+Commands (from a checkout with `.git/agents/gpu.json`): the lines of
+`python tools/remote_benchmark.py run main --label main-2a7de5c --names-from main-f85d488 --jobs 2`
+(with `--set research-set`, and `--set cpu-set --args=--force_cpu` without
+`--jobs`), started detached on the PC; the redone song with
+`chart_benchmark.py convert ... --only <song>`.
+
+| | Full set (GPU) | CPU set (CPU mode) | Research set (GPU) |
+|---|---:|---:|---:|
+| Songs | 99 | 13 | 14 |
+| In the medians (reliable reference) | 99 | 13 | 14 |
+| Unreliable reference | 0 | 0 | 0 |
+| Failed (no chart) | 0 | 0 | 0 |
+| Conversion time, total (h) | 2.33 | 3.60 | 0.24 |
+| Conversion time, median per song (s) | 125 | 982 | 54 |
+
+Medians over the songs in the medians, as for `main-f85d488`:
+
+| | Full set (GPU) | CPU set (CPU mode) | Research set (GPU) |
+|---|---:|---:|---:|
+| `chart_agreement_pct` | 71.3 | 70.5 | 78.25 |
+| `chart_precision_pct` | 50.7 | 41.6 | 80.5 |
+| `chart_f1_pct` | 57.7 | 51.1 | 79.45 |
+| `onset_hit_50_pct` | 42.4 | 41.5 | 44.1 |
+| `onset_hit_100_pct` | 68.5 | 66.3 | 69.8 |
+| `onset_precision_100_pct` | 74.7 | 65.5 | 84.3 |
+| `note_count_ratio` | 0.93 | 0.99 | 0.75 |
+| `median_note_ms` | 238 | 216 | 267.0 |
+| `short_notes_pct` | 30.1 | 36.3 | 24.15 |
+| `pitch_agree_pct` | 87.6 | 83.9 | 94.35 |
+| `pitch_exact_pct` | 73.2 | 69.4 | 74.4 |
+| `octave_agree_pct` | 97.6 | 96.6 | 100.0 |
+| `ref_coverage_pct` | 81.2 | 80.0 | 84.9 |
+| `extra_time_pct` | 38.7 | 51.1 | 14.45 |
+| `freestyle_charted_pct` | 77.7 | 80.25 | – |
+| `oracle_pitch_pct` | 92.5 | 89.5 | 100.0 |
+| `vocal_hits_ref_pct` | 85.8 | 83.5 | 93.5 |
+| `vocal_hits_gen_pct` | 83.0 | 80.0 | 85.35 |
+| `lyrics_agreement_pct` | 67.8 | 70.5 | – |
+| `lyrics_agree_pct` | 84.0 | 85.2 | – |
+| `lyrics_words_found_pct` | 93.9 | 92.0 | – |
+| `word_start_100_pct` | 77.1 | 69.7 | – |
+| `word_start_250_pct` | 94.4 | 95.2 | – |
+| `syllable_notes_pct` | 0.0 | 0.0 | – |
+| `syllable_extra_pct` | 0.0 | 0.0 | – |
+| `line_first_early_500_pct` | 0.0 | 0.0 | – |
+| `repeat_consistency_gen_pct` | 67.75 | 65.1 | 63.45 |
+| `repeat_consistency_ref_pct` | 92.7 | 93.2 | – |
+| `repeat_groups_ref` | 7 | 7 | 0.0 |
+| `notes_per_word_gen` | 1.23 | 1.21 | 1.27 |
+| `notes_per_word_ref` | 1.46 | 1.55 | – |
+| `line_count_ratio` | 1.24 | 1.27 | 6.9 |
+| `median_line_ms_gen` | 1671 | 1671 | 1704.5 |
+| `median_line_ms_ref` | 1832 | 1815 | 14125.0 |
+| `line_start_250_pct` | 76.0 | 77.8 | 100.0 |
+| `line_start_500_pct` | 84.0 | 81.5 | 100.0 |
+| `line_start_precision_500_pct` | 68.1 | 69.7 | 15.7 |
+| `tilde_pct_gen` | 18.3 | 17.4 | 18.45 |
+| `tilde_pct_ref` | 8.5 | 5.3 | 100.0 |
+| `tilde_same_pitch_pct_gen` | 2.2 | 1.2 | 0.0 |
+| `tilde_same_pitch_pct_ref` | 0.0 | 0.0 | 15.25 |
+| `tilde_after_rest_pct_gen` | 4.1 | 1.8 | 0.0 |
+| `tilde_after_rest_pct_ref` | 0.0 | 0.0 | 8.8 |
+| `tilde_line_start_pct_gen` | 0.0 | 0.0 | 0.0 |
+| `tilde_line_start_pct_ref` | 0.0 | 0.0 | 100.0 |
+| `jumps_10_pct_gen` | 3.4 | 4.5 | 0.0 |
+| `jumps_10_pct_ref` | 0.1 | 0.5 | 0.0 |
 
 ## main-f85d488 · 2026-12-18
 

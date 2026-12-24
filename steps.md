@@ -261,7 +261,7 @@ licence and how its audio is obtained go into the pull request description.
 
 ### S5 · A baseline of main with U3 to U5
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** T6, T9
 - **Areas:** `docs/benchmark-baseline.md`
 - **Changes charts:** no

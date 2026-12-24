@@ -73,8 +73,8 @@ named after their file, without year and genres.
 - **Machine:** the GPU PC. The full and the research set with `--jobs 2`, then
   the CPU set alone with one job. The full and the research set's conversion
   times are the run's total with two jobs; the CPU set's compare with the
-  serial runs of `main-fa2cfbe` and `main-e343a84` (median 672 s against 662
-  and 674), not with `main-f85d488`'s, which waited for the song database.
+  serial runs of `main-fa2cfbe` and `main-e343a84` (median 672 s against 662 s
+  and 674 s), not with `main-f85d488`'s, which waited for the song database.
 - **Runs not counted:** a first run (2026-12-23) converted most songs with the
   code of another step, whose session had reset the PC's checkout during it;
   it is kept on the PC as `main-2a7de5c-t7mixed` and was run again in full

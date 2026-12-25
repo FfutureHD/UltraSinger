@@ -121,6 +121,7 @@ files = [
     "src/modules/romanization.py",
     "tools/dataset_to_ultrastar.py",
     "tools/remote_benchmark.py",
+    "tools/romanize_vowels.py",
 ]
 
 [tool.pytest.ini_options]

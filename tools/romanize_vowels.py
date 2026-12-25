@@ -7,7 +7,12 @@ recognizer of modules/Speech_Recognition/phoneme_word_starts.py hears in each
 note), so they can be read side by side. With ``--reference``, a romanized
 chart made by hand, it also prints how far each is from it.
 
-    romanize_vowels.py CHART VOCALS OUT --language ar|he [--reference CHART]
+    romanize_vowels.py CHART VOCALS OUT --language ar|fa|he [--reference CHART]
+
+The charts such songs have are often in Latin letters already. With
+``--from-romanized`` the chart's own vowels are taken out first ("[romanized]"
+then has its consonants only), and both twins are compared with the chart as it
+was: how much of what was taken out the audio gives back.
 
 VOCALS is the sung audio, best the vocal stem (a full mix is separated first
 with ``--separate``). OUT is a folder outside the repository.
@@ -82,9 +87,12 @@ def with_vowels(written: str, heard: list[str]) -> str:
 
     The written letters all stay, in their order; the heard consonants only say
     where a vowel goes. No vowel is put next to a written one."""
-    letters = units(written)
-    if not any(c.isalpha() for c in written):
+    core = written.strip()
+    if core and not any(c.isalpha() for c in core):
         return written
+    lead = written[:len(written) - len(written.lstrip())]
+    trail = written[len(lead) + len(core):]
+    letters = units(core)
     n, m = len(letters), len(heard)
     score = [[0] * (m + 1) for _ in range(n + 1)]
     for i in range(1, n + 1):
@@ -116,7 +124,19 @@ def with_vowels(written: str, heard: list[str]) -> str:
             out += between[place][0]
         if place < n:
             out += letters[place]
-    return out
+    return lead + out + trail
+
+
+def without_vowels(text: str) -> str:
+    """A romanized text as the scripts write it: without its vowels (accented ones too)."""
+    return "".join(c for c in text if unicodedata.normalize("NFD", c)[0].lower() not in _LATIN_VOWELS)
+
+
+def vowels_back(texts: list[str], heard: list[list[str]]) -> list[str]:
+    """Each romanized note of ``texts`` stripped of its vowels and given the heard ones.
+    A note that was a vowel alone gets the first it is heard to have."""
+    return [with_vowels(without_vowels(t), heard[i]) if any(c.isalpha() for c in t) else t
+            for i, t in enumerate(texts)]
 
 
 def decode(log_probs, vocab: dict[str, int]) -> list[tuple[int, str]]:
@@ -229,8 +249,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("chart")
     p.add_argument("vocals")
     p.add_argument("out")
-    p.add_argument("--language", required=True, choices=("ar", "he"))
+    p.add_argument("--language", required=True, choices=("ar", "fa", "he"))
     p.add_argument("--reference", help="a romanized chart of the same song, made by hand")
+    p.add_argument("--from-romanized", action="store_true",
+                   help="CHART is in Latin letters: take its vowels out, put the heard ones in, compare with it")
     p.add_argument("--separate", action="store_true", help="VOCALS is a full mix: separate its vocals first")
     p.add_argument("--device", default="cpu", choices=("cpu", "cuda"))
     args = p.parse_args(argv)
@@ -251,16 +273,24 @@ def main(argv: list[str] | None = None) -> int:
     samples, _ = librosa.load(vocals, sr=SAMPLE_RATE, mono=True)
     aligner = PhonemeAligner(voice, args.device)
     heard = heard_by_note(spans, sounds_of(aligner, samples, spans))
-    romanized = romanize_notes(texts, args.language)
-    vowels = vowel_texts(texts, romanized, heard)
+    if args.from_romanized:
+        if any(_is_other_letter(c) for text in texts for c in text):
+            raise SystemExit("--from-romanized: the chart has letters of another script")
+        romanized = [without_vowels(t) for t in texts]
+        vowels = vowels_back(texts, heard)
+    else:
+        romanized = romanize_notes(texts, args.language)
+        vowels = vowel_texts(texts, romanized, heard)
     name = os.path.splitext(os.path.basename(args.chart))[0]
     write_chart(out / f"{name} [romanized].txt", lines, notes, romanized)
     write_chart(out / f"{name} [vowels].txt", lines, notes, vowels)
     changed = sum(a != b for a, b in zip(romanized, vowels))
     print(f"vowels put into {changed} of {len(notes)} notes")
+    reference = texts if args.from_romanized else None
     if args.reference:
         ref_lines, ref_notes = chart_texts(args.reference)
         reference = [ref_lines[i][start:].rstrip("\r") for i, start in ref_notes]
+    if reference is not None:
         print(f"letters wrong against the reference: {reference_distance(romanized, reference):.1f}% "
               f"consonants only, {reference_distance(vowels, reference):.1f}% with vowels")
     return 0

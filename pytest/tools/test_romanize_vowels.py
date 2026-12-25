@@ -43,6 +43,15 @@ class TestWithVowels:
         assert rv.vowel_of("m") is None
 
 
+class TestFromRomanized:
+    def test_the_vowels_are_taken_out_and_the_heard_ones_put_back(self):
+        assert rv.without_vowels(" Shálom") == " Shlm"
+        assert rv.vowels_back([" ba", "o", "~"], [["b", "a"], ["o"], ["a"]]) == [" ba", "o", "~"]
+
+    def test_a_space_between_words_stays_in_place(self):
+        assert rv.with_vowels(" mr ", ["m", "a", "ɾ"]) == " mar "
+
+
 class TestNotes:
     def test_a_sound_goes_to_its_note_or_the_near_one(self):
         heard = rv.heard_by_note([(0, 1), (2, 3)], [(0.5, "m"), (1.9, "a"), (1.5, "x")])
@@ -93,3 +102,13 @@ def test_both_charts_are_written_outside_the_repository(tmp_path, capsys):
     assert ": 0 10 0 mr\r\n" in romanized and ": 0 10 0 mar\r\n" in vowels
     out = capsys.readouterr().out
     assert "vowels put into 1 of 2 notes" in out and "with vowels" in out
+
+
+def test_a_romanized_chart_is_its_own_reference(tmp_path, capsys):
+    chart = tmp_path / "song.txt"
+    chart.write_bytes(CHART.replace("מר", "mar").replace("חבא", "ba").encode("utf-8"))
+    with patch.object(rv, "PhonemeAligner", FakeAligner), patch.object(rv, "espeak_voice", return_value="he"), \
+            patch("librosa.load", return_value=(np.zeros(32000, np.float32), 16000)):
+        assert rv.main([str(chart), "v.wav", str(tmp_path / "out"), "--language", "he", "--from-romanized"]) == 0
+    assert ": 0 10 0 mr\r\n" in (tmp_path / "out" / "song [romanized].txt").read_bytes().decode("utf-8")
+    assert "with vowels" in capsys.readouterr().out

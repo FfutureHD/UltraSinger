@@ -10,10 +10,11 @@ uv run python src/UltraSinger.py -i "Artist - Title.mp3" -o ~/songs --remote_hos
 | Option | |
 |---|---|
 | `--remote_host` | The PC, as `ssh` takes it: `user@host`, or a name of your `~/.ssh/config` (where a port or a key can be set) |
-| `--remote_folder` | The folder of UltraSinger on the PC, `~/UltraSinger` when not given |
+| `--remote_folder` | The folder of UltraSinger on the PC, `~/UltraSinger` when not given. Put it in quotes (`"~/apps/UltraSinger"`): a shell takes a bare `~` for the home folder of the laptop |
 | `--remote_ignore_gpu_use` | Convert also while more than half of the memory of its GPU is in use |
 
-All other options work as they do without it. It is not the
+The other options work as they do without it, except `--interactive`, which is refused, and `--cache_folder`,
+`--ffmpeg` and `--musescore_path`, which are not used ([see below](#what-goes-where)). It is not the
 [remote speech-to-text](experimental-features.md#remote-speech-to-text---remote_stt), which sends the audio to a
 service on the internet and gets only the lyrics back.
 
@@ -37,14 +38,17 @@ awake.
 ## What goes where
 
 - **To the PC:** the input file, with the lyrics file next to it (`Song.lrc`, `Song.txt`), or an UltraStar `.txt` with
-  the files it names; the files and folders of `--lyrics_file`, `--lyrics_sources_dir` (also
+  the files it names that lie in its folder; the files and folders of `--lyrics_file`, `--lyrics_sources_dir` (also
   [your lyrics sources](lyrics.md) in `~/.ultrasinger/lyrics_sources`), `--cookiefile`, `--segmentation_model`,
   `--pitch_context_model`, `--chart_confidence_model` and `--whisper_align_model`; the names of the folders in the
-  output folder; your API keys, never on a command line. Lyrics sources are programs, which then run on the PC.
+  output folder; your API keys, never on a command line. Lyrics sources are programs, which then run on the PC; when the laptop has none, those of
+  the PC are asked.
 - **Links** are downloaded by the PC, over its internet connection. For full quality a PO-token provider has to run
   there (see [Run the GUI](gui.md)), or give `--yt_po_token`.
 - **Of the PC itself:** FFmpeg and MuseScore (`--ffmpeg` and `--musescore_path` are not used) and its cache of models.
-  The programs have to be found by a command that SSH runs: check with `ssh me@my-pc ffmpeg -version`.
+  The intermediate files lie in the job's folder there, so `--cache_folder` is not used either.
+  The programs have to be found by a command that SSH runs: check with `ssh me@my-pc ffmpeg -version`,
+  and for links also the JavaScript runtime of yt-dlp (`deno` or `node`).
 - **Back:** the song folder. When the output folder has one of that name, the new one is called `Artist - Title (1)`,
   as always. Of a conversion that fails, nothing is kept; the console says why it failed.
 

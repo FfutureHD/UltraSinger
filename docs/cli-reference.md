@@ -397,8 +397,9 @@ _Not all options working now!_
                             without a capable GPU. UltraSinger of the same version has to be installed
                             there, on Linux, and the login has to work without a password (a key).
                             Local files are uploaded, a link is downloaded by the PC. Not with
-                            --interactive. See [Convert on another PC](remote-conversion.md)
-    --remote_folder         The folder of UltraSinger on that PC >> ((default) is ~/UltraSinger)
+                            --interactive (see docs/remote-conversion.md)
+    --remote_folder         The folder of UltraSinger on that PC, in quotes when it starts with ~
+                            >> ((default) is ~/UltraSinger)
     --remote_ignore_gpu_use  Convert there also while most of the memory of its GPU is in use
 ```
 

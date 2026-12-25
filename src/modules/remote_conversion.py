@@ -12,17 +12,20 @@ This module loads no PyTorch: what needs it is imported where it is used.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
 import secrets
 import shlex
 import shutil
+import signal
 import struct
 import subprocess
 import sys
 import threading
-from collections.abc import Callable
+import time
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import IO, Any
@@ -373,6 +376,9 @@ class Job:
             folders[:] = sorted(name for name in folders if name != "__pycache__")
             for name in sorted(names):
                 local = os.path.join(folder, name)
+                if not os.path.isfile(local):
+                    _note(f"{blue_highlighted(local)} is not uploaded: it is no file, or a link to nothing")
+                    continue
                 self.uploads.append((f"{path}/{Path(local).relative_to(local_path).as_posix()}", local))
 
 
@@ -410,8 +416,8 @@ def prepare_job(argv: list[str], settings, input_is_link: bool) -> Job:
                 if is_safe_path(name):
                     beside[name] = os.path.join(os.path.dirname(source), name)
                 else:
-                    _note(f"{blue_highlighted(name)}, which the chart names, is not uploaded (it lies outside "
-                          "the folder of the chart)")
+                    _note(f"{blue_highlighted(name)}, which the chart names, is not uploaded: only files in "
+                          "the folder of the chart are, named with / between folders")
         elif lyrics := sidecar_lyrics_file(source):
             beside[os.path.basename(lyrics)] = lyrics
         beside.pop(os.path.basename(source), None)
@@ -436,7 +442,7 @@ def prepare_job(argv: list[str], settings, input_is_link: bool) -> Job:
         elif option.on_pc is None or option.on_pc == ON_PC_UPLOADED:
             # (a file that is not there, or the name of a model: the conversion says what it makes of it)
             job.arguments += [option.flag] if value is None else [option.flag, value]
-        elif option.on_pc == ON_PC_ITS_OWN and value:
+        elif value and (option.on_pc == ON_PC_ITS_OWN or option.flag == "--cache_folder"):
             _note(f"{option.flag} is not used: the PC takes its own")
     return job
 
@@ -501,9 +507,24 @@ def _send_job(pc: PcConnection, job: Job, output_folder: str) -> str:
     return json.loads(content)["folder"]
 
 
+# In the folder of a copy that is not complete: only such a folder is ever removed
+_INCOMPLETE = ".incomplete"
+_COPY_PREFIX = ".ultrasinger-"
+
+
+def _remove_left_copies(output_folder: str) -> None:
+    """Remove what a run that was killed while it copied a song back left a day ago or earlier."""
+    for folder in Path(output_folder).glob(f"{_COPY_PREFIX}*"):
+        try:
+            if time.time() - (folder / _INCOMPLETE).stat().st_mtime > 24 * 3600:
+                shutil.rmtree(folder, ignore_errors=True)
+        except OSError:
+            continue  # a complete one, or gone
+
+
 def _receive_result(pc: PcConnection, log: LogPrinter, folder: Path) -> int:
     """Print the output of the conversion and write the files of the finished song
-    into ``folder``; returns the exit code."""
+    into ``folder`` (made with the first one); returns the exit code."""
     while True:
         kind, content = pc.read()
         if kind == LOG:
@@ -511,6 +532,8 @@ def _receive_result(pc: PcConnection, log: LogPrinter, folder: Path) -> int:
         elif kind == FILE:
             log.end()
             info = json.loads(content)
+            folder.mkdir(exist_ok=True)
+            (folder / _INCOMPLETE).touch()
             _print(f"{ULTRASINGER_HEAD} Copying back {blue_highlighted(PurePosixPath(info['path']).name)}, "
                    f"{_megabytes(info['size'])}\n")
             try:
@@ -524,21 +547,62 @@ def _receive_result(pc: PcConnection, log: LogPrinter, folder: Path) -> int:
             raise pc.lost()
 
 
+def _rename(folder: Path, target: str) -> None:
+    """Rename a folder; again for a moment when a program (a virus scanner on
+    Windows) still holds one of its new files."""
+    for wait in (0.2, 0.5, 1.0, 2.0):
+        try:
+            os.rename(folder, target)
+            return
+        except PermissionError:
+            time.sleep(wait)
+    os.rename(folder, target)
+
+
 def _put_in_place(received: Path, output_folder: str) -> None:
-    """Move the finished song folder into the output folder, never over one that is there."""
+    """Move the finished song folder into the output folder, never over one that is there.
+    A song that cannot be moved stays in ``received``: the PC no longer has it."""
+    (received / _INCOMPLETE).unlink(missing_ok=True)
     songs = sorted(received.iterdir()) if received.is_dir() else []
     if not songs:
         raise _error("the PC finished without a song folder")
     for song in songs:
         wanted = os.path.join(output_folder, song.name)
         target = get_unused_song_output_dir(wanted)
-        os.rename(song, target)
+        try:
+            _rename(song, target)
+        except OSError as error:
+            raise _error(f"the finished song could not be moved to {blue_highlighted(target)} ({error}). "
+                         f"It is in {blue_highlighted(str(song))}") from error
         if target != wanted:
             # Made here in the meantime, or a name that differs only in its case. The
             # GUI takes the song's folder from a line with this wording
             _note(f"{blue_highlighted(wanted)} is there already")
             _print(f"{ULTRASINGER_HEAD} Creating output folder. -> {target}\n")
         _print(f"{ULTRASINGER_HEAD} Song folder: {blue_highlighted(target)}\n")
+    received.rmdir()
+
+
+def _signal_name(number: int) -> str:
+    try:
+        return signal.Signals(number).name
+    except ValueError:  # (of the PC, not known on Windows)
+        return "SIGKILL" if number == 9 else f"signal {number}"
+
+
+@contextlib.contextmanager
+def _cleaning_up_when_ended() -> Iterator[None]:
+    """SIGTERM, with which the GUI cancels, ends the run through its ``finally``."""
+    def end(*_):
+        raise SystemExit(1)
+    if threading.current_thread() is not threading.main_thread():
+        yield  # only the main thread may set it
+        return
+    before = signal.signal(signal.SIGTERM, end)
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGTERM, before)
 
 
 def convert_on_pc(argv: list[str], settings, input_is_link: bool) -> None:
@@ -557,12 +621,13 @@ def convert_on_pc(argv: list[str], settings, input_is_link: bool) -> None:
     output_folder = os.path.abspath(settings.output_folder_path)
 
     _print(f"{ULTRASINGER_HEAD} Converting on {blue_highlighted(host)}\n")
-    with PcConnection(host, settings.remote_folder) as pc:
+    with _cleaning_up_when_ended(), PcConnection(host, settings.remote_folder) as pc:
         check_pc(pc.hello, host, settings.APP_VERSION,
                  needs_gpu=not (settings.force_cpu or settings.remote_ignore_gpu_use))
         received = None
         try:
             os.makedirs(output_folder, exist_ok=True)
+            _remove_left_copies(output_folder)
             try:
                 job_folder = _send_job(pc, job, output_folder)
             except OSError:
@@ -573,14 +638,16 @@ def convert_on_pc(argv: list[str], settings, input_is_link: bool) -> None:
             pc.keep_alive()
             # In the output folder, so that the finished folder is only renamed; made with the
             # first file, as the GUI's cancel leaves no time to remove it
-            received = Path(output_folder, f".ultrasinger-{secrets.token_hex(4)}")
+            received = Path(output_folder, f"{_COPY_PREFIX}{secrets.token_hex(4)}")
             exit_code = _receive_result(pc, LogPrinter(job_folder, job.shown), received)
+            if exit_code < 0:
+                raise _error(f"the conversion on {blue_highlighted(host)} was ended by {_signal_name(-exit_code)}"
+                             + (": most likely the PC ran out of memory" if exit_code == -9 else ""))
             if exit_code:
-                # (a negative code is the signal that ended it)
-                raise UltraSingerError(exit_code=exit_code if exit_code > 0 else 1)
+                raise UltraSingerError(exit_code=exit_code)
             _put_in_place(received, output_folder)
         except OSError as error:
             raise _error(f"the song could not be converted on {blue_highlighted(host)}: {error}") from error
         finally:
-            if received is not None:
+            if received is not None and (received / _INCOMPLETE).exists():
                 shutil.rmtree(received, ignore_errors=True)

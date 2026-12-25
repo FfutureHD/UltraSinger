@@ -169,6 +169,41 @@ class TestWholeJob:
         assert "Error: no notes" in capsys.readouterr().out
         assert list((tmp_path / "out").iterdir()) == [] and _jobs(tmp_path) == []
 
+    def test_a_conversion_that_was_killed_says_so(self, pc, tmp_path):
+        """E.g. by the kernel, when the memory of the PC was used up: it prints nothing itself."""
+        (tmp_path / "a.mp3").write_bytes(b"x")
+        fake = pc / "src" / "UltraSinger.py"
+        fake.write_text(FAKE_ULTRASINGER.replace('if "--fail" in argv:', "os.kill(os.getpid(), 9)\n    if False:"),
+                        encoding="utf-8")
+        with pytest.raises(RemotePcError, match="SIGKILL: most likely the PC ran out of memory") as error:
+            _convert("-i", str(tmp_path / "a.mp3"))
+        assert error.value.exit_code == 1
+
+    def test_a_song_that_cannot_be_moved_is_kept(self, pc, tmp_path, monkeypatch):
+        (tmp_path / "a.mp3").write_bytes(b"x")
+
+        def refused(*_):
+            raise PermissionError("held by a virus scanner")
+        monkeypatch.setattr(remote.os, "rename", refused)
+        monkeypatch.setattr(remote.time, "sleep", lambda seconds: None)
+        with pytest.raises(RemotePcError, match="could not be moved") as error:
+            _convert("-i", str(tmp_path / "a.mp3"))
+        kept, = (tmp_path / "output").glob(".ultrasinger-*/a")
+        assert str(kept) in error.value.message and (kept / "a.txt").is_file()
+        # and no later run removes it
+        os.utime(kept.parent, (1, 1))
+        remote._remove_left_copies(str(tmp_path / "output"))
+        assert kept.is_dir()
+
+    def test_a_copy_that_was_cut_off_is_removed_later(self, tmp_path):
+        old, new = tmp_path / ".ultrasinger-1", tmp_path / ".ultrasinger-2"
+        for folder in (old, new):
+            folder.mkdir()
+            (folder / ".incomplete").touch()
+        os.utime(old / ".incomplete", (1, 1))
+        remote._remove_left_copies(str(tmp_path))
+        assert not old.exists() and new.exists()
+
     @pytest.mark.parametrize("sent", [signal.SIGTERM, signal.SIGKILL])
     def test_a_killed_laptop_leaves_nothing_on_the_pc(self, pc, tmp_path, sent):
         """Only the laptop's process is killed: the PC sees nothing but the end of its stdin."""
@@ -310,6 +345,8 @@ class TestJob:
         (align / "__pycache__").mkdir()
         (align / "sub" / "model.bin").write_text("x", encoding="utf-8")
         (align / "__pycache__" / "x.pyc").write_text("x", encoding="utf-8")
+        if sys.platform != "win32":
+            (align / "gone").symlink_to(tmp_path / "nowhere")
         job = self._job(["-i", str(song), "--lyrics_file", str(lyrics), "--cookiefile", str(cookies),
                          "--whisper_align_model", str(align), "--ffmpeg", "C:\\ffmpeg", "--cache_folder", "D:\\cache",
                          "--segmentation_model", "not-there.npz", "--plot"])

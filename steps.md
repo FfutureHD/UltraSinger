@@ -1708,7 +1708,7 @@ one language are unchanged.
 
 - **Status:** done
 - **Depends on:** S2, C7, N6a
-- **Areas:** `src/modules/remote_conversion.py` (new), `src/modules/remote_conversion_host.py` (new), `src/UltraSinger.py`, `src/Settings.py`, `src/modules/options.py`, `src/modules/errors.py`, `pytest/modules/test_remote_conversion.py` (new), `pytest/modules/test_options.py`, `docs/remote-conversion.md` (new), `docs/cli-reference.md`, `README.md`
+- **Areas:** `src/modules/remote_conversion.py` (new), `src/modules/remote_conversion_host.py` (new), `src/UltraSinger.py`, `src/Settings.py`, `src/modules/options.py`, `src/modules/errors.py`, `pytest/modules/test_remote_conversion.py` (new), `pytest/modules/test_options.py`, `docs/remote-conversion.md` (new), `docs/cli-reference.md`, `docs/gpu.md`, `README.md`, `pytest/test_docs_links.py`, `pyproject.toml`
 - **Changes charts:** no — without the option nothing changes; with it the chart is the one the PC writes
 - **Needs the owner:** agrees to the SSH sessions of the test on the GPU PC, and to an UltraSinger installed there in a folder of its own (never `~/UltraSinger-bench/repo`, which the benchmark tool resets)
 

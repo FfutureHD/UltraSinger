@@ -1155,11 +1155,13 @@ OPTIONS: tuple[Option, ...] = (
             "configuration), and bring only the finished song folder back: for a computer\n"
             "without a capable GPU. UltraSinger of the same version has to be installed\n"
             "there, on Linux, and the login has to work without a password (a key).\n"
-            "Local files are uploaded, a link is downloaded by the PC. Not with --interactive"
+            "Local files are uploaded, a link is downloaded by the PC. Not with --interactive\n"
+            "(see docs/remote-conversion.md)"
         )),
         Option("--remote_folder", "remote_folder", _text, on_pc=ON_PC_REPLACED,
                help=(
-            "The folder of UltraSinger on that PC >> ((default) is ~/UltraSinger)"
+            "The folder of UltraSinger on that PC, in quotes when it starts with ~\n"
+            ">> ((default) is ~/UltraSinger)"
         )),
         Option("--remote_ignore_gpu_use", "remote_ignore_gpu_use", on_pc=ON_PC_REPLACED,
                help=(

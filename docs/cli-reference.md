@@ -390,6 +390,17 @@ _Not all options working now!_
     [paths]
     --musescore_path        Path to MuseScore executable
     --ffmpeg                Path to ffmpeg and ffprobe executable
+
+    [another PC]
+    --remote_host           Convert on another PC, reached over SSH (user@host, or a name of the SSH
+                            configuration), and bring only the finished song folder back: for a computer
+                            without a capable GPU. UltraSinger of the same version has to be installed
+                            there, on Linux, and the login has to work without a password (a key).
+                            Local files are uploaded, a link is downloaded by the PC. Not with
+                            --interactive (see docs/remote-conversion.md)
+    --remote_folder         The folder of UltraSinger on that PC, in quotes when it starts with ~
+                            >> ((default) is ~/UltraSinger)
+    --remote_ignore_gpu_use  Convert there also while most of the memory of its GPU is in use
 ```
 
 For standard use, you only need to use [opt]. All other options are optional.

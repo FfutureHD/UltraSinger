@@ -32,6 +32,10 @@ class NoNotesError(UltraSingerError):
     """The run found no notes to write."""
 
 
+class RemotePcError(UltraSingerError):
+    """The PC of --remote_host cannot convert, or did not finish."""
+
+
 class EarlyExit(UltraSingerError):
     """The run ends before it starts, without an error (``-h``)."""
 

@@ -36,3 +36,6 @@ levers, in order of preference:
 You can also offload transcription to the cloud with `--remote_stt --remote_stt_provider openai-compatible` (frees the
 GPU entirely; see [Remote Speech-to-Text](experimental-features.md#remote-speech-to-text---remote_stt)),
 use a smaller Whisper model, or force CPU with `--force_cpu`.
+
+A computer without a capable GPU can also leave the whole conversion to another PC that has one: see
+[Convert on another PC](remote-conversion.md).

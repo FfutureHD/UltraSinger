@@ -3002,6 +3002,11 @@ def main(argv: list[str]) -> None:
     print_version(settings.APP_VERSION)
     try:
         init_settings(argv)
+        if settings.remote_host:
+            # Before anything is checked or loaded that only the PC needs
+            from modules.remote_conversion import convert_on_pc
+            convert_on_pc(argv, settings, input_is_link=is_url(settings.input_file_path))
+            sys.exit()
         if settings.interactive_mode:
             init_settings_interactive(settings)
             _check_song_name(settings)  # against the input it asked for

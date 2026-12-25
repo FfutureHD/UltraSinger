@@ -55,7 +55,8 @@ NEWER_FLAGS = {"--romanize", "--romanize_vowels", "--duet", "--hf_token", "--dis
                "--chart_confidence_model",
                "--remote_stt_provider", "--remote_stt_gemini_model", "--remote_stt_gemini_api_key",
                "--disable_line_splitting", "--title_note", "--disable_notes_without_lyrics",
-               "--disable_held_note_joining", "--song_artist", "--song_title", "--song_year", "--song_genre"}
+               "--disable_held_note_joining", "--song_artist", "--song_title", "--song_year", "--song_genre",
+               "--remote_host", "--remote_folder", "--remote_ignore_gpu_use"}
 # the short ones are -a (does nothing now), -m, -v and the two of the input
 FLAGS = [flag for option in options.OPTIONS for flag in option.flags if flag != "-a" and flag not in NEWER_FLAGS]
 
@@ -255,6 +256,31 @@ def test_help_holds_every_option_but_the_hidden_ones():
     for option in options.OPTIONS:
         if option.section and not option.state:
             assert f"    {option.flag} " in text, option.flag
+
+
+# Options with a free text that names no path: any other needs its on_pc
+NO_PATH = {"--video_url", "--youtube_url", "--song_artist", "--song_title", "--song_year", "--song_genre",
+           "--yt_po_token", "--language", "--whisper_compute_type", "--segmentation_model_repo",
+           "--segmentation_model_token", "--pitch_context_model_repo", "--hf_token", "--llm_api_base_url",
+           "--llm_api_key", "--llm_model", "--remote_stt_gemini_api_key", "--remote_stt_api_base_url",
+           "--remote_stt_api_key", "--remote_stt_model", *options.RETIRED_FREESTYLE_OPTIONS}
+
+
+def test_an_option_that_names_a_path_says_what_becomes_of_it_on_another_pc():
+    """With --remote_host a path of this computer means nothing on the PC. A new option with a text
+    either names a path (on_pc in its row) or goes into NO_PATH."""
+    texts = {option.flag for option in options.OPTIONS if option.convert in (options._text, options._or_none)}
+    marked = {option.flag for option in options.OPTIONS if option.on_pc}
+    assert texts - marked == NO_PATH - {"--no_freestyle_spectral"}
+    assert marked - texts == {"--remote_ignore_gpu_use"}
+
+
+def test_given_options_are_noted_in_their_order_and_do_nothing(monkeypatch):
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "0")
+    given = options.given_options(["-i", "-a.mp3", "--force_cpu", "--octave=-1", "--keep_c", "-o", "out", "rest"])
+    assert [(option.flag, value) for option, value in given] == [
+        ("--ifile", "-a.mp3"), ("--force_cpu", None), ("--octave", "-1"), ("--keep_cache", None), ("--ofile", "out")]
+    assert os.environ["CUDA_VISIBLE_DEVICES"] == "0"
 
 
 def test_retired_and_deprecated_options_stay_out_of_the_help():

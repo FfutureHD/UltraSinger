@@ -10,8 +10,8 @@ scripts that is heard as a vowel is written as that vowel (``shalom``).
 
 Measured by taking the vowels out of two Latin-letter charts (Persian and
 Hebrew) and putting the heard ones back: the letters wrong against the chart's
-own spelling fell from 45.5 to 27.2 % and from 47.8 to 33.2 %; on ten Persian
-lines written in the Persian script, from 31.7 to 23.0 %.
+own spelling fell from 45.5 to 22.0 % and from 47.8 to 28.0 %; on ten Persian
+lines written in the Persian script, from 31.7 to 18.3 %.
 """
 
 from __future__ import annotations
@@ -72,7 +72,8 @@ def _fit(unit: str, phoneme: str, semivowels: bool) -> int:
             return 2
         if semivowels and vowel[0] in _SEMIVOWELS.get(letter, ""):
             return 1
-        return 1 if letter in _LATIN_VOWELS else -2
+        # worse than leaving both unmatched (two gaps), or the vowel would be dropped
+        return 1 if letter in _LATIN_VOWELS else -3
     return 2 if letter in _CONSONANTS.get(phoneme[0], "") else -1
 
 
@@ -83,10 +84,11 @@ def with_vowels(written: str, heard: list[str], semivowels: bool = False) -> str
     The written letters stay, in their order; the heard consonants only say where
     a vowel goes. No vowel is put next to a written one. With ``semivowels``
     (letters romanized from Arabic or Hebrew) a ``v``, ``w`` or ``y`` heard as a
-    vowel it writes is that vowel. A note with nothing written gets the first
-    vowel heard."""
+    vowel it writes is that vowel, and a note written as a mark only (alef and
+    ayin are "'") gets one too. A note with nothing written gets the first vowel
+    heard."""
     core = written.strip()
-    if core and not any(c.isalpha() for c in core):
+    if core and not semivowels and not any(c.isalpha() for c in core):
         return written
     lead = written[:len(written) - len(written.lstrip())]
     trail = written[len(lead) + len(core):]
@@ -110,7 +112,8 @@ def with_vowels(written: str, heard: list[str], semivowels: bool = False) -> str
             if semivowels and vowel and vowel[0] in _SEMIVOWELS.get(letters[i - 1].lower(), ""):
                 letters[i - 1] = vowel[0]
             i, j = i - 1, j - 1
-        elif i and score[i][j] == score[i - 1][j] - 1:
+        elif i and score[i][j] == score[i - 1][j] - 1 and not (i == 1 and score[i][j] == score[i][j - 1] - 1):
+            # (with one letter left, a vowel heard alone comes after it: "na", not "an")
             i -= 1
         else:
             vowel = vowel_of(heard[j - 1])
@@ -194,18 +197,25 @@ def heard_in_notes(aligner, samples, times: list[tuple[float, float, int]],
     return heard
 
 
-def vowel_texts(texts: list[str], romanized: list[str], heard: list[list[str]]) -> list[str]:
-    """The romanized texts of the notes, those of Arabic or Hebrew letters with their
-    vowels. A note without letters ("~") holds the sound of the note before it."""
+def pooled_sounds(texts: list[str], heard: list[list[str]], lettered) -> list[list[str]]:
+    """``heard`` with the sounds of a note without letters ("~") given to the
+    ``lettered`` note before it, which it holds."""
     pooled = [list(h) for h in heard]
     owner = None
     for i, text in enumerate(texts):
-        if has_these_letters(text):
+        if lettered(text):
             owner = i
         elif owner is not None and not any(c.isalpha() for c in text):
             pooled[owner] += pooled[i]
         else:
             owner = None
+    return pooled
+
+
+def vowel_texts(texts: list[str], romanized: list[str], heard: list[list[str]]) -> list[str]:
+    """The romanized texts of the notes, those of Arabic or Hebrew letters with their
+    vowels. A note without letters ("~") holds the sound of the note before it."""
+    pooled = pooled_sounds(texts, heard, has_these_letters)
     return [with_vowels(r, pooled[i], semivowels=True) if has_these_letters(texts[i]) else r
             for i, r in enumerate(romanized)]
 

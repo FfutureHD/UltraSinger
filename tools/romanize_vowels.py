@@ -3,7 +3,8 @@
 The measure behind ``--romanize_vowels`` (modules/romanization_vowels.py).
 ``--romanize`` writes these scripts with their consonants only, as they are
 written. This tool writes a chart both ways, "<name> [romanized].txt" (what
-``--romanize`` writes) and "<name> [vowels].txt" (with the heard vowels), so they can be read side by side. With ``--reference``, a romanized
+``--romanize`` writes) and "<name> [vowels].txt" (with the heard vowels), so
+they can be read side by side. With ``--reference``, a romanized
 chart made by hand, it also prints how far each is from it.
 
     romanize_vowels.py CHART VOCALS OUT --language ar|fa|he [--reference CHART]
@@ -33,7 +34,8 @@ from chart_benchmark import _require_outside_repo  # noqa: E402
 from compare_ultrastar import absolute_chart_text, read_chart_text  # noqa: E402
 from modules.romanization import _note_text_start, romanize_notes  # noqa: E402
 from modules.romanization_vowels import (  # noqa: E402
-    PhonemeAligner, espeak_voice, has_these_letters, heard_in_notes, note_times, vowel_texts, with_vowels)
+    PhonemeAligner, espeak_voice, has_these_letters, heard_in_notes, note_times, pooled_sounds,
+    vowel_texts, with_vowels)
 from modules.Speech_Recognition.phoneme_word_starts import SAMPLE_RATE  # noqa: E402
 from modules.Ultrastar.ultrastar_txt import FILE_ENCODING  # noqa: E402
 
@@ -48,7 +50,11 @@ def without_vowels(text: str) -> str:
 def vowels_back(texts: list[str], heard: list[list[str]]) -> list[str]:
     """Each romanized note of ``texts`` stripped of its vowels and given the heard ones.
     A note that was a vowel alone gets the first it is heard to have."""
-    return [with_vowels(without_vowels(t), heard[i]) if any(c.isalpha() for c in t) else t
+    def lettered(text: str) -> bool:
+        return any(c.isalpha() for c in text)
+
+    heard = pooled_sounds(texts, heard, lettered)
+    return [with_vowels(without_vowels(t), heard[i]) if lettered(t) else t
             for i, t in enumerate(texts)]
 
 
@@ -82,9 +88,11 @@ def chart_texts(path: str) -> tuple[list[str], list[tuple[int, int]]]:
 
 
 def write_chart(path: Path, lines: list[str], notes: list[tuple[int, int]], texts: list[str]) -> None:
+    # written as UTF-8, whatever codepage the source named
     lines = list(lines)
     for (i, start), text in zip(notes, texts):
         lines[i] = lines[i][:start] + text + ("\r" if lines[i].endswith("\r") else "")
+    lines = [line for line in lines if not line.upper().startswith("#ENCODING:")]
     with open(path, "w", encoding=FILE_ENCODING, newline="") as file:
         file.write("\n".join(lines))
 
@@ -114,6 +122,8 @@ def main(argv: list[str] | None = None) -> int:
     lines, notes = chart_texts(args.chart)
     texts = [lines[i][start:].rstrip("\r") for i, start in notes]
     times = note_times(lines)
+    if args.from_romanized and any(has_these_letters(text) for text in texts):
+        raise SystemExit("--from-romanized: the chart has Arabic or Hebrew letters")
     voice = espeak_voice(args.language)
     if voice is None:
         raise SystemExit(f"eSpeak NG has no voice for {args.language}")
@@ -123,8 +133,6 @@ def main(argv: list[str] | None = None) -> int:
     wanted = {t[2] for t, text in zip(times, texts) if args.from_romanized or has_these_letters(text)}
     heard = heard_in_notes(aligner, samples, times, wanted)
     if args.from_romanized:
-        if any(has_these_letters(text) for text in texts):
-            raise SystemExit("--from-romanized: the chart has Arabic or Hebrew letters")
         romanized = [without_vowels(t) for t in texts]
         vowels = vowels_back(texts, heard)
     else:

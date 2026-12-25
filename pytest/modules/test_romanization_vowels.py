@@ -52,6 +52,17 @@ class FakeAligner:
         return np.eye(6)[frames]
 
 
+class TestNoVowelIsDropped(unittest.TestCase):
+    def test_a_vowel_against_an_unheard_consonant_is_placed(self):
+        for written, heard, want in (("mr", ["m", "a"], "mar"), ("mr", ["a", "ɾ"], "mar"), ("shl", ["ʃ", "a"], "shal"),
+                                     ("n", ["a"], "na"), ("l", ["o"], "lo"), ("n", ["i", "n"], "in"),
+                                     ("mr br", ["m", "ɾ", "a", "b", "ɾ"], "mra br")):
+            self.assertEqual(rv.with_vowels(written, heard, True), want, written)
+
+    def test_a_note_of_alef_or_ayin_alone_gets_its_vowel(self):
+        self.assertEqual(rv.vowel_texts(["ע"], ["'"], [["a"]]), ["'a"])
+
+
 class TestAddVowels(unittest.TestCase):
     def test_the_times_come_from_the_chart(self):
         times = rv.note_times(CHART.split("\n"))

@@ -864,8 +864,8 @@ OPTIONS: tuple[Option, ...] = (
         Option("--romanize_vowels", "romanize_vowels", gui=GuiMapping("romanize_vowels"),
                help=(
             "Experimental, with --romanize: put the vowels of Arabic and Hebrew, heard in the\n"
-            "vocal, into the romanized chart. A rough draft: in a measurement about a third to\n"
-            "a quarter of the letters were still wrong. Needs the separated vocal and a\n"
+            "vocal, into the romanized chart. A rough draft: in a measurement about a fifth to\n"
+            "over a quarter of the letters were still wrong. Needs the separated vocal and a\n"
             "phoneme model (over 1 GB, downloaded once). Disabled by default."
         )),
     ),

@@ -1539,6 +1539,11 @@ otherwise.
 
 Done when the measurement is in the pull request and the choice follows it.
 
+Done (owner, 2026-12-25): kept as the experimental option `--romanize_vowels`.
+Measured on two songs with their vowels taken out of the Latin charts and ten
+Persian lines written in the Persian script (numbers in
+docs/experimental-features.md); the Hebrew script itself is unmeasured.
+
 ### N6a · A song from a Deezer link
 
 - **Status:** done

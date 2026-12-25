@@ -788,8 +788,26 @@ class TestRomanizedVowels(unittest.TestCase):
     def test_not_without_the_separated_vocal_or_the_audio(self):
         for case in ({"separated": False}, {"ignore_audio": True}):
             result, chart, _ = self._write(**case)
-            self.assertIn("needs the separated vocal", result)
+            self.assertIn("not run", result)
             self.assertIn(": 0 10 0 shl\n", chart)
+
+
+class TestRomanizedVowelsInfoLine(unittest.TestCase):
+    def _info(self, **values):
+        import tempfile
+        from unittest.mock import patch
+
+        import src.UltraSinger as us
+        with tempfile.TemporaryDirectory() as d, patch.multiple(us.settings, **values):
+            us._write_settings_info_file(PD(d), us.settings, None, None, romanize_vowels_result="put into 3 notes")
+            with open(os.path.join(d, "ultrasinger_parameter.info"), encoding="utf-8") as f:
+                return f.read()
+
+    def test_named_when_on(self):
+        self.assertIn("  Romanized vowels:         put into 3 notes\n", self._info(romanize=True, romanize_vowels=True))
+
+    def test_not_otherwise(self):
+        self.assertNotIn("Romanized vowels", self._info(romanize=False, romanize_vowels=True))
 
 
 class TestDownloadLimitInfoLines(unittest.TestCase):

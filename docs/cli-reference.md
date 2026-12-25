@@ -242,8 +242,8 @@ _Not all options working now!_
                                 other script (Thai, Arabic, Hebrew, Indic ...) in a generic spelling, Arabic and
                                 Hebrew without vowels. Lyrics in Latin letters get no second chart. Disabled by default.
     --romanize_vowels           Experimental, with --romanize: put the vowels of Arabic and Hebrew, heard in the
-                                vocal, into the romanized chart. A rough draft: in a measurement about a third to
-                                a quarter of the letters were still wrong. Needs the separated vocal and a
+                                vocal, into the romanized chart. A rough draft: in a measurement about a fifth to
+                                over a quarter of the letters were still wrong. Needs the separated vocal and a
                                 phoneme model (over 1 GB, downloaded once). Disabled by default.
 
     [vocal runs]

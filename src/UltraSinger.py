@@ -587,6 +587,8 @@ def run(settings: Settings) -> tuple[str, Score, Score]:
     romanize_vowels_result = None
     if settings.romanize:
         romanize_vowels_result = _write_romanized_chart(process_data, settings, ultrastar_file_output)
+    elif settings.romanize_vowels:
+        print(f"{ULTRASINGER_HEAD} {gold_highlighted('Note:')} --romanize_vowels does nothing without --romanize")
 
     # Create Midi
     if settings.create_midi:
@@ -1120,8 +1122,11 @@ def _write_romanized_chart(process_data, settings, chart_path: str) -> str | Non
         return None
     vocals = process_data.process_data_paths.vocals_audio_file_path
     if process_data.ignore_audio or not settings.use_separated_vocal or not vocals:
+        why = ("not run, a chart as input is not listened to" if process_data.ignore_audio
+               else "not run, it needs the separated vocal")
+        print(f"{ULTRASINGER_HEAD} {gold_highlighted('Note:')} --romanize_vowels: {why}")
         write_romanized_chart(chart_path, language)
-        return "not run, it needs the separated vocal"
+        return why
     result = "no Arabic or Hebrew letters"
     device = settings.pytorch_device
 

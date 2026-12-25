@@ -80,7 +80,7 @@ def line_script(text: str) -> str | None:
 
 def text_words(text: str) -> set[str]:
     """The different words of a line, without the "~" of held notes."""
-    return {w.lower() for w in _WORD_RE.findall(text.replace("’", "'").replace("~", ""))}
+    return {w.lower() for w in _WORD_RE.findall(re.sub("[’´`]", "'", text).replace("~", ""))}
 
 
 def function_words(text: str, language: str) -> int:

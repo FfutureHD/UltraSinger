@@ -43,7 +43,7 @@ class TestLineLanguage:
         assert mlb.label_lines(["be fardat to midvaram"], ["fa", "en"]) == ["en?"]
 
     def test_held_notes_do_not_hide_a_word(self):
-        assert mlb.label_lines(["yo~u and m~e"], ["de", "en"]) == ["en"]
+        assert mlb.label_lines(["yo~u and m~e", "I don´t"], ["de", "en"]) == ["en", "en"]
 
     def test_scripts_tell_the_languages(self):
         lines = ["یک روز خوب", "one day soon"]

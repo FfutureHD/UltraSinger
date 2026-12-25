@@ -2060,7 +2060,6 @@ def cmd_evaluate(args) -> int:
     pitch_from = _check_label(args.pitch_from) if args.pitch_from else None
     if pitch_from and not (workdir / "runs" / pitch_from).is_dir():
         raise SystemExit(f"--pitch-from {pitch_from}: no runs of that label in {workdir / 'runs'}")
-    own_pitch = 0
     rows = []
     for song in songs:
         run_dir = workdir / "runs" / label / song["id"]
@@ -2071,7 +2070,6 @@ def cmd_evaluate(args) -> int:
             row = evaluate_song(song, run_dir, args.min_ref_fit, args.plots,
                                 **({"pitch_json": pitch_json} if pitch_json else {}))
             if pitch_from and pitch_json is None and row["status"] != "no_output":
-                own_pitch += 1
                 row["own_pitch"] = True
                 print(f"  {song['id']}: no pitch track in {pitch_from}, measured against its own", flush=True)
             # A failed conversion chose nothing: counted, it would differ from every other label

@@ -153,3 +153,13 @@ def test_find_lists_charts_of_two_languages_only(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "en + de (6 of 18 lines)" in out and "english.txt" not in out
     assert "1 charts with lines in two languages" in out
+
+
+def test_two_languages_of_a_romanized_chart_go_by_its_tag():
+    korean = ["nega eomneun bam", "saranghae neol"] * 3
+    assert mlb.two_languages(ENGLISH * 3 + korean, "ko") == ("en", "ko", 6)
+    assert mlb.two_languages(ENGLISH * 3 + korean, "en") is None
+
+
+def test_repeated_syllables_are_no_language():
+    assert mlb.two_languages(ENGLISH * 3 + ["na na na na na"] * 6) is None

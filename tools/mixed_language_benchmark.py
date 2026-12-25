@@ -79,8 +79,8 @@ def line_script(text: str) -> str | None:
 
 
 def function_words(text: str, language: str) -> int:
-    vocab = _FUNCTION_WORDS.get(language, frozenset())
-    return sum(w.lower() in vocab for w in _WORD_RE.findall(text.replace("’", "'")))
+    """How many different function words of ``language`` the text has ("na na na" is one, of Polish)."""
+    return len({w.lower() for w in _WORD_RE.findall(text.replace("’", "'"))} & _FUNCTION_WORDS.get(language, frozenset()))
 
 
 def line_language(text: str, languages: list[str], latin: list[str]) -> str:
@@ -98,7 +98,7 @@ def line_language(text: str, languages: list[str], latin: list[str]) -> str:
         return own[0] + ("?" if len(own) > 1 else "") if own else "?"
     if len(latin) < 2:
         return latin[0] if latin else "?"
-    words = len(_WORD_RE.findall(text))
+    words = len({w.lower() for w in _WORD_RE.findall(text)})
     hits = Counter({code: function_words(text, code) for code in latin if code in _FUNCTION_WORDS})
     ranked = hits.most_common(2)
     without = [code for code in latin if code not in _FUNCTION_WORDS]
@@ -358,11 +358,13 @@ def format_report(runs: dict[str, list[SongScore]]) -> str:
 
 # --- commands
 
-def two_languages(texts: list[str]) -> tuple[str, str, int] | None:
+def two_languages(texts: list[str], tag: str | None = None) -> tuple[str, str, int] | None:
     """The two languages a chart's lines are clearly in, and the lines of the second; None for one language.
 
     A script counts as a language of its own; a Latin line counts when it has
     ``FIND_WORDS`` function words of one language and at most half as many of any other.
+    The other Latin lines are in ``tag``, the chart's #LANGUAGE, when that has no function
+    word profile (romanized Korean or Persian).
     """
     counts: Counter = Counter()
     for text in texts:
@@ -376,6 +378,8 @@ def two_languages(texts: list[str]) -> tuple[str, str, int] | None:
         (best, hits), (_, second) = Counter({c: function_words(text, c) for c in _FUNCTION_WORDS}).most_common(2)
         if hits >= FIND_WORDS and hits >= 2 * second:
             counts[best] += 1
+        elif tag and tag not in _FUNCTION_WORDS and not hits:
+            counts[tag] += 1
     ranked = counts.most_common(2)
     if len(ranked) < 2 or ranked[1][1] < FIND_LINES:
         return None
@@ -391,7 +395,7 @@ def cmd_find(args) -> int:
             texts = [line_text(line) for line in reference_lines(txt)]
         except (OSError, ValueError):  # not a chart
             continue
-        if pair := two_languages(texts):
+        if pair := two_languages(texts, chart_language(txt)):
             found += 1
             print(f"{pair[0]} + {pair[1]} ({pair[2]} of {len(texts)} lines): {txt}")
     print(f"{found} charts with lines in two languages")

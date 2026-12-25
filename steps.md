@@ -1669,8 +1669,8 @@ A song has one language today: `--language`, or one detected for the whole
 song. The transcription, the word alignment, the syllable splitting, the
 check of synced lyrics, the phoneme word starts and the chart's `#LANGUAGE`
 all use it, so the lines of another language are likely read and timed worse.
-Convert a few mixed songs (such as the library's "One day", tagged Persian and
-largely English; also two languages in Latin letters, and two scripts) and measure,
+Convert a few mixed songs (such as one tagged Persian and largely English;
+also two languages in Latin letters, and two scripts) and measure,
 line by line against the reference, what each step gets wrong in the other
 language: words, word starts, syllable splits, which synced lyrics are
 rejected, what `#LANGUAGE` should say, and what `--romanize` writes.

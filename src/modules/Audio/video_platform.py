@@ -457,7 +457,7 @@ def find_song(artist: str, title: str, video_title: str,
               duration: float | None = None, description: str = "", video_id: str = "", *,
               quiet: bool = False, images: bool = True,
               on_name: Callable[[SongInfo], None] | None = None,
-              stop: Callable[[], bool] | None = None) -> SongInfo:
+              stop: Callable[[], bool] | None = None, fallback: bool = False) -> SongInfo:
     """The song of a video, from the ``artist`` and ``title`` of
     ``video_title_from_info`` as the song database names them (``duration``,
     the length of the video in seconds: see
@@ -472,13 +472,14 @@ def find_song(artist: str, title: str, video_title: str,
     again within a day, nor by two UltraSinger processes at once, and a name
     found for the video before stands in when the song database does not
     answer (``quiet``, ``images``, ``on_name``, called with the song named
-    as here, and ``stop``: see ``search_musicbrainz``)."""
+    as here, ``stop`` and ``fallback``, that the caller has a name for the
+    song already: see ``search_musicbrainz``)."""
     named = None
     if on_name is not None:
         def named(song):
             on_name(named_song(song, video_title, title, description, verbose=False))
     song_info = look_up(video_id, title, artist, duration, quiet=quiet, images=images, on_name=named,
-                        stop=stop, search=search_musicbrainz)
+                        stop=stop, search=search_musicbrainz, fallback=fallback)
     return named_song(song_info, video_title, title, description, verbose=not quiet)
 
 

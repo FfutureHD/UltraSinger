@@ -1110,7 +1110,7 @@ class TestServerErrors(unittest.TestCase):
         self.assertTrue(musicbrainz_client._lookup.unanswered)
 
     def test_the_isrc_of_a_streaming_link_is_not_waited_for_long(self):
-        # The search by name comes after it, and waits for a busy song database
+        # The service named the song already
         with patch('musicbrainzngs.get_recordings_by_isrc', side_effect=_server_error(503)) as by_isrc, \
                 redirect_stdout(io.StringIO()):
             self.assertIsNone(musicbrainz_client.song_info_by_isrc('XX1234500001', 200.0))

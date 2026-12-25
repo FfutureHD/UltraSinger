@@ -695,9 +695,9 @@ def song_info_by_isrc(isrc: str, length: float | None = None) -> SongInfo | None
     answer: there is nothing to take, and the caller searches by name. Of
     several recordings with the ISRC the one of ``length`` seconds is taken,
     else the first; the year is that of its earliest official release (see
-    ``__get_year``), the genres its tags, from a second request. A busy song
-    database is not waited for long: the search by name that follows waits for
-    it (see FALLBACK_SERVER_ERROR_SECONDS)."""
+    ``__get_year``), the genres its tags, from a second request. The caller
+    has a name for the song: a busy song database is not waited for long (see
+    FALLBACK_SERVER_ERROR_SECONDS)."""
     _begin_lookup(fallback=True)
     result = __musicbrainz_request(lambda: musicbrainzngs.get_recordings_by_isrc(isrc, includes=["releases"]))
     recordings = ((result or {}).get('isrc') or {}).get('recording-list') or []

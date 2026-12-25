@@ -13,8 +13,8 @@ from modules.Midi.midi_creator import (
     correct_octave_outliers,
     correct_vocal_center,
     enforce_octave_consistency,
-    segment_midis,
     join_held_repeats,
+    segment_midis,
     snap_isolated_octave_spikes,
 )
 from modules.Pitcher.pitch_change_splitter import split_notes_and_words_at_pitch_changes

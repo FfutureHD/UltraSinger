@@ -112,7 +112,8 @@ def look_up(video_id: str, title: str, artist: Optional[str], duration: Optional
             quiet: bool = False, images: bool = True,
             on_name: Optional[Callable[[SongInfo], None]] = None,
             stop: Optional[Callable[[], bool]] = None,
-            search: Callable[..., SongInfo] = search_musicbrainz) -> SongInfo:
+            search: Callable[..., SongInfo] = search_musicbrainz,
+            fallback: bool = False) -> SongInfo:
     """The song of the video ``video_id`` (its key, see
     ``song_name_memory.video_key``; without one, simply the song database's
     answer): ``title`` and ``artist`` as the video names them, ``duration``
@@ -123,11 +124,12 @@ def look_up(video_id: str, title: str, artist: Optional[str], duration: Optional
     than a day ago; else looked up, while no other UltraSinger looks the
     video up; when the song database does not answer, a name found for the
     video before stands in (see ``with_memory``). ``quiet``, ``images``,
-    ``on_name`` and ``stop``: see ``search_musicbrainz``, the ``search``
+    ``on_name``, ``stop`` and ``fallback`` (also set by a name found
+    before): see ``search_musicbrainz``, the ``search``
     that is made (its caller's). A lookup that is stopped while it waits for
     another one gets the name as given."""
     if not video_id:
-        return search(title, artist, duration=duration, fallback=False, quiet=quiet, images=images,
+        return search(title, artist, duration=duration, fallback=fallback, quiet=quiet, images=images,
                       on_name=on_name, stop=stop)
     query = search_query(artist, title, duration)
     with _video_turn(video_id, stop, quiet) as held:
@@ -160,7 +162,7 @@ def look_up(video_id: str, title: str, artist: Optional[str], duration: Optional
         # The name a full lookup found before, read before the lookup: it stands in
         # when there is no answer
         known = full_name(video_id)
-        song = search(title, artist, duration=duration, fallback=known is not None, quiet=quiet, images=images,
+        song = search(title, artist, duration=duration, fallback=fallback or known is not None, quiet=quiet, images=images,
                       on_name=on_name, stop=stop)
         if not song.found and not song.unanswered and not (stop is not None and stop()):
             # The song database answered: there is no such song (a stopped lookup

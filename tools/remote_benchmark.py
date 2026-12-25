@@ -198,10 +198,11 @@ def song_ids_script(pc: Pc, set_name: str, count: int | None) -> str:
 
 
 def run_script(pc: Pc, set_name: str, label: str, ids: list[str], convert_args: str,
-               names_from: str | None = None, jobs: int = 1, choose_by_free_memory: bool = False) -> str:
+               names_from: str | None = None, jobs: int = 1, choose_by_free_memory: bool = False,
+               pitch_from: str | None = None) -> str:
     """Convert + evaluate the songs under ``label``, named as the run of ``names_from`` named them,
     ``jobs`` songs at once (the choices by the GPU memory by the memory free at the moment, when
-    ``choose_by_free_memory``)."""
+    ``choose_by_free_memory``), measured against the pitch tracks of ``pitch_from``."""
     workdir = f'"{pc.path("runs", set_name)}"'
     convert = ["convert", workdir, "--label", label, "--only", *ids]
     if names_from:
@@ -216,7 +217,10 @@ def run_script(pc: Pc, set_name: str, label: str, ids: list[str], convert_args: 
     # a download that stalls ends with an error after a minute (and a rerun resumes it) instead of hanging,
     # and not over xet, whose transfers stalled for good
     env = f'export HF_HOME="{pc.path("cache", "huggingface")}" HF_HUB_DOWNLOAD_TIMEOUT=60 HF_HUB_DISABLE_XET=1'
-    return "\n".join([env, tool(pc, *convert), tool(pc, "evaluate", workdir, "--label", label)]) + "\n"
+    evaluate = ["evaluate", workdir, "--label", label]
+    if pitch_from:
+        evaluate += ["--pitch-from", pitch_from]
+    return "\n".join([env, tool(pc, *convert), tool(pc, *evaluate)]) + "\n"
 
 
 def baseline_check_script(pc: Pc, set_name: str, baseline: str) -> str:
@@ -310,7 +314,8 @@ def cmd_run(args) -> int:
     print(f"{len(ids)} songs, label {label}", flush=True)
     if names_from:
         print(f"song names from {names_from}", flush=True)
-    pc.script(run_script(pc, args.set, label, ids, args.args, names_from, args.jobs, args.choose_by_free_memory))
+    pc.script(run_script(pc, args.set, label, ids, args.args, names_from, args.jobs, args.choose_by_free_memory,
+                         pitch_from=baseline))
     paths = fetch_report(pc, args.set, label, Path(args.dest))
     if baseline:
         text = pc.script(compare_script(pc, args.set, baseline, label), capture=True)
@@ -360,7 +365,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("branch")
     s.add_argument("--label", help="name of the run (default: the branch name)")
     s.add_argument("--baseline", help="label of an earlier run on the PC to compare with; "
-                                      "its charts name the songs, unless --names-from or --lookup")
+                                      "its charts name the songs, unless --names-from or --lookup, "
+                                      "and its pitch tracks are what both are measured against")
     names = s.add_mutually_exclusive_group()
     names.add_argument("--names-from", metavar="LABEL",
                        help="name the songs as the run of LABEL did, without a lookup in the song database "

@@ -85,6 +85,7 @@ from modules.lyrics_placement import PlacementSteps, place_lyrics
 from modules.post_processing import PostProcessing, PostProcessingSteps, post_process
 from modules.Midi.note_length_calculator import get_thirtytwo_note_second, get_sixteenth_note_second
 from modules.Pitcher.Pitcher import (
+    SWIFTF0_CACHE_NAME,
     get_pitch_with_file,
 )
 from modules.Pitcher.pitched_data import PitchedData
@@ -703,9 +704,10 @@ def _stem_pitch_track(process_data: ProcessData, settings: Settings, stem_path: 
     cache_folder = process_data.process_data_paths.cache_folder_path
     try:
         # Not "swiftf0_stem_...": tracks cached under that name were made of
-        # stereo stems that reached the pitch detection far too loud
+        # stereo stems that reached the pitch detection far too loud (nor
+        # "swiftf0_separated_...": those have confidences outside the vocal range)
         cache_path = os.path.join(
-            cache_folder, f"swiftf0_separated_{conversion_cache.content_key(stem_path)}.json")
+            cache_folder, f"{SWIFTF0_CACHE_NAME}_separated_{conversion_cache.content_key(stem_path)}.json")
         if not settings.skip_cache_pitch_detection and check_file_exists(cache_path):
             with open(cache_path, encoding=FILE_ENCODING) as file:
                 pitched_data = PitchedData.from_json(file.read())
@@ -2922,7 +2924,9 @@ def pitch_audio(process_data: ProcessData, settings: Settings) -> PitchedData:
     # "aligned": pitch of the delayed denoised vocal (before the filter delay was removed) is not reused;
     # the key of the audio: pitch of another song, separation or denoising is not reused
     audio_key = conversion_cache.content_key(process_data_paths.processing_audio_path)
-    pitching_config = f"{settings.pitcher}_{process_data.ignore_audio}_aligned_{audio_key}"
+    # SwiftF0's tracks have the vocal range in their name (see SWIFTF0_CACHE_NAME)
+    pitcher_name = SWIFTF0_CACHE_NAME if settings.pitcher == "swiftf0" else settings.pitcher
+    pitching_config = f"{pitcher_name}_{process_data.ignore_audio}_aligned_{audio_key}"
     pitched_data_path = os.path.join(process_data_paths.cache_folder_path, f"{pitching_config}.json")
     cache_available = check_file_exists(pitched_data_path)
 

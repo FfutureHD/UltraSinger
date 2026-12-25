@@ -139,7 +139,8 @@ A run with `--baseline` names every song as the baseline's run named it (see
 new baseline of `main`: the baseline before it), `--lookup` (not with
 `--names-from`) looks the songs up in the song database anyway (for a step
 that changes the lookup itself). The
-label of the names is checked before any GPU time is spent.
+label of the names is checked before any GPU time is spent. The run is also
+measured against the baseline's pitch tracks (see "The sung pitch" below).
 
 * `sync BRANCH` fetches the branch (it must be pushed), switches the PyTorch
   index to the CUDA 12.8 wheels the way `install/CUDA/linux_cuda_gpu.sh` does
@@ -216,6 +217,19 @@ to ±1.2 s) and reports how well the two fit (`ref_fit_pct`). Songs whose
 reference fits worse than `--min-ref-fit` (default 50 %) are marked
 `unreliable_reference` and left out of the summary — typically charts with bad
 timing, a different song version, or a voice the pitch tracker cannot follow.
+
+**The sung pitch** is the pitch track of the denoised vocal the notes were made
+from, as UltraSinger keeps it in the `cache` folder of the run
+(`<pitcher>_..._aligned_<key>.json`), not that of the separated stem
+(`..._separated_<key>.json`). A branch that changes the pitch detection would
+so be measured against another track than the baseline, and `ref_fit_pct`,
+`oracle_pitch_pct`, the vocal hits and the offset of the reference would move
+for reasons other than the chart. `evaluate --pitch-from LABEL` measures the
+run against the pitch tracks of the runs of `LABEL` instead, which must be on
+the same songs; `remote_benchmark.py run` does so with its `--baseline`, whose
+own report is made with its own tracks. A song that `LABEL` has no pitch track
+of is measured against its own, and counted. The report's JSON names the label
+(`pitch_from`).
 
 Some charts are duets flattened into one track that list the second voice
 **after** the end of the song (the notes go on for about another song length

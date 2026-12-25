@@ -15,6 +15,7 @@ from src.modules.Midi.midi_creator import (
     correct_octave_outliers,
     correct_vocal_center,
     confidence_weighted_median_note,
+    create_midi_note_from_pitched_data,
     create_midi_notes_from_pitched_data,
     create_midi_segments_from_transcribed_data,
     find_nearest_index,
@@ -910,6 +911,32 @@ class TestCreateMidiNotesFromPitchedData(unittest.TestCase):
             segments = create_midi_notes_from_pitched_data([0.0, 0.016], [0.016, 0.032], ["la", "la"], pitched)
         self.assertEqual(len(segments), 2)
         self.assertIn("Notes 2/2 (100%)", out.getvalue())
+
+
+class TestNoteWithoutPitch(unittest.TestCase):
+    """A note none of whose frames has a confidence above 0 (a scream above the vocal range)."""
+
+    def _notes(self, confidences, starts, allowed_notes=None):
+        """Notes of 1 s from 10 frames each: E4, but harmonics at 1950 Hz where the confidence is 0."""
+        times = [i * 0.1 for i in range(10 * len(confidences))]
+        conf = [c for c in confidences for _ in range(10)]
+        pitched = PitchedData(times, [329.63 if c else 1950.0 for c in conf], conf)
+        with contextlib.redirect_stdout(io.StringIO()):
+            return [s.note for s in create_midi_notes_from_pitched_data(
+                starts, [s + 0.9 for s in starts], ["la "] * len(starts), pitched, allowed_notes)]
+
+    def test_it_gets_the_pitch_of_the_note_before(self):
+        self.assertEqual(self._notes([0.9, 0.0, 0.0], [0.0, 1.0, 2.0]), ["E4", "E4", "E4"])
+
+    def test_the_first_note_gets_the_neutral_one(self):
+        self.assertEqual(self._notes([0.0, 0.9], [0.0, 1.0]), ["C4", "E4"])
+
+    def test_the_note_before_stays_in_the_key(self):
+        self.assertEqual(self._notes([0.9, 0.0], [0.0, 1.0], {"E", "G"}), ["E4", "E4"])
+
+    def test_the_score_calculator_keeps_its_neutral_note(self):
+        pitched = PitchedData([0.0, 0.1, 0.2], [1950.0] * 3, [0.0] * 3)
+        self.assertEqual(create_midi_note_from_pitched_data(0.0, 0.2, pitched, "la").note, "C4")
 
 
 class TestJoinHeldRepeats(unittest.TestCase):

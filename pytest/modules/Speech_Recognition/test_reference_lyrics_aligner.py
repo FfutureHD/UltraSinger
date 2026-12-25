@@ -294,6 +294,14 @@ class TestComputeNoteForWord:
         note = _compute_note_for_word(1.0, 2.0, pd)
         assert note == "C4"  # fallback
 
+    def test_a_word_without_pitch_gets_the_note_before_it(self):
+        pd = _make_pitched_data(base_freq=1950.0, confidence=0.0)
+        assert _compute_note_for_word(1.0, 2.0, pd, note_before="A4") == "A4"
+        (note,) = _split_word_at_pitch_changes("aah", 1.0, 2.0, pd, note_before="A4")
+        assert note.note == "A4"
+        # a pitch of its own goes before it
+        assert _compute_note_for_word(1.0, 2.0, _make_pitched_data(base_freq=440.0), note_before="E4") == "A4"
+
     def test_key_quantization(self):
         pd = _make_pitched_data(base_freq=440.0)  # A4
         # Allow only C major notes (no A)

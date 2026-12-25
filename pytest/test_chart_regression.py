@@ -76,11 +76,11 @@ def _cache_files(cache_folder, clip, us_settings):
         f"{us_settings.whisper_compute_type}_{us_settings.language or 'sung'}_vad{us_settings.vad_onset}_"
         f"{us_settings.vad_offset}_nst{us_settings.no_speech_threshold}_unmuted_kn{int(us_settings.keep_numbers)}_"
         f"aligned_{CONTENT_KEY}.json")
-    pitch = f"{us_settings.pitcher}_{us_settings.ignore_audio}_aligned_{CONTENT_KEY}.json"
+    pitch = f"{us.SWIFTF0_CACHE_NAME}_{us_settings.ignore_audio}_aligned_{CONTENT_KEY}.json"
     with open(os.path.join(cache_folder, transcription), "w", encoding="utf-8") as file:
         file.write(TranscriptionResult.from_dict(_stored(f"{clip}_transcription.json")).to_json())
     # (the pitch track of the vocal stem is the one of the clip too: the clip is its own stem)
-    for name in (pitch, f"swiftf0_separated_{CONTENT_KEY}.json"):
+    for name in (pitch, f"{us.SWIFTF0_CACHE_NAME}_separated_{CONTENT_KEY}.json"):
         with open(os.path.join(cache_folder, name), "w", encoding="utf-8") as file:
             file.write(PitchedData.from_dict(_stored(f"{clip}_pitch.json")).to_json())
 

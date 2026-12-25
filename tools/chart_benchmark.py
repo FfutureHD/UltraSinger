@@ -1539,18 +1539,35 @@ def load_conversions(label_dir: Path) -> list[dict]:
 # ---------------------------------------------------------------------------
 
 def find_pitch_cache(song_out_dir: Path) -> Path | None:
-    """Locate UltraSinger's cached pitch JSON (``cache/<pitcher>_<flag>.json``)."""
+    """Locate UltraSinger's cached pitch JSON of the vocal the notes were made from
+    (``cache/<pitcher>_<flag>_aligned_<key>.json``, without ``_aligned_<key>`` in older
+    runs), not the track of the separated stem beside it (``..._separated_<key>.json``)."""
+    tracks = []
     for p in sorted(song_out_dir.glob("cache/*.json")):
         try:
             head = p.read_text(encoding="utf-8")[:200]
         except OSError:
             continue
         if '"times"' in head:
-            return p
-    return None
+            tracks.append(p)
+    # (min keeps the first by name of those that rank alike)
+    return min(tracks, key=lambda p: 0 if "_aligned_" in p.name else 2 if "_separated_" in p.name else 1,
+               default=None)
 
 
-def evaluate_song(song: dict, run_dir: Path, min_ref_fit: float, plots: bool) -> dict:
+def pitch_cache_of_run(run_dir: Path) -> Path | None:
+    """The pitch cache of a song's conversion (its folder in ``runs/<label>/``), if it has one."""
+    try:
+        txt = json.loads((run_dir / "result.json").read_text(encoding="utf-8")).get("txt")
+    except (OSError, ValueError):
+        return None
+    return find_pitch_cache(Path(txt).parent) if txt else None
+
+
+def evaluate_song(song: dict, run_dir: Path, min_ref_fit: float, plots: bool,
+                  pitch_json: Path | None = None) -> dict:
+    """The metrics of one converted song. ``pitch_json``: the pitch track to take as
+    what is sung (that of another label's run), by default the run's own."""
     result = json.loads((run_dir / "result.json").read_text(encoding="utf-8"))
     if not result.get("txt") or not Path(result["txt"]).exists():
         return {"id": song["id"], "status": "no_output"}
@@ -1565,7 +1582,7 @@ def evaluate_song(song: dict, run_dir: Path, min_ref_fit: float, plots: bool) ->
     if not duet:
         ref = [replace(n, voice=0) for n in ref]
         gen = [replace(n, voice=0) for n in gen]
-    pitch_json = find_pitch_cache(gen_txt.parent)
+    pitch_json = pitch_json or find_pitch_cache(gen_txt.parent)
     sung = SungPitch.from_pitch_json(pitch_json) if pitch_json else None
 
     offset, fit = (0.0, None)
@@ -2028,13 +2045,23 @@ def _reports_dir(workdir: Path, override: str | None) -> Path:
 def cmd_evaluate(args) -> int:
     workdir = Path(args.workdir)
     label = _check_label(args.label)
+    songs = _load_songs(workdir)
+    pitch_from = _check_label(args.pitch_from) if args.pitch_from else None
+    if pitch_from and not (workdir / "runs" / pitch_from).is_dir():
+        raise SystemExit(f"--pitch-from {pitch_from}: no runs of that label in {workdir / 'runs'}")
+    own_pitch = 0
     rows = []
-    for song in _load_songs(workdir):
+    for song in songs:
         run_dir = workdir / "runs" / label / song["id"]
         if not (run_dir / "result.json").exists():
             continue
         try:
-            row = evaluate_song(song, run_dir, args.min_ref_fit, args.plots)
+            pitch_json = pitch_cache_of_run(workdir / "runs" / pitch_from / song["id"]) if pitch_from else None
+            row = evaluate_song(song, run_dir, args.min_ref_fit, args.plots,
+                                **({"pitch_json": pitch_json} if pitch_json else {}))
+            if pitch_from and pitch_json is None and row["status"] != "no_output":
+                own_pitch += 1
+                print(f"  {song['id']}: no pitch track in {pitch_from}, measured against its own", flush=True)
             # A failed conversion chose nothing: counted, it would differ from every other label
             if row["status"] != "no_output":
                 row["choices"] = json.loads((run_dir / "result.json").read_text(encoding="utf-8")).get("choices")
@@ -2048,10 +2075,14 @@ def cmd_evaluate(args) -> int:
     out = _reports_dir(workdir, args.reports_dir)
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{label}.json").write_text(json.dumps({"label": label, "summary": summary, "songs": rows,
-                                                   "conversions": conversions}, indent=1), encoding="utf-8")
+                                                   "conversions": conversions,
+                                                   **({"pitch_from": pitch_from} if pitch_from else {})}, indent=1), encoding="utf-8")
     md = format_summary_md(label, summary, rows, conversions)
     (out / f"{label}.md").write_text(md, encoding="utf-8")
     print(md)
+    if pitch_from:
+        print(f"sung pitch: the pitch tracks of {pitch_from}"
+              + (f" ({own_pitch} song{'s' if own_pitch != 1 else ''} without one: their own)" if own_pitch else ""))
     return 0
 
 
@@ -2143,6 +2174,10 @@ def build_parser() -> argparse.ArgumentParser:
     e.add_argument("--min-ref-fit", type=float, default=50.0,
                    help="leave songs out of the summary whose reference fits the vocal worse (percent)")
     e.add_argument("--plots", action="store_true", help="write game-like piano-roll PNGs per song")
+    e.add_argument("--pitch-from", metavar="LABEL",
+                   help="measure against the pitch tracks of the runs of LABEL (the baseline) instead of the "
+                        "run's own, so that a change of the pitch detection does not change the measure; a "
+                        "song LABEL has no pitch track of is measured against its own")
     e.add_argument("--reports-dir", help="write the reports here instead of WORKDIR/reports")
     e.set_defaults(func=cmd_evaluate)
 

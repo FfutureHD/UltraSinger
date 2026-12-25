@@ -262,6 +262,14 @@ def test_run_names_the_songs_as_the_baseline_did(tmp_path, monkeypatch, argv, na
         assert "--names-from" not in convert
 
 
+def test_run_measures_against_the_pitch_tracks_of_the_baseline(tmp_path, monkeypatch):
+    def evaluate(*argv):
+        script = next(s for s in _run_with(tmp_path, monkeypatch, *argv) if "chart_benchmark.py evaluate" in s)
+        return next(line for line in script.splitlines() if "chart_benchmark.py evaluate" in line)
+    assert "--pitch-from base" in evaluate("--baseline", "base", "--names-from", "older")
+    assert "--pitch-from" not in evaluate("--names-from", "older")  # a new baseline: its own tracks
+
+
 def test_cuda_install_script_picks_the_cu128_wheels_of_torch_2_8():
     """The RTX 50 series needs CUDA 12.8 builds; the benchmark's sync switches the index the same way."""
     install = (ROOT / "install" / "CUDA" / "linux_cuda_gpu.sh").read_text(encoding="utf-8")

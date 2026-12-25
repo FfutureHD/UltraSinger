@@ -1111,7 +1111,7 @@ benchmark decides whether it is merged.
 
 ### U6 · No pitches outside the singing range (upstream #334)
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** S3, S5
 - **Areas:** `src/modules/Pitcher/Pitcher.py`, `src/modules/Midi/midi_creator.py`, `src/UltraSinger.py`, `tools/chart_benchmark.py`, `docs/chart-benchmark.md`, `pytest/modules/Pitcher/test_pitcher.py`, `pytest/modules/Midi/test_midi_creator.py`, `pytest/tools/test_chart_benchmark.py`, `pytest/test_UltraSinger_pipeline.py`
 - **Changes charts:** yes

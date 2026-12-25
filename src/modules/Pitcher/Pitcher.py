@@ -9,6 +9,15 @@ from modules.Pitcher.pitched_data import PitchedData
 
 _swift_f0_detector = None
 
+# The range of a sung pitch, in Hz: C2 (65.4) to C6 (1046.5). SwiftF0 reports
+# pitches from 47 to 2094 Hz, but above C6 they are mostly harmonics that it
+# hears in screamed, distorted or breathy parts.
+VOCAL_FMIN = 65.0
+VOCAL_FMAX = 1050.0
+# The name of its pitch tracks in the cache, with the range: tracks cached
+# before the range have a confidence outside it
+SWIFTF0_CACHE_NAME = "swiftf0_c2c6"
+
 def _get_detector():
     """Lazy initialize SwiftF0 detector"""
     global _swift_f0_detector
@@ -68,7 +77,8 @@ def get_pitch_with_swift_f0(
     """Pitch detection using SwiftF0
 
     SwiftF0 processes audio at 16kHz with 256-sample hop size internally.
-    Returns frames at approximately 62.5 ms intervals.
+    Returns frames at approximately 62.5 ms intervals. Frames outside the range
+    of a sung pitch (VOCAL_FMIN to VOCAL_FMAX) have a confidence of 0.
     """
     detector = _get_detector()
 
@@ -78,7 +88,8 @@ def get_pitch_with_swift_f0(
     # Convert to PitchedData format
     times = [float(t) for t in result.timestamps]
     frequencies = [float(f) for f in result.pitch_hz]
-    confidence = [float(c) for c in result.confidence]
+    confidence = [float(c) if VOCAL_FMIN <= f <= VOCAL_FMAX else 0.0
+                  for f, c in zip(frequencies, result.confidence)]
 
     return PitchedData(times, frequencies, confidence)
 

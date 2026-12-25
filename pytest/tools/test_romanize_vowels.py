@@ -112,3 +112,10 @@ def test_a_romanized_chart_is_its_own_reference(tmp_path, capsys):
         assert rv.main([str(chart), "v.wav", str(tmp_path / "out"), "--language", "he", "--from-romanized"]) == 0
     assert ": 0 10 0 mr\r\n" in (tmp_path / "out" / "song [romanized].txt").read_bytes().decode("utf-8")
     assert "with vowels" in capsys.readouterr().out
+
+
+def test_a_chart_in_a_windows_codepage_is_read(tmp_path):
+    chart = tmp_path / "song.txt"
+    chart.write_bytes("#TITLE:canción\r\n: 0 10 0 la\r\nE\r\n".encode("cp1252"))
+    lines, notes = rv.chart_texts(str(chart))
+    assert len(notes) == 1 and "canción" in lines[0]

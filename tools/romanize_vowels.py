@@ -31,7 +31,7 @@ sys.path.insert(0, str(REPO / "tools"))
 sys.path.insert(0, str(REPO / "src"))
 
 from chart_benchmark import _require_outside_repo  # noqa: E402
-from compare_ultrastar import parse_ultrastar  # noqa: E402
+from compare_ultrastar import parse_ultrastar, read_chart_text  # noqa: E402
 from modules.romanization import _is_other_letter, _note_text_start, romanize_notes  # noqa: E402
 from modules.Speech_Recognition.phoneme_word_starts import (  # noqa: E402
     LINE_PAD_S, SAMPLE_RATE, PhonemeAligner, espeak_voice)
@@ -205,8 +205,7 @@ def reference_distance(texts: list[str], reference: list[str]) -> float:
 
 def chart_texts(path: str) -> tuple[list[str], list[tuple[int, int]]]:
     """The lines of the chart, and (line, start of the text) of each of its note lines."""
-    with open(path, "r", encoding=FILE_ENCODING, newline="") as file:
-        lines = file.read().split("\n")
+    lines = read_chart_text(path).split("\n")  # community charts are often not UTF-8
     notes = [(i, _note_text_start(line)) for i, line in enumerate(lines)]
     return lines, [(i, start) for i, start in notes if start is not None]
 

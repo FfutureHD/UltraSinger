@@ -1730,8 +1730,8 @@ Not the remote speech-to-text (N3), which gets only the text from a service.
 - A local input is uploaded under its own name (artist and title may come
   from it), with the lyrics file next to it (`Song.lrc`, `Song.txt`:
   `sidecar_lyrics`), an UltraStar `.txt` with the files it names. A link is
-  downloaded by the PC (the docs page says that a PO-token provider has to run
-  there); a file the GUI's browser has downloaded is a local input.
+  downloaded by the PC (the docs page says that for full quality a PO-token
+  provider has to run there); a file the GUI's browser has downloaded is a local input.
 - Every option that names a path is marked in the option table as uploaded
   (`--lyrics_file`, `--lyrics_sources_dir`, `--cookiefile`,
   `--segmentation_model`, `--pitch_context_model`, `--chart_confidence_model`,

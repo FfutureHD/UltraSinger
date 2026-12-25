@@ -10,7 +10,8 @@ scripts that is heard as a vowel is written as that vowel (``shalom``).
 
 Measured by taking the vowels out of two Latin-letter charts (Persian and
 Hebrew) and putting the heard ones back: the letters wrong against the chart's
-own spelling fell from 45.5 to 27.2 % and from 47.8 to 33.0 %.
+own spelling fell from 45.5 to 27.2 % and from 47.8 to 33.2 %; on ten Persian
+lines written in the Persian script, from 31.7 to 23.0 %.
 """
 
 from __future__ import annotations

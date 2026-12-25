@@ -1525,7 +1525,7 @@ choice follows it, and the suite passes.
 
 ### N5f · Arabic and Hebrew with their vowels, from the audio's phonemes
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** N5d
 - **Areas:** `src/modules/romanization.py`, `src/modules/Speech_Recognition/phoneme_word_starts.py`, `pytest/modules/test_romanization.py`, `docs/experimental-features.md`, and for a new option: `src/modules/options.py`, `src/Settings.py`, `src/UltraSinger.py`, `src/gui/settings_tab.py`, `src/gui/config.py`, `src/gui/ultrasinger_runner.py`, `docs/cli-reference.md`
 - **Changes charts:** no
@@ -1541,6 +1541,11 @@ it as an option of `--romanize` only if they do, and say so in the docs
 otherwise.
 
 Done when the measurement is in the pull request and the choice follows it.
+
+Done (owner, 2026-12-25): kept as the experimental option `--romanize_vowels`.
+Measured on two songs with their vowels taken out of the Latin charts and ten
+Persian lines written in the Persian script (numbers in
+docs/experimental-features.md); the Hebrew script itself is unmeasured.
 
 ### N6a · A song from a Deezer link
 

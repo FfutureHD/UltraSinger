@@ -709,7 +709,8 @@ OPTIONS: tuple[Option, ...] = (
             "Use the times of synced lyrics as they are. Enabled by default: the\n"
             "song is transcribed too (also when synced lyrics were found), and its words\n"
             "check the lines: a line sung far from its time moves there, and a sung part\n"
-            "the lyrics lack (incomplete lyrics) gets the transcribed words. Not with\n"
+            "the lyrics lack (incomplete lyrics) gets the transcribed words, and a\n"
+            "line squeezed in where none of its words is heard is left out. Not with\n"
             "--remote_stt --remote_stt_provider openai-compatible (it runs with the\n"
             "default provider gemini, which keeps the local transcription); turning it\n"
             "off saves the time of the transcription."
@@ -794,8 +795,10 @@ OPTIONS: tuple[Option, ...] = (
         )),
         Option("--ptakf_refit_min_note_ms", "ptakf_refit_min_note_ms", _number, gui=GuiMapping("ptakf_refit_min_note_ms", "differs", 100.0),
                help=(
-            "Merge refit notes shorter than this when score-neutral; one that is left and\n"
-            "hits fewer than two beats is left out (0: keep all) >> ((default) is 100)"
+            "Merge refit notes shorter than this into a neighbour when no beat is lost on\n"
+            "Medium (a tone that flutters between two semitones); one that is left is\n"
+            "left out, but for the first note of a syllable (0: keep all)\n"
+            ">> ((default) is 100)"
         )),
         Option("--ptakf_refit_fill", "ptakf_refit_fill",
                help=(

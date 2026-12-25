@@ -113,12 +113,15 @@ follow_imports = "silent"
 check_untyped_defs = true
 files = [
     "src/gui/link_reader.py",
+    "src/gui/song_lookups.py",
     "src/modules/Audio/streaming_platform.py",
     "src/modules/duet.py",
     "src/modules/errors.py",
+    "src/modules/instance_id.py",
     "src/modules/lyrics_placement.py",
     "src/modules/progress.py",
     "src/modules/romanization.py",
+    "src/modules/song_lookup.py",
     "tools/dataset_to_ultrastar.py",
     "tools/remote_benchmark.py",
 ]

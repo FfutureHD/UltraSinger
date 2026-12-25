@@ -8,7 +8,7 @@ import os
 import re
 import shutil
 import urllib.parse
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 import yt_dlp
@@ -21,7 +21,7 @@ from modules import os_helper
 from modules.ProcessData import MediaInfo
 from modules.console_colors import ULTRASINGER_HEAD, gold_highlighted, red_highlighted
 from modules.Image.image_helper import save_image
-from modules.musicbrainz_client import SongInfo, quick_lookup_deadline, search_musicbrainz
+from modules.musicbrainz_client import SongInfo, search_musicbrainz
 from modules.name_matching import (
     artist_from_channel,
     is_special_version,
@@ -29,7 +29,8 @@ from modules.name_matching import (
     with_cover_mark,
     with_live_mark,
 )
-from modules.song_name_memory import video_key, with_memory
+from modules.song_lookup import look_up
+from modules.song_name_memory import video_key
 from modules.ffmpeg_helper import separate_audio_video
 
 
@@ -452,40 +453,54 @@ def _plain(name: str) -> str:
     return re.sub(r"[\W_]+", "", name.casefold())
 
 
-def find_song(artist: str, title: str, video_title: str, quick: bool = False,
-              duration: float | None = None, description: str = "", video_id: str = "") -> SongInfo:
+def find_song(artist: str, title: str, video_title: str,
+              duration: float | None = None, description: str = "", video_id: str = "", *,
+              quiet: bool = False, images: bool = True,
+              on_name: Callable[[SongInfo], None] | None = None,
+              stop: Callable[[], bool] | None = None) -> SongInfo:
     """The song of a video, from the ``artist`` and ``title`` of
-    ``video_title_from_info`` as the song database names them (``quick`` and
-    ``duration``, the length of the video in seconds: see
+    ``video_title_from_info`` as the song database names them (``duration``,
+    the length of the video in seconds: see
     ``search_musicbrainz``). A cover keeps the cover mark of the video
     title or the ``title`` ("(Somebody Vocal Cover)", see
     ``with_cover_mark``), whether the song database knows the song or not.
     The title of a live recording, by the video title or the video's
     ``description``, gets " (Live)" (see ``with_live_mark``).
 
-    The name that the song database gives is remembered for the video
-    ``video_id`` (its key, see ``song_name_memory.video_key``): when it does
-    not answer a later lookup of the same video, that name is taken instead
-    of the one given."""
-    # A quick lookup ends within its deadline, the remembered names included
-    with quick_lookup_deadline(quick):
-        song_info = with_memory(video_id, search_musicbrainz(title, artist, quick=quick, duration=duration), quick)
+    The lookup is that of ``song_lookup.look_up`` for the video
+    ``video_id`` (its key, see ``song_name_memory.video_key``): not made
+    again within a day, nor by two UltraSinger processes at once, and a name
+    found for the video before stands in when the song database does not
+    answer (``quiet``, ``images``, ``on_name``, called with the song named
+    as here, and ``stop``: see ``search_musicbrainz``)."""
+    named = None
+    if on_name is not None:
+        def named(song):
+            on_name(named_song(song, video_title, title, description, verbose=False))
+    song_info = look_up(video_id, title, artist, duration, quiet=quiet, images=images, on_name=named,
+                        stop=stop, search=search_musicbrainz)
+    return named_song(song_info, video_title, title, description, verbose=not quiet)
 
+
+def named_song(song_info: SongInfo, video_title: str, title: str, description: str,
+                verbose: bool = True) -> SongInfo:
+    """The song found for a video, its title with the marks of the video (see
+    ``find_song``); ``verbose`` reports them."""
     # The song database may re-introduce suffixes that were already stripped
     # from the yt-dlp metadata (e.g. "(live)" when the video is not actually
     # live). Cross-check its title against the video title as well.
-    song_info.title = strip_unmatched_suffixes(song_info.title, video_title, verbose=not quick)
+    song_info.title = strip_unmatched_suffixes(song_info.title, video_title, verbose=verbose)
     # A cover keeps its mark: someone else sings it, and its song folder is another one
     cover_title = with_cover_mark(song_info.title, video_title, title)
     if cover_title != song_info.title:
-        if not quick:
+        if verbose:
             print(f"{ULTRASINGER_HEAD} The video is a cover: {gold_highlighted(cover_title)}")
         song_info.title = cover_title
     # A live recording keeps its mark: its notes and lyrics are not those of the
     # studio version, and its song folder is another one
     live_title = with_live_mark(song_info.title, video_title, description)
     if live_title != song_info.title:
-        if not quick:
+        if verbose:
             print(f"{ULTRASINGER_HEAD} The video is a live recording: {gold_highlighted(live_title)}")
         song_info.title = live_title
     return song_info

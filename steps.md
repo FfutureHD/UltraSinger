@@ -999,7 +999,7 @@ the owner's answer are in the pull request, and the full suite passes.
 
 ### U13 · MrDix's unsung lines left out, held-tone octaves and lookup memory merged in
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** U11, T8, S5
 - **Areas:** `src/UltraSinger.py`, `src/Settings.py`, `src/modules/common_print.py`, `src/modules/options.py`, `src/modules/Midi/midi_creator.py`, `src/modules/Refinement/ptakf_refit.py`, `src/modules/Speech_Recognition/lyrics_alignment.py`, `src/modules/Speech_Recognition/reference_lyrics_aligner.py`, `src/modules/Ultrastar/ultrastar_parser.py`, `src/modules/musicbrainz_client.py`, `src/modules/song_lookup.py`, `src/modules/song_name_memory.py`, `src/modules/song_database_limit.py`, `src/modules/lookup_budget.py`, `src/modules/instance_id.py`, `src/modules/Audio/video_platform.py`, `src/gui/browser_tab.py`, `src/gui/settings_tab.py`, `src/gui/song_lookups.py`, `conftest.py`, `pytest/`, `docs/`, `README.md`
 - **Changes charts:** yes — the lines placed where they are not sung and the octaves of held tones (#243); with `--chart_style score` also the refit's short notes

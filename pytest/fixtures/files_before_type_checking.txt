@@ -113,7 +113,6 @@ src/modules/ffmpeg_helper.py
 src/modules/file_lock.py
 src/modules/init_interactive_mode.py
 src/modules/lookalike_letters.py
-src/modules/lookup_budget.py
 src/modules/lrclib_client.py
 src/modules/lyrics_sources.py
 src/modules/musicbrainz_client.py

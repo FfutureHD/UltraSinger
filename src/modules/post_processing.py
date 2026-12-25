@@ -13,6 +13,7 @@ from modules.Midi.midi_creator import (
     correct_octave_outliers,
     correct_vocal_center,
     enforce_octave_consistency,
+    segment_midis,
     join_held_repeats,
     snap_isolated_octave_spikes,
 )
@@ -44,6 +45,7 @@ class PostProcessing:
     pitch_frames: Any = None  # the ptAKF pitch frames of that audio, when computed
     fallback_audio: Optional[str] = None  # the full vocal stem, when the notes' audio is the lead stem
     fallback_frames: Any = None
+    measured_midis: Any = None  # where the notes were measured, for the notes of a held tone
     notes_refit: bool = False  # whether the refit made the notes that are there now
     pitch_context_result: Any = None
     ran: list = field(default_factory=list)  # the names of the passes that ran, in order
@@ -96,6 +98,8 @@ def _split_at_pitch_changes(job: PostProcessing) -> None:
 def _correct_global_octave(job: PostProcessing) -> None:
     """Correct global octave shift (e.g. sub-harmonic detection)."""
     job.process_data.midi_segments = correct_global_octave(job.process_data.midi_segments)
+    # (for the octave consistency pass, see enforce_octave_consistency)
+    job.measured_midis = segment_midis(job.process_data.midi_segments)
 
 
 def _correct_octave_outliers(job: PostProcessing) -> None:
@@ -114,7 +118,8 @@ def _snap_octave_spikes(job: PostProcessing) -> None:
 
 def _octave_consistency(job: PostProcessing) -> None:
     """Per-note Viterbi octave assignment for a consistent melody line."""
-    job.process_data.midi_segments = enforce_octave_consistency(job.process_data.midi_segments)
+    job.process_data.midi_segments = enforce_octave_consistency(
+        job.process_data.midi_segments, measured=job.measured_midis)
 
 
 def _correct_vocal_center(job: PostProcessing) -> None:

@@ -195,6 +195,19 @@ class TestWholeJob:
         remote._remove_left_copies(str(tmp_path / "output"))
         assert kept.is_dir()
 
+    def test_a_marker_that_is_held_costs_no_song(self, pc, tmp_path, monkeypatch):
+        (tmp_path / "a.mp3").write_bytes(b"x")
+        unlink = Path.unlink
+
+        def held(path, missing_ok=False):
+            if path.name == ".incomplete":
+                raise PermissionError("held")
+            unlink(path, missing_ok)
+        monkeypatch.setattr(Path, "unlink", held)
+        monkeypatch.setattr(remote.time, "sleep", lambda seconds: None)
+        _convert("-i", str(tmp_path / "a.mp3"))
+        assert (tmp_path / "output" / "a" / "a.txt").is_file()
+
     def test_a_copy_that_was_cut_off_is_removed_later(self, tmp_path):
         old, new = tmp_path / ".ultrasinger-1", tmp_path / ".ultrasinger-2"
         for folder in (old, new):

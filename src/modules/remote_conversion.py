@@ -27,6 +27,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path, PurePosixPath
 from typing import IO, Any
 
@@ -547,30 +548,30 @@ def _receive_result(pc: PcConnection, log: LogPrinter, folder: Path) -> int:
             raise pc.lost()
 
 
-def _rename(folder: Path, target: str) -> None:
-    """Rename a folder; again for a moment when a program (a virus scanner on
-    Windows) still holds one of its new files."""
+def _tried_again(change: Callable[[], None]) -> None:
+    """Make a change to new files; again for a moment when a program (a virus
+    scanner on Windows) still holds one of them."""
     for wait in (0.2, 0.5, 1.0, 2.0):
         try:
-            os.rename(folder, target)
-            return
+            return change()
         except PermissionError:
             time.sleep(wait)
-    os.rename(folder, target)
+    return change()
 
 
 def _put_in_place(received: Path, output_folder: str) -> None:
     """Move the finished song folder into the output folder, never over one that is there.
     A song that cannot be moved stays in ``received``: the PC no longer has it."""
-    (received / _INCOMPLETE).unlink(missing_ok=True)
-    songs = sorted(received.iterdir()) if received.is_dir() else []
+    with contextlib.suppress(OSError):
+        _tried_again(lambda: (received / _INCOMPLETE).unlink(missing_ok=True))
+    songs = sorted(entry for entry in received.iterdir() if entry.is_dir()) if received.is_dir() else []
     if not songs:
         raise _error("the PC finished without a song folder")
     for song in songs:
         wanted = os.path.join(output_folder, song.name)
         target = get_unused_song_output_dir(wanted)
         try:
-            _rename(song, target)
+            _tried_again(partial(os.rename, song, target))
         except OSError as error:
             raise _error(f"the finished song could not be moved to {blue_highlighted(target)} ({error}). "
                          f"It is in {blue_highlighted(str(song))}") from error
@@ -580,7 +581,7 @@ def _put_in_place(received: Path, output_folder: str) -> None:
             _note(f"{blue_highlighted(wanted)} is there already")
             _print(f"{ULTRASINGER_HEAD} Creating output folder. -> {target}\n")
         _print(f"{ULTRASINGER_HEAD} Song folder: {blue_highlighted(target)}\n")
-    received.rmdir()
+    shutil.rmtree(received, ignore_errors=True)
 
 
 def _signal_name(number: int) -> str:
@@ -624,7 +625,7 @@ def convert_on_pc(argv: list[str], settings, input_is_link: bool) -> None:
     with _cleaning_up_when_ended(), PcConnection(host, settings.remote_folder) as pc:
         check_pc(pc.hello, host, settings.APP_VERSION,
                  needs_gpu=not (settings.force_cpu or settings.remote_ignore_gpu_use))
-        received = None
+        received, complete = None, False
         try:
             os.makedirs(output_folder, exist_ok=True)
             _remove_left_copies(output_folder)
@@ -645,9 +646,10 @@ def convert_on_pc(argv: list[str], settings, input_is_link: bool) -> None:
                              + (": most likely the PC ran out of memory" if exit_code == -9 else ""))
             if exit_code:
                 raise UltraSingerError(exit_code=exit_code)
+            complete = True
             _put_in_place(received, output_folder)
         except OSError as error:
             raise _error(f"the song could not be converted on {blue_highlighted(host)}: {error}") from error
         finally:
-            if received is not None and (received / _INCOMPLETE).exists():
+            if received is not None and not complete:
                 shutil.rmtree(received, ignore_errors=True)

@@ -193,6 +193,7 @@ class TestWholeJob:
             _wait(lambda: note.exists() and len(note.read_text().split()) == 3)
             child, conversion, folder = note.read_text().split()
             assert Path(folder).is_dir()
+            assert list((tmp_path / "out").iterdir()) == []  # nor on the laptop, however it ends
             laptop.send_signal(sent)
             laptop.wait(timeout=10)
             _wait(lambda: not Path(folder).exists())

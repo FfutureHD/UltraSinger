@@ -1706,7 +1706,7 @@ one language are unchanged.
 
 ### N8a · The conversion on another PC, over SSH
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** S2, C7, N6a
 - **Areas:** `src/modules/remote_conversion.py` (new), `src/modules/remote_conversion_host.py` (new), `src/UltraSinger.py`, `src/Settings.py`, `src/modules/options.py`, `src/modules/errors.py`, `pytest/modules/test_remote_conversion.py` (new), `pytest/modules/test_options.py`, `docs/remote-conversion.md` (new), `docs/cli-reference.md`, `README.md`
 - **Changes charts:** no — without the option nothing changes; with it the chart is the one the PC writes

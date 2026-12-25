@@ -15,12 +15,12 @@ from __future__ import annotations
 import json
 import os
 import re
+import secrets
 import shlex
 import shutil
 import struct
 import subprocess
 import sys
-import tempfile
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -526,7 +526,7 @@ def _receive_result(pc: PcConnection, log: LogPrinter, folder: Path) -> int:
 
 def _put_in_place(received: Path, output_folder: str) -> None:
     """Move the finished song folder into the output folder, never over one that is there."""
-    songs = sorted(received.iterdir())
+    songs = sorted(received.iterdir()) if received.is_dir() else []
     if not songs:
         raise _error("the PC finished without a song folder")
     for song in songs:
@@ -571,8 +571,9 @@ def convert_on_pc(argv: list[str], settings, input_is_link: bool) -> None:
                 while True:  # the PC gave up: its last frame says why
                     pc.read()
             pc.keep_alive()
-            # In the output folder, so that the finished folder is only renamed
-            received = Path(tempfile.mkdtemp(prefix=".ultrasinger-", dir=output_folder))
+            # In the output folder, so that the finished folder is only renamed; made with the
+            # first file, as the GUI's cancel leaves no time to remove it
+            received = Path(output_folder, f".ultrasinger-{secrets.token_hex(4)}")
             exit_code = _receive_result(pc, LogPrinter(job_folder, job.shown), received)
             if exit_code:
                 # (a negative code is the signal that ended it)

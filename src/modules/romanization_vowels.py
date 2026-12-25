@@ -43,7 +43,8 @@ _SEMIVOWELS = {"v": "ou", "w": "ou", "y": "ie"}
 
 def has_these_letters(text: str) -> bool:
     """Whether ``text`` has a letter of a script whose vowels are added."""
-    return any(c.isalpha() and unicodedata.name(c, "").split(" ")[0] in SCRIPTS for c in text)
+    # (the tatweel only stretches a word: no letter)
+    return any(c.isalpha() and c != "\u0640" and unicodedata.name(c, "").split(" ")[0] in SCRIPTS for c in text)
 
 
 def vowel_of(phoneme: str) -> str | None:
@@ -88,7 +89,8 @@ def with_vowels(written: str, heard: list[str], semivowels: bool = False) -> str
     ayin are "'") gets one too. A note with nothing written gets the first vowel
     heard."""
     core = written.strip()
-    if core and not semivowels and not any(c.isalpha() for c in core):
+    mark = semivowels and set(core) <= {"'", "`"}  # alef, ayin
+    if core and not mark and not any(c.isalpha() for c in core):
         return written
     lead = written[:len(written) - len(written.lstrip())]
     trail = written[len(lead) + len(core):]

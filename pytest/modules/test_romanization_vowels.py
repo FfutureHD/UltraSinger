@@ -59,6 +59,11 @@ class TestNoVowelIsDropped(unittest.TestCase):
                                      ("mr br", ["m", "ɾ", "a", "b", "ɾ"], "mra br")):
             self.assertEqual(rv.with_vowels(written, heard, True), want, written)
 
+    def test_a_placeholder_gets_none(self):
+        self.assertEqual(rv.with_vowels("~", ["a"], True), "~")
+        self.assertEqual(rv.with_vowels(" ", ["a"], False), " a")
+        self.assertEqual(rv.vowel_texts(["سل", "\u0640"], ["sl", "~"], [["s", "a", "l"], ["a"]])[1], "~")
+
     def test_a_note_of_alef_or_ayin_alone_gets_its_vowel(self):
         self.assertEqual(rv.vowel_texts(["ע"], ["'"], [["a"]]), ["'a"])
 

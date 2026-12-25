@@ -1079,7 +1079,8 @@ forks, 2026-12-25):
   soundfile, as torchaudio needs torchcodec for it now. The installers pick a
   ROCm build for AMD GPUs on Linux (Whisper then runs on the CPU) and the CUDA
   12.6 build for NVIDIA GPUs older than compute capability 7.5; the updaters
-  keep the build that was installed.
+  keep the build that was installed, but for a CUDA build that has no kernels
+  for the GPU, which moves to the other one.
 - #245 makes the shell scripts executable in git, with a test.
 - #246 adds a word alignment model trained further on singing
   (`--singing_aligner_model`, `--disable_singing_aligner`,
@@ -1103,7 +1104,10 @@ The step:
   merged by hand. This fork's own dependencies are checked against PyTorch
   2.11, and the environment of `shell.nix` runs the suite.
 - `tools/remote_benchmark.py`, its test and `docs/chart-benchmark.md` name
-  torch 2.8 and its `cu128` index; both follow the new version. The first sync
+  torch 2.8 with the `cu128` index: the version changes, the index stays. V1's
+  text calls `--pitch_context` opt-in: it is corrected when V1 is still open
+  (the model stays opt-in, and V1's benchmark names the option on both sides).
+  The first sync
   on the GPU PC downloads the new packages: said when asking for the run.
 - The chart benchmark of the branch against the newest baseline, on the full
   set on the GPU PC (CLAUDE.md, "Chart gate"), without any model, so it
@@ -1819,7 +1823,7 @@ chart gate).
 
 - **Status:** todo
 - **Depends on:** V1, U14
-- **Areas:** `docs/singing-aligner.md`
+- **Areas:** `tools/chart_benchmark.py`, `pytest/tools/test_chart_benchmark.py`, `docs/chart-benchmark.md`, `docs/singing-aligner.md`
 - **Changes charts:** no — the models are opt-in (`--singing_aligner_model`); the defaults and the C1 copies stay as they are
 - **Needs the owner:** agrees to every session on the GPU PC (what runs, about how long, which folder; CLAUDE.md, "Benchmarks are asked for"); decides whether he uses the models after the benchmark
 
@@ -1839,8 +1843,12 @@ model for English and one for German (2026-12-25).
   language: when the pool has fewer in German, the owner decides.
 - The pool excludes the benchmark songs (V1's name check).
 - The benchmark on the full set against the newest baseline, with and without
-  the models on the same code, overall and by language (the word starts and
-  the words far off decide); the overall numbers go into the pull request.
+  the models on the same code; the overall numbers go into the pull request.
+  The word starts decide (`word_start_100_pct`, `word_start_250_pct`) and the
+  words more than 1 s off, a metric the benchmark does not have yet, overall
+  and by the language of the reference chart (`#LANGUAGE`, else the one the
+  conversion found), a split it does not have either: both are added here,
+  with tests. A language with few songs in the full set says how many.
 - The model files stay outside the repository, on the GPU PC in the folder the
   owner names. The base model of English has the MIT licence, that of German
   CC BY-NC 4.0: a model trained from it is not for commercial use either.

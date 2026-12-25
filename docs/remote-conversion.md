@@ -41,16 +41,18 @@ awake.
   the files it names that lie in its folder; the files and folders of `--lyrics_file`, `--lyrics_sources_dir` (also
   [your lyrics sources](lyrics.md) in `~/.ultrasinger/lyrics_sources`), `--cookiefile`, `--segmentation_model`,
   `--pitch_context_model`, `--chart_confidence_model` and `--whisper_align_model`; the names of the folders in the
-  output folder; your API keys, never on a command line. Lyrics sources are programs, which then run on the PC; when the laptop has none, those of
-  the PC are asked.
+  output folder; your API keys, never on a command line. Lyrics sources are programs, which then run on the PC; when
+  the laptop has none, those of the PC are asked.
 - **Links** are downloaded by the PC, over its internet connection. For full quality a PO-token provider has to run
   there (see [Run the GUI](gui.md)), or give `--yt_po_token`.
 - **Of the PC itself:** FFmpeg and MuseScore (`--ffmpeg` and `--musescore_path` are not used) and its cache of models.
   The intermediate files lie in the job's folder there, so `--cache_folder` is not used either.
   The programs have to be found by a command that SSH runs: check with `ssh me@my-pc ffmpeg -version`,
-  and for links also the JavaScript runtime of yt-dlp (`deno` or `node`).
+  and for links also `deno`, the JavaScript runtime of yt-dlp (`ssh me@my-pc deno --version`).
 - **Back:** the song folder. When the output folder has one of that name, the new one is called `Artist - Title (1)`,
   as always. Of a conversion that fails, nothing is kept; the console says why it failed.
+  A finished song that cannot be moved into place stays in a `.ultrasinger-…` folder of the output folder, which
+  the message names.
 
 Everything of a job lies in a folder of its own on the PC (`~/.cache/ultrasinger/remote`) and is removed at its end.
 When you cancel, or the connection is gone for a minute, the PC stops the conversion and removes the folder. Such a

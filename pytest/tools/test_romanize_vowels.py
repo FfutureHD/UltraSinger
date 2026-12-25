@@ -15,6 +15,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 
 import romanize_vowels as rv  # noqa: E402
+from modules import romanization_vowels  # noqa: E402
 
 
 class TestWithVowels:
@@ -38,9 +39,9 @@ class TestWithVowels:
         assert rv.with_vowels("~", ["a"]) == "~"
 
     def test_vowel_phonemes(self):
-        assert rv.vowel_of("aː") == "a"
-        assert rv.vowel_of("aɪ") == "ai"
-        assert rv.vowel_of("m") is None
+        assert romanization_vowels.vowel_of("aː") == "a"
+        assert romanization_vowels.vowel_of("aɪ") == "ai"
+        assert romanization_vowels.vowel_of("m") is None
 
 
 class TestFromRomanized:
@@ -54,7 +55,7 @@ class TestFromRomanized:
 
 class TestNotes:
     def test_a_sound_goes_to_its_note_or_the_near_one(self):
-        heard = rv.heard_by_note([(0, 1), (2, 3)], [(0.5, "m"), (1.9, "a"), (1.5, "x")])
+        heard = romanization_vowels.heard_by_note([(0, 1), (2, 3)], [(0.5, "m"), (1.9, "a"), (1.5, "x")])
         assert heard == [["m"], ["a"]]
 
     def test_a_held_note_gives_its_vowel_to_the_note_before(self):
@@ -65,7 +66,7 @@ class TestNotes:
     def test_decoding_drops_repeats_and_blanks(self):
         vocab = {"<pad>": 0, "m": 1, "a": 2}
         log_probs = np.eye(3)[[1, 1, 0, 1, 2, 2]]
-        assert rv.decode(log_probs, vocab) == [(0, "m"), (3, "m"), (4, "a")]
+        assert romanization_vowels.decode(log_probs, vocab) == [(0, "m"), (3, "m"), (4, "a")]
 
     def test_the_distance_to_a_reference(self):
         assert rv.distance("mr", "mar") == 1

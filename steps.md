@@ -1522,7 +1522,7 @@ choice follows it, and the suite passes.
 
 ### N5f · Arabic and Hebrew with their vowels, from the audio's phonemes
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** N5d
 - **Areas:** `src/modules/romanization.py`, `src/modules/Speech_Recognition/phoneme_word_starts.py`, `pytest/modules/test_romanization.py`, `docs/experimental-features.md`, and for a new option: `src/modules/options.py`, `src/Settings.py`, `src/UltraSinger.py`, `src/gui/settings_tab.py`, `src/gui/config.py`, `src/gui/ultrasinger_runner.py`, `docs/cli-reference.md`
 - **Changes charts:** no

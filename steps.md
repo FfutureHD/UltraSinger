@@ -92,6 +92,8 @@ flowchart LR
   S5 --> U6 --> U12
   T6 --> U12
   V1 --> V2a --> V2b
+  U13 --> U14 --> V3
+  V1 --> V3
   S5 --> U12
   N5c --> T10 --> N1
   N5b --> T10
@@ -1060,6 +1062,62 @@ The step:
 Done when `7a8ddea` is an ancestor of `main`, the benchmark comparison and
 the owner's answer are in the pull request, and the full suite passes.
 
+### U14 · MrDix's PyTorch 2.11, AMD GPUs and singing aligner merged in
+
+- **Status:** todo
+- **Depends on:** U13
+- **Areas:** `pyproject.toml`, `uv.lock`, `Dockerfile`, `.gitignore`, `.github/workflows/main.yml`, `colab/UltraSinger.ipynb`, `container/docker.md`, `install/`, `run_on_linux.sh`, `src/UltraSinger.py`, `src/Settings.py`, `src/modules/options.py`, `src/modules/common_print.py`, `src/modules/init_interactive_mode.py`, `src/modules/conversion_cache.py`, `src/modules/repository.py`, `src/modules/post_processing.py`, `src/modules/lyrics_placement.py`, `src/modules/Audio/separation.py`, `src/modules/DeviceDetection/`, `src/modules/Speech_Recognition/`, `src/modules/Pitcher/`, `src/modules/Confidence/model.py`, `src/gui/`, `tools/train_singing_aligner.py`, `tools/remote_benchmark.py`, `pytest/`, `docs/`, `README.md`
+- **Changes charts:** yes — another PyTorch can move the numbers of every model a little; #246 changes nothing without a trained model
+- **Needs the owner:** agrees to the benchmark run on the GPU PC (CLAUDE.md, "Benchmarks are asked for"); decides on its comparison (the change of PyTorch itself has his yes, 2026-12-25)
+- **Model:** Opus — code of another fork
+
+MrDix merged #244 to #246 after #243 (taken in the owner's check of the
+forks, 2026-12-25):
+
+- #244 moves PyTorch from 2.8 to 2.11 (torchaudio 2.11, torchvision 0.26):
+  overrides against the pins of whisperx, and the Demucs stems written with
+  soundfile, as torchaudio needs torchcodec for it now. The installers pick a
+  ROCm build for AMD GPUs on Linux (Whisper then runs on the CPU) and the CUDA
+  12.6 build for NVIDIA GPUs older than compute capability 7.5; the updaters
+  keep the build that was installed, but for a CUDA build that has no kernels
+  for the GPU, which moves to the other one.
+- #245 makes the shell scripts executable in git, with a test.
+- #246 adds a word alignment model trained further on singing
+  (`--singing_aligner_model`, `--disable_singing_aligner`,
+  `tools/train_singing_aligner.py`, a training window in the GUI,
+  `docs/singing-aligner.md`), and turns `--pitch_context` from `off` to
+  `balanced`. Both do nothing without their models, and none is shipped.
+
+The step:
+
+- MrDix's `main` up to #246 (`21ebb43`) merged into the branch in one merge,
+  as U13 (merged with `--merge`; a newer `origin/main` comes in with
+  `git merge`). A pull request he merges after it is not merged here, nor
+  reverted.
+- A trial merge on U13's branch of 2026-12-25 conflicts in `main.yml`,
+  `README.md`, `UltraSinger.py`, `common_print.py`, `ultrasinger_runner.py`,
+  `Confidence/model.py`, `uv.lock` and two tests. The new options and the new
+  default go into the option table (`options.py`), `docs/cli-reference.md` and
+  the GUI; his README text into the pages under `docs/`; `run()`'s parts to
+  where they live here. MrDix's module and function names are kept.
+- `uv.lock` is locked again with the pinned uv (CLAUDE.md, "Environment"), not
+  merged by hand. This fork's own dependencies are checked against PyTorch
+  2.11, and the environment of `shell.nix` runs the suite.
+- `tools/remote_benchmark.py`, its test and `docs/chart-benchmark.md` name
+  torch 2.8 with the `cu128` index: the version changes, the index stays. V1's
+  text calls `--pitch_context` opt-in: it is corrected if V1 is still open
+  (the model stays opt-in, and V1's benchmark names the option on both sides).
+  The first sync
+  on the GPU PC downloads the new packages: said when asking for the run.
+- The chart benchmark of the branch against the newest baseline, on the full
+  set on the GPU PC (CLAUDE.md, "Chart gate"), without any model, so it
+  measures PyTorch. The owner decides on its comparison; a decline of #244
+  still merges `21ebb43` and reverts it in the same pull request, as U7 says.
+  When the numbers move, a new baseline of `main` follows the merge.
+
+Done when `21ebb43` is an ancestor of `main`, the benchmark comparison and the
+owner's answer are in the pull request, and the full suite passes.
+
 ### U3 · A silence split keeps the word whole (upstream #338)
 
 - **Status:** done
@@ -1760,6 +1818,47 @@ Done when the model is trained and scored, its page holds the recipe and
 the numbers, and the owner has them to decide whether the segmentation and
 the confidence model become their own defaults (a step of its own, with the
 chart gate).
+
+### V3 · Word alignment models trained on singing, English and German
+
+- **Status:** todo
+- **Depends on:** V1, U14
+- **Areas:** `tools/chart_benchmark.py`, `pytest/tools/test_chart_benchmark.py`, `docs/chart-benchmark.md`, `docs/singing-aligner.md`
+- **Changes charts:** no — the models are opt-in (`--singing_aligner_model`); the defaults and the C1 copies stay as they are
+- **Needs the owner:** agrees to every session on the GPU PC (what runs, about how long, which folder; CLAUDE.md, "Benchmarks are asked for"); decides whether he uses the models after the benchmark
+
+The word times come from an alignment model trained on read speech. MrDix's
+#246 (U14) trains it further on the words of hand-made charts; on his 100
+benchmark songs the word starts within 0.1 s of the chart went from 85.3 % to
+88.2 %, and the words more than 1 s off from 2.4 % to 1.1 %. The owner wants a
+model for English and one for German (2026-12-25).
+
+- The training uses the work folder of V1's extract. The extract keeps no
+  vocals, so they are separated once more and stored (20-40 s and about 4 MB
+  per song: 7-14 hours and about 5 GB for the whole pool, less for the songs
+  of the two languages; the disk quota is checked first). It continues where
+  it stopped.
+- `tools/train_singing_aligner.py --language en`, then `de` (MrDix gives 5 to
+  15 minutes each on a GPU with 12 GB). It refuses fewer than 100 songs of a
+  language: when the pool has fewer in German, the owner decides.
+- The pool excludes the benchmark songs (V1's name check).
+- The benchmark on the full set against the newest baseline, with and without
+  the models on the same code; the overall numbers go into the pull request.
+  The word starts decide (`word_start_100_pct`, `word_start_250_pct`) and the
+  words more than 1 s off, a metric the benchmark does not have yet, overall
+  and by the language of the reference chart (`#LANGUAGE`, else the one the
+  conversion found; its spellings, such as "Deutsch", read as one), a split it
+  does not have either: both are added here,
+  with tests. A language with few songs in the full set says how many.
+- The model files stay outside the repository, on the GPU PC in the folder the
+  owner names. The base model of English has the MIT licence, that of German
+  CC BY-NC 4.0: a model trained from it is not for commercial use either.
+- The recipe and the numbers go into `docs/singing-aligner.md`, never song
+  names.
+
+Done when both models are trained (or the owner has decided about German) and
+benchmarked, the page holds the recipe and the numbers, and the owner has the
+comparison.
 
 ---
 

@@ -1611,10 +1611,11 @@ A song has one language today: `--language`, or one detected for the whole
 song. The transcription, the word alignment, the syllable splitting, the
 check of synced lyrics, the phoneme word starts and the chart's `#LANGUAGE`
 all use it, so the lines of another language are likely read and timed worse.
-Convert a few mixed songs (the owner's example: a Persian song that is largely
-English; also two languages in Latin letters, and two scripts) and measure,
+Convert a few mixed songs (such as the library's "One day", tagged Persian and
+largely English; also two languages in Latin letters, and two scripts) and measure,
 line by line against the reference, what each step gets wrong in the other
-language: words, word starts, syllable splits, and what `--romanize` writes.
+language: words, word starts, syllable splits, which synced lyrics are
+rejected, what `#LANGUAGE` should say, and what `--romanize` writes.
 
 Done when the numbers per step are in the pull request and `steps.md` says
 what N7b does about each, the step that loses most first.
@@ -1623,14 +1624,19 @@ what N7b does about each, the step that loses most first.
 
 - **Status:** todo
 - **Depends on:** N7a
-- **Areas:** `src/modules/lyrics_placement.py`, `src/modules/Speech_Recognition/`, `src/modules/romanization.py`, `src/UltraSinger.py`, `pytest/`, `docs/experimental-features.md`, and for a new option: `src/modules/options.py`, `src/Settings.py`, `src/gui/settings_tab.py`, `src/gui/config.py`, `src/gui/ultrasinger_runner.py`, `docs/cli-reference.md`
+- **Areas:** `src/modules/lyrics_placement.py`, `src/modules/Speech_Recognition/`, `src/modules/romanization.py`, `src/modules/Segmentation/`, `src/modules/Refinement/ptakf_refit.py`, `src/modules/post_processing.py`, `src/modules/Ultrastar/`, `src/UltraSinger.py`, `pytest/`, `docs/experimental-features.md`, and for a new option: `src/modules/options.py`, `src/Settings.py`, `src/gui/settings_tab.py`, `src/gui/config.py`, `src/gui/ultrasinger_runner.py`, `docs/cli-reference.md`
 - **Changes charts:** yes — for songs of more than one language; a song of one language stays byte-identical
 - **Needs the owner:** whether the languages are found by themselves or named by the user; a new model or dependency, if one is wanted (CLAUDE.md, "Dependencies"); every benchmark run
 
-Every step that depends on the language takes it line by line (or finer,
+The owner (2026-12-25) wants each step of the program not to get confused by
+several languages and still to work well. So every step that depends on the language takes it line by line (or finer,
 where N7a finds that lines mix too) in place of one for the song, so none of
 them is confused by a second language. As N7a's numbers say; a part that does
-not pay is left out, and one too large becomes a step of its own.
+not pay is left out only with the owner's yes, and one too large becomes a
+step of its own. `#LANGUAGE` is one header for the whole chart.
+
+Done when the mixed songs of N7a score better than its numbers, and songs of
+one language are unchanged.
 
 ---
 

@@ -120,6 +120,7 @@ files = [
     "src/modules/progress.py",
     "src/modules/romanization.py",
     "tools/dataset_to_ultrastar.py",
+    "tools/duet_benchmark.py",
     "tools/remote_benchmark.py",
 ]
 

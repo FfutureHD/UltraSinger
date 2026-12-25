@@ -34,7 +34,7 @@ nix-shell --run "ultrasinger-env -c 'uv run pytest --import-mode=append -q pytes
 `nix-shell` alone opens an interactive shell in the environment, where the
 commands need no wrapper. The first start builds the environment (a few
 minutes); later ones are instant. `gh` is in it, and a `gh auth login` outside
-it is kept. The full suite on main: 5094 passed, 28 skipped (Windows-only and manual tests), about 5 minutes.
+it is kept. The full suite takes about 5 minutes; the skipped tests are Windows-only or manual.
 
 `uv.lock` is in the format of uv 0.12.24, the uv of CI and the install
 scripts. A change of dependencies locks with it
@@ -156,9 +156,10 @@ finish goes back with `forks --release "<why>"`.
 - **Every change has tests**, in the folder of `pytest/` that mirrors the
   code. Tests never touch the user's settings (`conftest.py` makes sure of it;
   keep it so).
-- **Every user-visible change is documented**: the option in the README (or
-  its `docs/` page after T4), in the CLI help (`common_print.py`), in the GUI
-  settings with a tooltip when the GUI has the option.
+- **Every user-visible change is documented**: the option in the README or its
+  `docs/` page (`docs/cli-reference.md` lists the options), in the CLI help
+  (the option table, `src/modules/options.py`), in the GUI settings with a
+  tooltip when the GUI has the option.
 - **Upstream stays portable.** Keep module and function names where you can;
   code that moves keeps its old name importable from its old place. No
   formatting-only changes of existing code.

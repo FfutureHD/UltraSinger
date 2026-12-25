@@ -15,7 +15,7 @@ step is claimed, worked on, reviewed and merged.
   claim a step while another claimed step changes the same files, until the
   two agents have written to each other.
 - **Changes charts:** `no` — the charts UltraSinger writes must stay the
-  same, byte for byte (C1 tests this once it is done). `yes` — the step needs
+  same, byte for byte (`pytest/test_chart_regression.py`). `yes` — the step needs
   a benchmark before it is merged (CLAUDE.md, "Chart gate").
 - **Needs the owner:** what only the owner of the project can do or decide.
   Ask in a question dialogue (CLAUDE.md, "Asking the owner").

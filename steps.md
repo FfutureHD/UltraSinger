@@ -1105,7 +1105,7 @@ The step:
   2.11, and the environment of `shell.nix` runs the suite.
 - `tools/remote_benchmark.py`, its test and `docs/chart-benchmark.md` name
   torch 2.8 with the `cu128` index: the version changes, the index stays. V1's
-  text calls `--pitch_context` opt-in: it is corrected when V1 is still open
+  text calls `--pitch_context` opt-in: it is corrected if V1 is still open
   (the model stays opt-in, and V1's benchmark names the option on both sides).
   The first sync
   on the GPU PC downloads the new packages: said when asking for the run.
@@ -1847,7 +1847,8 @@ model for English and one for German (2026-12-25).
   The word starts decide (`word_start_100_pct`, `word_start_250_pct`) and the
   words more than 1 s off, a metric the benchmark does not have yet, overall
   and by the language of the reference chart (`#LANGUAGE`, else the one the
-  conversion found), a split it does not have either: both are added here,
+  conversion found; its spellings, such as "Deutsch", read as one), a split it
+  does not have either: both are added here,
   with tests. A language with few songs in the full set says how many.
 - The model files stay outside the repository, on the GPU PC in the folder the
   owner names. The base model of English has the MIT licence, that of German

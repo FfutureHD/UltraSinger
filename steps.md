@@ -58,6 +58,8 @@ flowchart LR
   C4 --> N2c
   S3 --> N2c
   N2c --> N2d
+  C3 --> N7a
+  N5d --> N7a --> N7b
   C3 --> N3
   S3 --> N3
   U8 --> N3
@@ -1596,6 +1598,39 @@ choice is kept with the queue item (`QueueItem`, the queue file) and goes to
 the CLI as `-i <video> --streaming_url <link>`. When no candidate fits, it
 asks for a local file at once and keeps the link for its metadata. The
 README's part on the GUI says so.
+
+### N7a · Songs in more than one language: what goes wrong
+
+- **Status:** todo
+- **Depends on:** C3, N5d
+- **Areas:** `tools/chart_benchmark.py`, `tools/compare_ultrastar.py`, `docs/experimental-features.md`
+- **Changes charts:** no
+- **Needs the owner:** which songs of the library to use (kept outside the repository; ask before any check of it) and every benchmark run (CLAUDE.md, "Benchmarks are asked for")
+
+A song has one language today: `--language`, or one detected for the whole
+song. The transcription, the word alignment, the syllable splitting, the
+check of synced lyrics, the phoneme word starts and the chart's `#LANGUAGE`
+all use it, so the lines of another language are likely read and timed worse.
+Convert a few mixed songs (the owner's example: a Persian song that is largely
+English; also two languages in Latin letters, and two scripts) and measure,
+line by line against the reference, what each step gets wrong in the other
+language: words, word starts, syllable splits, and what `--romanize` writes.
+
+Done when the numbers per step are in the pull request and `steps.md` says
+what N7b does about each, the step that loses most first.
+
+### N7b · Each line of a mixed song in its own language
+
+- **Status:** todo
+- **Depends on:** N7a
+- **Areas:** `src/modules/lyrics_placement.py`, `src/modules/Speech_Recognition/`, `src/modules/romanization.py`, `src/UltraSinger.py`, `pytest/`, `docs/experimental-features.md`, and for a new option: `src/modules/options.py`, `src/Settings.py`, `src/gui/settings_tab.py`, `src/gui/config.py`, `src/gui/ultrasinger_runner.py`, `docs/cli-reference.md`
+- **Changes charts:** yes — for songs of more than one language; a song of one language stays byte-identical
+- **Needs the owner:** whether the languages are found by themselves or named by the user; a new model or dependency, if one is wanted (CLAUDE.md, "Dependencies"); every benchmark run
+
+Every step that depends on the language takes it line by line (or finer,
+where N7a finds that lines mix too) in place of one for the song, so none of
+them is confused by a second language. As N7a's numbers say; a part that does
+not pay is left out, and one too large becomes a step of its own.
 
 ---
 

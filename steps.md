@@ -101,6 +101,9 @@ flowchart LR
   N5b --> N5e
   T10 --> N5e
   N5d --> N5f
+  S2 --> N8a --> N8b
+  C7 --> N8a
+  N6a --> N8a
 ```
 
 T4 depends on nothing; it runs alone (see the step).
@@ -1696,6 +1699,84 @@ step of its own. `#LANGUAGE` is one header for the whole chart.
 Done when the mixed songs of N7a score better than its numbers, and songs of
 one language are unchanged.
 
+### N8a · The conversion on another PC, over SSH
+
+- **Status:** todo
+- **Depends on:** S2, C7, N6a
+- **Areas:** `src/modules/remote_conversion.py` (new), `src/UltraSinger.py`, `src/Settings.py`, `src/modules/options.py`, `src/modules/errors.py`, `pytest/modules/test_remote_conversion.py` (new), `pytest/modules/test_options.py`, `docs/remote-conversion.md` (new), `docs/cli-reference.md`, `README.md`
+- **Changes charts:** no — without the option nothing changes; with it the chart is the one the PC writes
+- **Needs the owner:** agrees to the SSH sessions of the test on the GPU PC, and to an UltraSinger installed there in a folder of its own (never `~/UltraSinger-bench/repo`, which the benchmark tool resets)
+
+For a laptop without a capable GPU (owner, 2026-12-25: SSH, no server of our
+own): `--remote_host <user@host>` runs the whole conversion in the
+UltraSinger installed on that PC (`--remote_folder` says where) and brings
+only the finished song folder back. The PC runs Linux, the laptop any system.
+Not the remote speech-to-text (N3), which gets only the text from a service.
+
+- The system's `ssh` and `scp`: no new dependency, no `rsync` (Windows has
+  none). `BatchMode=yes`, so nothing waits for a password; the host key is
+  checked as always; a host that starts with `-` is refused.
+- One fixed command starts the PC's side. The arguments and the keys (also
+  those the CLI reads from its environment) go to it as data on stdin, never
+  in a command line. Its console lines come back as they are printed, so the
+  GUI's stages work; paths of the PC in them become those of the laptop, with
+  the final name of the song folder there (the GUI opens the folder they name).
+- Each job has a folder of its own on the PC, removed at its end. When the
+  connection ends (a cancel, a killed laptop process, a lost network, noticed
+  by a keepalive) the PC's side ends its whole process group and removes the
+  folder: the GUI may kill the CLI outright (on Windows it always does), so the
+  laptop's side cannot be relied on to do it.
+  A lost connection fails the song; taking it up again is not part of this.
+- A local input is uploaded under its own name (artist and title may come
+  from it), with the lyrics file next to it (`Song.lrc`, `Song.txt`:
+  `sidecar_lyrics`), an UltraStar `.txt` with the files it names. A link is
+  downloaded by the PC (the docs page says that for full quality a PO-token
+  provider has to run there); a file the GUI's browser has downloaded is a local input.
+- Every option that names a path is marked in the option table as uploaded
+  (`--lyrics_file`, `--lyrics_sources_dir`, `--cookiefile`,
+  `--segmentation_model`, `--pitch_context_model`, `--chart_confidence_model`,
+  and `--whisper_align_model` when it names a local folder), replaced (`-i`,
+  `-o`) or left to the PC (`--ffmpeg`, `--musescore_path`, `--cache_folder`);
+  a test fails for one without a mark. The laptop's default folder of lyrics
+  sources (`~/.ultrasinger/lyrics_sources`) is uploaded like a named one.
+  `--interactive` with `--remote_host` is a `UsageError`.
+- The result is copied into a temporary folder and moved into place when it
+  is complete; a song folder that is there already is treated as in a local
+  run.
+- An error of its own for each: PC offline, login refused, host key unknown,
+  no UltraSinger in the folder, another version than the laptop's (both are
+  named), and most of the GPU's memory in use (with a way to start anyway).
+- It starts before the requirements are checked and any model is loaded, and
+  its module imports no PyTorch, a first part of a light install
+  (`UltraSinger.py` itself imports the heavy modules at its top).
+
+Done when a song converted from the laptop gives the same chart as the same
+command run on the PC, a cancel leaves neither process nor job folder there,
+names with spaces and non-ASCII letters work, and the docs page says how to
+set up the PC.
+
+### N8b · The conversion on another PC in the GUI
+
+- **Status:** todo
+- **Depends on:** N8a
+- **Areas:** `src/gui/settings_tab.py`, `src/gui/config.py`, `src/gui/ultrasinger_runner.py`, `src/gui/queue_manager.py`, `src/gui/queue_file.py`, `src/modules/options.py`, `pytest/gui/`, `docs/gui.md`, `docs/remote-conversion.md`
+- **Changes charts:** no
+- **Needs the owner:** agrees to the SSH sessions of the test on the GPU PC
+
+A settings card "Convert on another PC" with a switch, the host and the
+folder, tooltips, and a button "Test connection" that runs in a worker thread
+and shows N8a's errors as they are; for a PC whose GPU is in use it offers
+N8a's way to start anyway. The per-song settings, which use the same form, do
+not show the card. The queue starts the local CLI as today,
+with `--remote_host`, so the console, the stages, the cancel and the finished
+song's folder keep working. The setting is for the whole queue, never for one
+song, and an imported queue file never sets it (`_GLOBAL_ONLY` in
+`queue_file.py`): it would send songs and keys to someone else's PC.
+
+Done when a queue with a local file and a link is converted on the PC from
+the GUI, one song cancelled in between, and the songs open from the queue
+like local ones.
+
 ---
 
 ## Track V — Models trained on the library
@@ -1867,6 +1948,9 @@ comparison.
 - **Shipped models.** The segmentation and pitch context models are trained
   on the user's own library. A model for everyone would be derived from
   community charts and their songs; it is no step until the owner decides.
+- **A light install for the laptop** (after N8a): without PyTorch and the
+  models, for a computer that only converts on another PC. It changes the
+  dependencies, so it is a question for the owner.
 - **Conversions inside the GUI process** instead of a subprocess: possible
   after C6.
 - **Ideas of rakuri255's open pull request #328** (not its code: one pull

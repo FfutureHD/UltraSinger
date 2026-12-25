@@ -339,6 +339,48 @@ is kept only in `<workdir>/songs.json`.
 
 ---
 
+## Songs in more than one language
+
+A conversion takes one language for the whole song. `tools/mixed_language_benchmark.py`
+shows what that costs the lines in another one:
+
+```commandline
+# charts whose lines are clearly in two languages (reads the charts only)
+uv run python tools/mixed_language_benchmark.py find D:/Songs
+
+# songs.json written by hand, as chart_benchmark's sample writes it, with "languages": ["fa", "en"] per song
+uv run python tools/mixed_language_benchmark.py label D:/MixedBench
+
+# one run as usual, one with each language set, then the numbers
+uv run python tools/chart_benchmark.py convert D:/MixedBench --label auto
+uv run python tools/chart_benchmark.py convert D:/MixedBench --label en --args="--language en"
+uv run python tools/mixed_language_benchmark.py score D:/MixedBench --labels auto en
+```
+
+`label` guesses the language of each line of the reference chart from its
+script and its function words and writes it to `mixed/<song>.txt` in the work
+directory. Check that file before scoring: `en?` is a guess, `fa+en` (by hand)
+a line that mixes both, `?` a line that is not counted. A corrected file is
+kept (`--again` writes it anew).
+
+`score` pools the lines in the language the conversion took (`#LANGUAGE` of its
+chart), those in another one and the mixed ones, and lists every song:
+
+| Column | Meaning |
+|---|---|
+| heard | words of the lines that the kept transcription has (`-`: none was made) |
+| in the chart | words of the lines that the generated chart has |
+| lines missing | lines without any word in the chart |
+| start 0.1 s, 0.25 s, over 1 s off | how far the words found start from the reference |
+| syllables | words with as many notes with text as in the reference |
+| romanized otherwise | notes `--romanize` writes otherwise in the song's language than in the line's own |
+
+Below the tables stand the share of the words in each language, how well the
+reference fits the singing, and what the conversion said: the lines aligned at
+their time, lyrics rejected for their language, the language of the syllable
+splitting, a missing alignment model. A run with the language set to that of
+the lines shows what they would gain. The report has song IDs only.
+
 ## Piano-roll images
 
 With `--plots`, every song gets game-like images in

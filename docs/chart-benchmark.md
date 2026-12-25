@@ -339,6 +339,22 @@ is kept only in `<workdir>/songs.json`.
 
 ---
 
+## Duets: the singer of each note
+
+The benchmark compares part n of a duet with part n of the reference, so a chart whose parts are swapped fails entirely. `tools/duet_benchmark.py` scores the share of the sung time that has the right part, whichever way round P1 and P2 are. It counts the time where the reference has one singer and the chart under test has a note, and reports how often the parts came out swapped, how many duets stayed one part and how many songs of one voice became a duet.
+
+Its `songs.json` is written by hand (`sample` leaves duets out): per song `id`, `folder`, `txt`, `media`, `audio` and `pitched_notes`, as `sample` writes them.
+
+```commandline
+# the duet charts of a run made with: convert WORKDIR --label duet --args "--duet"
+uv run python tools/duet_benchmark.py score WORKDIR --label duet
+
+# variants of the singer assignment, without converting a song
+uv run python tools/duet_benchmark.py try WORKDIR
+```
+
+`try` separates the vocals of each song once, diarizes them (pyannote, with a Hugging Face token) and labels the notes of the reference chart, or with `--notes LABEL` those of the charts of a run. The variants are the number of speakers, the clustering threshold, the shortest pause and turn, one singer per run of notes between rests, a speaker embedding per note, and the settings of the fallback without a token. Stems and turns are kept in `WORKDIR/duet/`, the table in `WORKDIR/duet/report.md`; `--variants` and `--only` limit a run, `--device cpu` runs it without a GPU.
+
 ## Piano-roll images
 
 With `--plots`, every song gets game-like images in

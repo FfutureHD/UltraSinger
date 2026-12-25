@@ -299,8 +299,19 @@ class TestComputeNoteForWord:
         assert _compute_note_for_word(1.0, 2.0, pd, note_before="A4") == "A4"
         (note,) = _split_word_at_pitch_changes("aah", 1.0, 2.0, pd, note_before="A4")
         assert note.note == "A4"
-        # a pitch of its own goes before it
+        # a pitch of its own is taken first
         assert _compute_note_for_word(1.0, 2.0, _make_pitched_data(base_freq=440.0), note_before="E4") == "A4"
+
+    @pytest.mark.parametrize("melisma_split", [True, False])
+    def test_found_lyrics_hand_on_the_note_before(self, melisma_split, capsys):
+        """The second word is screamed: all its frames are harmonics above the vocal range."""
+        pd = _make_pitched_data(base_freq=440.0)
+        for i, t in enumerate(pd.times):
+            if t >= 2.0:
+                pd.frequencies[i], pd.confidence[i] = 1950.0, 0.0
+        words = [{"word": "one", "start": 1.0, "end": 1.8}, {"word": "two", "start": 2.2, "end": 3.0}]
+        notes = aligner._notes_from_words(words, pd, None, melisma_split, 2.0, 80.0, "Test", "line breaks")
+        assert [(n.word.strip(), n.note) for n in notes] == [("one", "A4"), ("two", "A4")]
 
     def test_key_quantization(self):
         pd = _make_pitched_data(base_freq=440.0)  # A4

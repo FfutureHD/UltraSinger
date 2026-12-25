@@ -144,6 +144,10 @@ why it did nothing:
 - the model file was made for other features than this version computes
   (train a new one).
 
+A model trained before SwiftF0's frames outside C2 to C6 lost their confidence
+still loads, but songs with much singing there (screams above all) give it other
+values than those it was trained on: train a new one to rate them well.
+
 Without any segmentation model and without a chart confidence model, the step
 says nothing at all. Whatever happens inside it, the conversion goes on: an
 error is told as a warning, and the chart is the one that was written before

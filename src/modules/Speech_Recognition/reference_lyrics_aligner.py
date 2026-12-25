@@ -760,7 +760,7 @@ def _trim_word_to_voiced(
 
     if len(voiced_indices) == 0:
         # No voiced frames at all -- keep original boundaries so that
-        # the note still exists (pitch will fallback to C4).
+        # the note still exists (its pitch falls back to that of the note before).
         return word
 
     first_voiced = w_times[voiced_indices[0]]

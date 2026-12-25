@@ -229,6 +229,13 @@ def baseline_check_script(pc: Pc, set_name: str, baseline: str) -> str:
     return f'[ -f "{report}" ] || {{ echo "{missing}" >&2; exit 1; }}\n'
 
 
+def pitch_from_check_script(pc: Pc) -> str:
+    """The branch's own ``evaluate`` runs on the PC: one from before ``--pitch-from`` would fail after the
+    conversions."""
+    missing = "the branch has no evaluate --pitch-from: rebase it on main first"
+    return tool(pc, "evaluate", "--help") + f" | grep -e --pitch-from > /dev/null || {{ echo \"{missing}\" >&2; exit 1; }}\n"
+
+
 def names_check_script(pc: Pc, set_name: str, names_from: str) -> str:
     runs = pc.path("runs", set_name, "runs", names_from)
     missing = f"no runs of {names_from} on the PC to take the song names from (--lookup looks the songs up)"
@@ -308,6 +315,8 @@ def cmd_run(args) -> int:
     used = require_free_gpu(pc, args.max_gpu_used)
     print(f"GPU memory in use: {used:.0f}%", flush=True)
     pc.script(sync_script(pc, origin_url(), ref))
+    if baseline:
+        pc.script(pitch_from_check_script(pc))
     ids = pc.script(song_ids_script(pc, args.set, args.count), capture=True).split()
     if not ids or not all(re.fullmatch(r"song_[0-9]+", i) for i in ids):
         raise RemoteError(f"the {args.set} sample on the PC lists no usable song IDs: {ids[:3]}")

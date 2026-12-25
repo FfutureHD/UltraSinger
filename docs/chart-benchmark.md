@@ -226,10 +226,12 @@ so be measured against another track than the baseline, and `ref_fit_pct`,
 `oracle_pitch_pct`, the vocal hits and the offset of the reference would move
 for reasons other than the chart. `evaluate --pitch-from LABEL` measures the
 run against the pitch tracks of the runs of `LABEL` instead, which must be on
-the same songs; `remote_benchmark.py run` does so with its `--baseline`, whose
-own report is made with its own tracks. A song that `LABEL` has no pitch track
-of is measured against its own, and counted. The report's JSON names the label
-(`pitch_from`).
+the same songs; `remote_benchmark.py run` does so with its `--baseline`. A song
+that `LABEL` has no pitch track of is measured against its own, and counted;
+without any of its songs there `evaluate` stops. The report names the label.
+`compare` warns when two reports are not measured against the tracks of one
+label, as when the baseline's own report was made with `--pitch-from`: evaluate
+the baseline again without it first.
 
 Some charts are duets flattened into one track that list the second voice
 **after** the end of the song (the notes go on for about another song length

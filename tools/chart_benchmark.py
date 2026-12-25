@@ -1732,7 +1732,8 @@ def choices_differing(a: list[dict], b: list[dict]) -> int | None:
     return sum(ca[i] != cb[i] for i in both)
 
 
-def format_summary_md(label: str, summary: dict, rows: list[dict], conversions: list[dict] | None = None) -> str:
+def format_summary_md(label: str, summary: dict, rows: list[dict], conversions: list[dict] | None = None,
+                      pitch_from: str | None = None) -> str:
     lines = [f"# Chart benchmark: {label}", "",
              f"Reliable songs: {summary['songs_reliable']} of {summary['songs_total']} "
              f"(unreliable reference: {summary['songs_unreliable_reference']}, "
@@ -1743,6 +1744,10 @@ def format_summary_md(label: str, summary: dict, rows: list[dict], conversions: 
                      f"job{'s' if c.get('jobs') != 1 else ''} in {c.get('seconds')} s")
     if conversions:
         lines.append("")
+    if pitch_from:
+        own = sum(bool(r.get("own_pitch")) for r in rows)
+        lines += [f"Sung pitch: the pitch tracks of {pitch_from}"
+                  + (f" ({own} song{'s' if own != 1 else ''} without one: their own)" if own else ""), ""]
     counted = choice_counts(rows)
     if counted:
         lines += [counted, ""]
@@ -1755,6 +1760,12 @@ def format_summary_md(label: str, summary: dict, rows: list[dict], conversions: 
     for r in rows:
         lines.append(f"| {r['id']} | {r.get('status')} | " + " | ".join(str(r.get(c)) for c in cols) + " |")
     return "\n".join(lines) + "\n"
+
+
+def same_sung_pitch(a: dict, b: dict, label_a: str, label_b: str) -> bool:
+    """Whether two reports are measured against the pitch tracks of one label
+    (``evaluate --pitch-from``; without it, the report's own)."""
+    return (a.get("pitch_from") or label_a) == (b.get("pitch_from") or label_b)
 
 
 def compare_summaries(a: dict, b: dict) -> list[tuple[str, float | None, float | None, float | None]]:
@@ -2061,6 +2072,7 @@ def cmd_evaluate(args) -> int:
                                 **({"pitch_json": pitch_json} if pitch_json else {}))
             if pitch_from and pitch_json is None and row["status"] != "no_output":
                 own_pitch += 1
+                row["own_pitch"] = True
                 print(f"  {song['id']}: no pitch track in {pitch_from}, measured against its own", flush=True)
             # A failed conversion chose nothing: counted, it would differ from every other label
             if row["status"] != "no_output":
@@ -2070,19 +2082,20 @@ def cmd_evaluate(args) -> int:
         rows.append(row)
         print(f"{row['id']}: {row.get('status')} agreement={row.get(PRIMARY_METRIC)} "
               f"onset100={row.get('onset_hit_100_pct')} ref_fit={row.get('ref_fit_pct')}", flush=True)
+    measured = [r for r in rows if r.get("status") in ("ok", "unreliable_reference")]
+    if measured and all(r.get("own_pitch") for r in measured):
+        raise SystemExit(f"--pitch-from {pitch_from}: its runs have no pitch track of any of these songs")
     summary = summarize(rows)
     conversions = load_conversions(workdir / "runs" / label)
     out = _reports_dir(workdir, args.reports_dir)
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{label}.json").write_text(json.dumps({"label": label, "summary": summary, "songs": rows,
                                                    "conversions": conversions,
-                                                   **({"pitch_from": pitch_from} if pitch_from else {})}, indent=1), encoding="utf-8")
-    md = format_summary_md(label, summary, rows, conversions)
+                                                   **({"pitch_from": pitch_from} if pitch_from else {})},
+                                                  indent=1), encoding="utf-8")
+    md = format_summary_md(label, summary, rows, conversions, pitch_from)
     (out / f"{label}.md").write_text(md, encoding="utf-8")
     print(md)
-    if pitch_from:
-        print(f"sung pitch: the pitch tracks of {pitch_from}"
-              + (f" ({own_pitch} song{'s' if own_pitch != 1 else ''} without one: their own)" if own_pitch else ""))
     return 0
 
 
@@ -2112,6 +2125,9 @@ def cmd_compare(args) -> int:
     differing = choices_differing(a["songs"], b["songs"])
     if differing is not None:
         print(f"\nChoices by the GPU memory differ in {differing} songs")
+    if not same_sung_pitch(a, b, args.label_a, args.label_b):
+        print(f"\nWarning: {args.label_b} is not measured against the pitch tracks of {args.label_a} (evaluate "
+              f"--pitch-from): when the pitch detection differs, so do the numbers that measure the singing")
     pa = {r["id"]: r.get(args.metric) for r in a["songs"] if r.get("status") == "ok"}
     pb = {r["id"]: r.get(args.metric) for r in b["songs"] if r.get("status") == "ok"}
     common = sorted(set(pa) & set(pb))

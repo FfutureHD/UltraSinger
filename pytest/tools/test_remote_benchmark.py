@@ -264,10 +264,14 @@ def test_run_names_the_songs_as_the_baseline_did(tmp_path, monkeypatch, argv, na
 
 def test_run_measures_against_the_pitch_tracks_of_the_baseline(tmp_path, monkeypatch):
     def evaluate(*argv):
-        script = next(s for s in _run_with(tmp_path, monkeypatch, *argv) if "chart_benchmark.py evaluate" in s)
+        script = next(s for s in _run_with(tmp_path, monkeypatch, *argv) if "chart_benchmark.py evaluate" in s and "--label" in s)
         return next(line for line in script.splitlines() if "chart_benchmark.py evaluate" in line)
     assert "--pitch-from base" in evaluate("--baseline", "base", "--names-from", "older")
     assert "--pitch-from" not in evaluate("--names-from", "older")  # a new baseline: its own tracks
+    # an older branch, whose evaluate has no such option, is told before the conversions
+    scripts = _run_with(tmp_path, monkeypatch, "--baseline", "base")
+    check = next(i for i, s in enumerate(scripts) if "evaluate --help" in s and "exit 1" in s)
+    assert check < next(i for i, s in enumerate(scripts) if "chart_benchmark.py convert" in s)
 
 
 def test_cuda_install_script_picks_the_cu128_wheels_of_torch_2_8():

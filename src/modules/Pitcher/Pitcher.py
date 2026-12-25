@@ -9,11 +9,12 @@ from modules.Pitcher.pitched_data import PitchedData
 
 _swift_f0_detector = None
 
-# The range of a sung pitch, in Hz: C2 (65.4) to C6 (1046.5). SwiftF0 reports
-# pitches from 47 to 2094 Hz, but above C6 they are mostly harmonics that it
-# hears in screamed, distorted or breathy parts.
-VOCAL_FMIN = 65.0
-VOCAL_FMAX = 1050.0
+# The range of a sung pitch, in Hz: the frames whose nearest note is C2 (65.4) to
+# C6 (1046.5), so half a semitone beyond them, for a C6 sung sharp or with
+# vibrato. SwiftF0 reports pitches from 47 to 2094 Hz, but above C6 they are
+# mostly harmonics that it hears in screamed, distorted or breathy parts.
+VOCAL_FMIN = 65.406 * 2 ** (-0.5 / 12)
+VOCAL_FMAX = 1046.502 * 2 ** (0.5 / 12)
 # The name of its pitch tracks in the cache, with the range: tracks cached
 # before the range have a confidence outside it
 SWIFTF0_CACHE_NAME = "swiftf0_c2c6"

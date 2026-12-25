@@ -117,10 +117,11 @@ To disable (all words stay whole, with or without a model):
 UltraSinger supports two pitch detection backends:
 
 - **SwiftF0** (default): ONNX-based, CPU-only, fast and lightweight.
-  Detects pitch frequencies between 46.875 Hz (G1) and 2093.75 Hz (C7). Only those a voice sings, from C2 to C6
-  (65 to 1050 Hz), make notes: above, it mostly hears harmonics of screamed, distorted or breathy singing. A note
-  without any pitch in this range gets the pitch of the note before it.
-  UltraSinger uses 60 Hz and 400 Hz as detection range.
+  Detects pitch frequencies between 46.875 Hz (G1) and 2093.75 Hz (C7). Only those a voice sings, from C2 to C6,
+  make the notes of words: above, it mostly hears harmonics of screamed, distorted or breathy singing. A note
+  without any pitch in this range gets the pitch of the note before it (the first note of a song a C4). (The notes of a
+  [segmentation model](experimental-features.md#model-based-note-segmentation---segmentation_model) take their
+  pitches from the full range, which the model was trained on.)
 
 - **FCPE** (`--pitcher fcpe`): GPU-accelerated via [torchfcpe](https://github.com/CNChTu/FCPE).
   Produces more stable pitch contours with fewer outlier jumps (40-50% fewer pitch jumps >5 ST in benchmarks).

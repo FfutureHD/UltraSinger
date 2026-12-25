@@ -1430,6 +1430,17 @@ class TestEvaluateSong:
         out = capsys.readouterr().out
         assert "song_002: no pitch track in base" in out
         assert "the pitch tracks of base (1 song without one: their own)" in out
+        assert [bool(r.get("own_pitch")) for r in report["songs"]] == [False, True]
+        # compared with the label whose tracks it is measured against, or with another one
+        for label in ("base", "third"):
+            (reports / f"{label}.json").write_text(json.dumps({k: v for k, v in report.items() if k != "pitch_from"}),
+                                                   encoding="utf-8")
+            capsys.readouterr()
+            cb.main(["compare", str(work), label, "new", "--reports-dir", str(reports)])
+            assert ("is not measured against the pitch tracks" in capsys.readouterr().out) is (label == "third")
+        next((tmp_path / "base_song_001").glob("run/out/*/cache/*.json")).unlink()
+        with pytest.raises(SystemExit, match="no pitch track of any of these songs"):
+            cb.main([*argv, "--pitch-from", "base"])
         with pytest.raises(SystemExit, match="no runs of that label"):
             cb.main([*argv, "--pitch-from", "none"])
 

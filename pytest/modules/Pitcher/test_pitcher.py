@@ -77,15 +77,15 @@ class TestVocalRange(unittest.TestCase):
         import numpy as np
         from types import SimpleNamespace
         from unittest import mock
-        # C2 and C6 are in it; a harmonic at 1950 Hz and a hum at 50 Hz are not
-        frequencies = [440.0, 1950.0, 50.0, 65.41, 1046.5]
+        # C2 and C6 are in it, also 40 cents beyond (vibrato); C#6, B1, a harmonic at 1950 Hz and a hum at 50 Hz are not
+        frequencies = [440.0, 1950.0, 50.0, 65.41 * 2 ** (-0.4 / 12), 1046.5 * 2 ** (0.4 / 12), 61.74, 1108.7]
         detector = mock.Mock()
         detector.detect_from_array.return_value = SimpleNamespace(
-            timestamps=np.arange(5) * 0.016, pitch_hz=np.array(frequencies), confidence=np.full(5, 0.9))
+            timestamps=np.arange(7) * 0.016, pitch_hz=np.array(frequencies), confidence=np.full(7, 0.9))
         with mock.patch.object(test_subject, "_get_detector", return_value=detector):
             pitched_data = test_subject.get_pitch_with_swift_f0(np.zeros(1600, dtype=np.float32), 16000)
         self.assertEqual(frequencies, pitched_data.frequencies)
-        self.assertEqual([0.9, 0.0, 0.0, 0.9, 0.9], pitched_data.confidence)
+        self.assertEqual([0.9, 0.0, 0.0, 0.9, 0.9, 0.0, 0.0], pitched_data.confidence)
 
 
 if __name__ == "__main__":

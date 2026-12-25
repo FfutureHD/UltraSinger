@@ -1719,19 +1719,26 @@ Not the remote speech-to-text (N3), which gets only the text from a service.
 - One fixed command starts the PC's side. The arguments and the keys (also
   those the CLI reads from its environment) go to it as data on stdin, never
   in a command line. Its console lines come back as they are printed, so the
-  GUI's stages work; paths of the PC in them become those of the laptop.
+  GUI's stages work; paths of the PC in them become those of the laptop, with
+  the final name of the song folder there (the GUI opens the folder they name).
 - Each job has a folder of its own on the PC, removed at its end. When the
-  connection ends (a cancel, a killed laptop process, a lost network) the
-  PC's side ends its whole process group and removes the folder: the GUI
-  kills the CLI outright, so the laptop's side cannot be relied on to do it.
+  connection ends (a cancel, a killed laptop process, a lost network, noticed
+  by a keepalive) the PC's side ends its whole process group and removes the
+  folder: the GUI may kill the CLI outright (on Windows it always does), so the
+  laptop's side cannot be relied on to do it.
   A lost connection fails the song; taking it up again is not part of this.
 - A local input is uploaded under its own name (artist and title may come
-  from it), an UltraStar `.txt` with the files it names. A link is downloaded
-  by the PC; a file the GUI's browser has downloaded is a local input.
+  from it), with the lyrics file next to it (`Song.lrc`, `Song.txt`:
+  `sidecar_lyrics`), an UltraStar `.txt` with the files it names. A link is
+  downloaded by the PC (the docs page says that a PO-token provider has to run
+  there); a file the GUI's browser has downloaded is a local input.
 - Every option that names a path is marked in the option table as uploaded
-  (`--lyrics_file`, `--lyrics_sources_dir`, `--cookiefile`, the local model
-  files), replaced (`-i`, `-o`) or left to the PC (`--ffmpeg`,
-  `--musescore_path`, `--cache_folder`); a test fails for one without a mark.
+  (`--lyrics_file`, `--lyrics_sources_dir`, `--cookiefile`,
+  `--segmentation_model`, `--pitch_context_model`, `--chart_confidence_model`,
+  and `--whisper_align_model` when it names a local folder), replaced (`-i`,
+  `-o`) or left to the PC (`--ffmpeg`, `--musescore_path`, `--cache_folder`);
+  a test fails for one without a mark. The laptop's default folder of lyrics
+  sources (`~/.ultrasinger/lyrics_sources`) is uploaded like a named one.
   `--interactive` with `--remote_host` is a `UsageError`.
 - The result is copied into a temporary folder and moved into place when it
   is complete; a song folder that is there already is treated as in a local
@@ -1740,7 +1747,8 @@ Not the remote speech-to-text (N3), which gets only the text from a service.
   no UltraSinger in the folder, another version than the laptop's (both are
   named), and most of the GPU's memory in use (with a way to start anyway).
 - It starts before the requirements are checked and any model is loaded, and
-  its module imports no PyTorch, so a light install stays possible.
+  its module imports no PyTorch, a first part of a light install
+  (`UltraSinger.py` itself imports the heavy modules at its top).
 
 Done when a song converted from the laptop gives the same chart as the same
 command run on the PC, a cancel leaves neither process nor job folder there,
@@ -1757,7 +1765,9 @@ set up the PC.
 
 A settings card "Convert on another PC" with a switch, the host and the
 folder, tooltips, and a button "Test connection" that runs in a worker thread
-and shows N8a's errors as they are. The queue starts the local CLI as today,
+and shows N8a's errors as they are; for a PC whose GPU is in use it offers
+N8a's way to start anyway. The per-song settings, which use the same form, do
+not show the card. The queue starts the local CLI as today,
 with `--remote_host`, so the console, the stages, the cancel and the finished
 song's folder keep working. The setting is for the whole queue, never for one
 song, and an imported queue file never sets it (`_GLOBAL_ONLY` in

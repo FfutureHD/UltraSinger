@@ -56,6 +56,11 @@ class Settings:
     keep_cache = False  # Move the cache folder into the song folder at the end instead of deleting it
     cache_folder = None  # Folder for the cache folders of the conversions; None = the user's local cache folder
     interactive_mode = False
+    # Convert on another PC over SSH (modules/remote_conversion.py): where it is, the folder of
+    # UltraSinger there, and whether it converts while its GPU is in use
+    remote_host: str | None = None
+    remote_folder: str = "~/UltraSinger"
+    remote_ignore_gpu_use = False
     user_ffmpeg_path = ""
     quantize_to_key = True  # Quantize notes to the detected key of the song
     bpm_override = None  # Manual BPM override (float), skips auto-detection when set

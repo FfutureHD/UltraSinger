@@ -1708,7 +1708,7 @@ one language are unchanged.
 
 - **Status:** todo
 - **Depends on:** S2, C7, N6a
-- **Areas:** `src/modules/remote_conversion.py` (new), `src/UltraSinger.py`, `src/Settings.py`, `src/modules/options.py`, `src/modules/errors.py`, `pytest/modules/test_remote_conversion.py` (new), `pytest/modules/test_options.py`, `docs/remote-conversion.md` (new), `docs/cli-reference.md`, `README.md`
+- **Areas:** `src/modules/remote_conversion.py` (new), `src/modules/remote_conversion_host.py` (new), `src/UltraSinger.py`, `src/Settings.py`, `src/modules/options.py`, `src/modules/errors.py`, `pytest/modules/test_remote_conversion.py` (new), `pytest/modules/test_options.py`, `docs/remote-conversion.md` (new), `docs/cli-reference.md`, `README.md`
 - **Changes charts:** no — without the option nothing changes; with it the chart is the one the PC writes
 - **Needs the owner:** agrees to the SSH sessions of the test on the GPU PC, and to an UltraSinger installed there in a folder of its own (never `~/UltraSinger-bench/repo`, which the benchmark tool resets)
 
@@ -1718,8 +1718,9 @@ UltraSinger installed on that PC (`--remote_folder` says where) and brings
 only the finished song folder back. The PC runs Linux, the laptop any system.
 Not the remote speech-to-text (N3), which gets only the text from a service.
 
-- The system's `ssh` and `scp`: no new dependency, no `rsync` (Windows has
-  none). `BatchMode=yes`, so nothing waits for a password; the host key is
+- The system's `ssh`, one connection that carries the files and the output as
+  well (no `scp`: its end is what stops the job): no new dependency.
+  `BatchMode=yes`, so nothing waits for a password; the host key is
   checked as always; a host that starts with `-` is refused.
 - One fixed command starts the PC's side. The arguments and the keys (also
   those the CLI reads from its environment) go to it as data on stdin, never
@@ -1741,7 +1742,8 @@ Not the remote speech-to-text (N3), which gets only the text from a service.
   (`--lyrics_file`, `--lyrics_sources_dir`, `--cookiefile`,
   `--segmentation_model`, `--pitch_context_model`, `--chart_confidence_model`,
   and `--whisper_align_model` when it names a local folder), replaced (`-i`,
-  `-o`) or left to the PC (`--ffmpeg`, `--musescore_path`, `--cache_folder`);
+  `-o`, `--cache_folder`: the cache lies in the job's folder, so a cancel
+  removes it too) or left to the PC (`--ffmpeg`, `--musescore_path`);
   a test fails for one without a mark. The laptop's default folder of lyrics
   sources (`~/.ultrasinger/lyrics_sources`) is uploaded like a named one.
   `--interactive` with `--remote_host` is a `UsageError`.

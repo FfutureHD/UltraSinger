@@ -118,6 +118,8 @@ files = [
     "src/modules/errors.py",
     "src/modules/lyrics_placement.py",
     "src/modules/progress.py",
+    "src/modules/remote_conversion.py",
+    "src/modules/remote_conversion_host.py",
     "src/modules/romanization.py",
     "src/modules/romanization_vowels.py",
     "tools/dataset_to_ultrastar.py",

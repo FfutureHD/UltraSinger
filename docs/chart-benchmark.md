@@ -363,6 +363,10 @@ directory. Check that file before scoring: `en?` is a guess, `fa+en` (by hand)
 a line that mixes both, `?` a line that is not counted. A corrected file is
 kept (`--again` writes it anew).
 
+A reference in Latin letters for a language with another script (romanized
+Japanese, say) does not match the words of a chart in that script: read only
+the lines in the other language there.
+
 `score` pools the lines in the language the conversion took (`#LANGUAGE` of its
 chart), those in another one and the mixed ones, and lists every song:
 

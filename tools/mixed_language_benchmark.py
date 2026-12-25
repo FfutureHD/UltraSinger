@@ -78,9 +78,14 @@ def line_script(text: str) -> str | None:
     return scripts.most_common(1)[0][0] if scripts else None
 
 
+def text_words(text: str) -> set[str]:
+    """The different words of a line, without the "~" of held notes."""
+    return {w.lower() for w in _WORD_RE.findall(text.replace("’", "'").replace("~", ""))}
+
+
 def function_words(text: str, language: str) -> int:
     """How many different function words of ``language`` the text has ("na na na" is one, of Polish)."""
-    return len({w.lower() for w in _WORD_RE.findall(text.replace("’", "'"))} & _FUNCTION_WORDS.get(language, frozenset()))
+    return len(text_words(text) & _FUNCTION_WORDS.get(language, frozenset()))
 
 
 def line_language(text: str, languages: list[str], latin: list[str]) -> str:
@@ -98,7 +103,7 @@ def line_language(text: str, languages: list[str], latin: list[str]) -> str:
         return own[0] + ("?" if len(own) > 1 else "") if own else "?"
     if len(latin) < 2:
         return latin[0] if latin else "?"
-    words = len({w.lower() for w in _WORD_RE.findall(text)})
+    words = len(text_words(text))
     hits = Counter({code: function_words(text, code) for code in latin if code in _FUNCTION_WORDS})
     ranked = hits.most_common(2)
     without = [code for code in latin if code not in _FUNCTION_WORDS]
@@ -109,7 +114,9 @@ def line_language(text: str, languages: list[str], latin: list[str]) -> str:
     second = ranked[1][1] if len(ranked) > 1 else 0
     if ranked[0][1] == second:
         return "?"
-    return ranked[0][0] + ("" if ranked[0][1] >= 2 and ranked[0][1] >= 2 * second else "?")
+    # "be" and "to" are Persian words as well: beside a language without a profile it takes more to be sure
+    sure = FIND_WORDS if without else 2
+    return ranked[0][0] + ("" if ranked[0][1] >= max(sure, 2 * second) else "?")
 
 
 def label_lines(texts: list[str], languages: list[str]) -> list[str]:

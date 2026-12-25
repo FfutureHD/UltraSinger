@@ -39,6 +39,12 @@ class TestLineLanguage:
     def test_the_language_without_a_profile_gets_the_other_latin_lines_as_a_guess(self):
         assert mlb.label_lines(["yek rooz khoob miad", ENGLISH[0]], ["fa", "en"]) == ["fa?", "en"]
 
+    def test_two_function_words_are_a_guess_beside_a_language_without_a_profile(self):
+        assert mlb.label_lines(["be fardat to midvaram"], ["fa", "en"]) == ["en?"]
+
+    def test_held_notes_do_not_hide_a_word(self):
+        assert mlb.label_lines(["yo~u and m~e"], ["de", "en"]) == ["en"]
+
     def test_scripts_tell_the_languages(self):
         lines = ["یک روز خوب", "one day soon"]
         # Persian has its own script here, so any Latin line is English

@@ -20,7 +20,8 @@ space. Han characters of a song in Korean are left alone.
 Every other script (Thai, Arabic, Hebrew, the Indic scripts, Armenian,
 Georgian, Ethiopic ...) is romanized by ``uroman``, a note at a time: the
 spelling is a generic one, not the charters', and Arabic and Hebrew come
-without their vowels, which the writing leaves out.
+without their vowels, which the writing leaves out, unless they are taken from
+the audio (romanization_vowels, ``--romanize_vowels``).
 
 Japanese is Hepburn without macrons ("ou", "aa": how the charters write it).
 Kana read as they are; ``pykakasi`` gives the reading of the kanji (of a word,
@@ -552,13 +553,16 @@ def _note_text_start(line: str) -> int | None:
     return len(line) - len(parts[4])
 
 
-def romanized_chart(chart_path: str, language: str | None = None) -> str | None:
+def romanized_chart(chart_path: str, language: str | None = None,
+                    vowels: Callable[[list[str], list[str], list[str]], list[str]] | None = None) -> str | None:
     """Writes the romanized twin of a chart and returns its path.
 
     Returns None, writing nothing, when no letter of the lyrics is changed
     (the chart is in Latin letters already). The twin is in the folder of the
     chart, "<name> [romanized].txt"; its #TITLE ends with the same mark, so
-    both are told apart in the song list of the game.
+    both are told apart in the song list of the game. ``vowels`` (the lines of
+    the chart, its note texts, the romanized ones) may change the romanized
+    texts, see romanization_vowels.
     """
     with open(chart_path, "r", encoding=FILE_ENCODING, newline="") as file:
         lines = file.read().split("\n")
@@ -568,6 +572,8 @@ def romanized_chart(chart_path: str, language: str | None = None) -> str | None:
     romanized = romanize_notes(texts, language)
     if romanized == texts:
         return None
+    if vowels:
+        romanized = vowels(lines, texts, romanized)
     for (i, start), text in zip(note_lines, romanized):
         lines[i] = lines[i][:start] + text + ("\r" if lines[i].endswith("\r") else "")
     for i, line in enumerate(lines):
@@ -582,9 +588,10 @@ def romanized_chart(chart_path: str, language: str | None = None) -> str | None:
     return output
 
 
-def write_romanized_chart(chart_path: str, language: str | None = None) -> str | None:
+def write_romanized_chart(chart_path: str, language: str | None = None,
+                          vowels: Callable[[list[str], list[str], list[str]], list[str]] | None = None) -> str | None:
     """``romanized_chart`` with a line for the console; None when nothing was written."""
-    output = romanized_chart(chart_path, language)
+    output = romanized_chart(chart_path, language, vowels)
     if output:
         print(f"{ULTRASINGER_HEAD} Romanized chart: {blue_highlighted(output)}")
     else:

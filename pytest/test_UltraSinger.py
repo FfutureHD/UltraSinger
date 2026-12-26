@@ -748,6 +748,68 @@ class TestLineSplittingInfoLine(unittest.TestCase):
         self.assertIn("Line splitting:           False\n", self._info(False))
 
 
+class TestRomanizedVowels(unittest.TestCase):
+    """--romanize_vowels: the romanized chart is written whether or not the vowels can be heard."""
+
+    def _write(self, error=None, separated=True, **process):
+        import tempfile
+        from unittest.mock import patch
+
+        import src.UltraSinger as us
+        from src.modules.ProcessData import MediaInfo
+        chart = "#TITLE:x\n#BPM:300\n: 0 10 0 של\nE\n"
+        with tempfile.TemporaryDirectory() as d, patch.multiple(us.settings, romanize_vowels=True,
+                                                                use_separated_vocal=separated), \
+                patch("modules.romanization_vowels.add_vowels", side_effect=error,
+                      return_value=(["shal"], 1)):
+            data = PD(d)
+            data.media_info = MediaInfo(title="Song", artist="Artist", language="he")
+            data.ignore_audio = process.get("ignore_audio", False)
+            data.process_data_paths.vocals_audio_file_path = "vocals.wav"
+            path = os.path.join(d, "song.txt")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(chart)
+            result = us._write_romanized_chart(data, us.settings, path)
+            with open(os.path.join(d, "song [romanized].txt"), encoding="utf-8") as f:
+                return result, f.read(), data.failures
+
+    def test_the_heard_vowels_are_written(self):
+        result, chart, failures = self._write()
+        self.assertEqual(result, "put into 1 notes")
+        self.assertIn(": 0 10 0 shal\n", chart)
+        self.assertEqual(failures, [])
+
+    def test_a_failure_leaves_the_consonants_and_is_reported(self):
+        result, chart, failures = self._write(error=RuntimeError("no model"))
+        self.assertIn("skipped after an error", result)
+        self.assertIn(": 0 10 0 shl\n", chart)
+        self.assertEqual(len(failures), 1)
+
+    def test_not_without_the_separated_vocal_or_the_audio(self):
+        for case in ({"separated": False}, {"ignore_audio": True}):
+            result, chart, _ = self._write(**case)
+            self.assertIn("not run", result)
+            self.assertIn(": 0 10 0 shl\n", chart)
+
+
+class TestRomanizedVowelsInfoLine(unittest.TestCase):
+    def _info(self, **values):
+        import tempfile
+        from unittest.mock import patch
+
+        import src.UltraSinger as us
+        with tempfile.TemporaryDirectory() as d, patch.multiple(us.settings, **values):
+            us._write_settings_info_file(PD(d), us.settings, None, None, romanize_vowels_result="put into 3 notes")
+            with open(os.path.join(d, "ultrasinger_parameter.info"), encoding="utf-8") as f:
+                return f.read()
+
+    def test_named_when_on(self):
+        self.assertIn("  Romanized vowels:         put into 3 notes\n", self._info(romanize=True, romanize_vowels=True))
+
+    def test_not_otherwise(self):
+        self.assertNotIn("Romanized vowels", self._info(romanize=False, romanize_vowels=True))
+
+
 class TestDownloadLimitInfoLines(unittest.TestCase):
     """The info file names the limits of a video download."""
 

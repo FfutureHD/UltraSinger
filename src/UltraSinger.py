@@ -585,8 +585,11 @@ def run(settings: Settings) -> tuple[str, Score, Score]:
         post_processing.notes_refit, uscore_result)
 
     # The chart is final: its romanized twin
+    romanize_vowels_result = None
     if settings.romanize:
-        write_romanized_chart(ultrastar_file_output, process_data.media_info.language)
+        romanize_vowels_result = _write_romanized_chart(process_data, settings, ultrastar_file_output)
+    elif settings.romanize_vowels:
+        print(f"{ULTRASINGER_HEAD} {gold_highlighted('Note:')} --romanize_vowels does nothing without --romanize")
 
     # Create Midi
     if settings.create_midi:
@@ -627,6 +630,7 @@ def run(settings: Settings) -> tuple[str, Score, Score]:
             phoneme_word_starts_result=phoneme_word_starts_result,
             heard_word_starts_result=heard_word_starts_result,
             duet_result=duet_result,
+            romanize_vowels_result=romanize_vowels_result,
             lyrics_source=process_data.lyrics_source,
             lyrics_heard=process_data.lyrics_heard,
             lyrics_file=process_data.lyrics_file,
@@ -1111,6 +1115,43 @@ def _limit_text(value: int, unit: str) -> str:
     return f"{value}{unit}" if value else "no limit"
 
 
+def _write_romanized_chart(process_data, settings, chart_path: str) -> str | None:
+    """Writes the romanized twin of the chart. With --romanize_vowels, returns what was
+    done about the vowels of Arabic and Hebrew, for the info file."""
+    language = process_data.media_info.language
+    if not settings.romanize_vowels:
+        write_romanized_chart(chart_path, language)
+        return None
+    vocals = process_data.process_data_paths.vocals_audio_file_path
+    if process_data.ignore_audio or not settings.use_separated_vocal or not vocals:
+        why = ("not run, a chart as input is not listened to" if process_data.ignore_audio
+               else "not run, it needs the separated vocal")
+        print(f"{ULTRASINGER_HEAD} {gold_highlighted('Note:')} --romanize_vowels: {why}")
+        write_romanized_chart(chart_path, language)
+        return why
+    result = "no Arabic or Hebrew letters"
+    device = settings.pytorch_device
+
+    def vowels(lines: list[str], texts: list[str], romanized: list[str]) -> list[str]:
+        nonlocal result
+        try:
+            from modules.romanization_vowels import add_vowels
+
+            out, changed = add_vowels(lines, texts, romanized, vocals, language, device)
+        except Exception as e:  # noqa: BLE001 - an optional refinement must never stop the conversion
+            print(f"{ULTRASINGER_HEAD} {gold_highlighted('Warning:')} vowels of the romanized chart skipped: {e!r}")
+            process_data.record_failure("vowels of the romanized chart", e, "the consonants only")
+            result = f"skipped after an error: {e!r}"
+            return romanized
+        if changed is not None:
+            result = f"put into {changed} notes"
+            print(f"{ULTRASINGER_HEAD} Romanized chart: heard vowels {result}")
+        return out
+
+    write_romanized_chart(chart_path, language, vowels)
+    return result
+
+
 def _write_settings_info_file(
         process_data: ProcessData,
         settings: Settings,
@@ -1142,6 +1183,7 @@ def _write_settings_info_file(
         phoneme_word_starts_result: str | None = None,
         heard_word_starts_result: str | None = None,
         duet_result=None,
+        romanize_vowels_result: str | None = None,
         lyrics_source: str | None = None,
         lyrics_heard: str | None = None,
         lyrics_file: str | None = None,
@@ -1344,6 +1386,8 @@ def _write_settings_info_file(
                 f.write(f"  Notes without lyrics:     {settings.notes_without_lyrics}\n")
             else:
                 f.write(f"  Segmentation model:       (none, word-based notes)\n")
+            if settings.romanize and settings.romanize_vowels:
+                f.write(f"  Romanized vowels:         {romanize_vowels_result or 'not run'}\n")
             if settings.duet:
                 if duet_result is None:
                     f.write("  Duet:                     not run\n")

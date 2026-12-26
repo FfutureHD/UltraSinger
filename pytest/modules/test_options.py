@@ -51,7 +51,8 @@ def _same(argv: list[str]) -> None:
 
 
 # Options made after the legacy parser was frozen: it does not know them (they have tests of their own)
-NEWER_FLAGS = {"--romanize", "--duet", "--hf_token", "--disable_chart_confidence", "--chart_confidence_model",
+NEWER_FLAGS = {"--romanize", "--romanize_vowels", "--duet", "--hf_token", "--disable_chart_confidence",
+               "--chart_confidence_model",
                "--remote_stt_provider", "--remote_stt_gemini_model", "--remote_stt_gemini_api_key",
                "--disable_line_splitting", "--title_note", "--disable_notes_without_lyrics",
                "--disable_held_note_joining", "--song_artist", "--song_title", "--song_year", "--song_genre",
@@ -292,6 +293,8 @@ def test_retired_and_deprecated_options_stay_out_of_the_help():
     ({"romanize": True}, "--romanize", ["--romanize"]),
     ({"romanize": False}, "--romanize", []),
     ({}, "--romanize", []),
+    ({"romanize_vowels": True}, "--romanize_vowels", ["--romanize_vowels"]),
+    ({"romanize_vowels": False}, "--romanize_vowels", []),
     ({"disable_chart_confidence": True}, "--disable_chart_confidence", ["--disable_chart_confidence"]),
     ({"disable_chart_confidence": False}, "--disable_chart_confidence", []),
     ({"remote_stt_provider": "gemini"}, "--remote_stt_provider", ["--remote_stt_provider", "gemini"]),

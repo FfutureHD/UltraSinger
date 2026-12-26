@@ -125,6 +125,7 @@ class Settings:
 
     # Romanized chart (lyrics in Latin letters, as a second chart next to the first)
     romanize = False  # Write "<name> [romanized].txt" with the lyrics of Cyrillic, Greek, Chinese, Japanese, Korean and other scripts in Latin letters
+    romanize_vowels = False  # Experimental: the heard vowels of Arabic and Hebrew in the romanized chart
 
     # Vocal runs, riffs and acrobatics as notes (harder to sing; professional charts mostly keep one held note)
     vocal_runs_as_notes = False  # Split a held note where the singing briefly flips to another pitch and back

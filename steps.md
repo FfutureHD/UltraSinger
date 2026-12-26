@@ -15,8 +15,8 @@ step is claimed, worked on, reviewed and merged.
   claim a step while another claimed step changes the same files, until the
   two agents have written to each other.
 - **Changes charts:** `no` — the charts UltraSinger writes must stay the
-  same, byte for byte (C1 tests this once it is done). `yes` — the step needs
-  a benchmark before it is merged (CLAUDE.md, "Chart gate").
+  same, byte for byte (`pytest/test_chart_regression.py`). `yes` — the step
+  needs a benchmark before it is merged (CLAUDE.md, "Chart gate").
 - **Needs the owner:** what only the owner of the project can do or decide.
   Ask in a question dialogue (CLAUDE.md, "Asking the owner").
 - **Model:** `Opus` on a step that merges, ports or compares the code of
@@ -58,6 +58,8 @@ flowchart LR
   C4 --> N2c
   S3 --> N2c
   N2c --> N2d
+  C3 --> N7a
+  N5d --> N7a --> N7b
   C3 --> N3
   S3 --> N3
   U8 --> N3
@@ -90,6 +92,8 @@ flowchart LR
   S5 --> U6 --> U12
   T6 --> U12
   V1 --> V2a --> V2b
+  U13 --> U14 --> V3
+  V1 --> V3
   S5 --> U12
   N5c --> T10 --> N1
   N5b --> T10
@@ -97,6 +101,9 @@ flowchart LR
   N5b --> N5e
   T10 --> N5e
   N5d --> N5f
+  S2 --> N8a --> N8b
+  C7 --> N8a
+  N6a --> N8a
 ```
 
 T4 depends on nothing; it runs alone (see the step).
@@ -1058,6 +1065,62 @@ The step:
 Done when `7a8ddea` is an ancestor of `main`, the benchmark comparison and
 the owner's answer are in the pull request, and the full suite passes.
 
+### U14 · MrDix's PyTorch 2.11, AMD GPUs and singing aligner merged in
+
+- **Status:** todo
+- **Depends on:** U13
+- **Areas:** `pyproject.toml`, `uv.lock`, `Dockerfile`, `.gitignore`, `.github/workflows/main.yml`, `colab/UltraSinger.ipynb`, `container/docker.md`, `install/`, `run_on_linux.sh`, `src/UltraSinger.py`, `src/Settings.py`, `src/modules/options.py`, `src/modules/common_print.py`, `src/modules/init_interactive_mode.py`, `src/modules/conversion_cache.py`, `src/modules/repository.py`, `src/modules/post_processing.py`, `src/modules/lyrics_placement.py`, `src/modules/Audio/separation.py`, `src/modules/DeviceDetection/`, `src/modules/Speech_Recognition/`, `src/modules/Pitcher/`, `src/modules/Confidence/model.py`, `src/gui/`, `tools/train_singing_aligner.py`, `tools/remote_benchmark.py`, `pytest/`, `docs/`, `README.md`
+- **Changes charts:** yes — another PyTorch can move the numbers of every model a little; #246 changes nothing without a trained model
+- **Needs the owner:** agrees to the benchmark run on the GPU PC (CLAUDE.md, "Benchmarks are asked for"); decides on its comparison (the change of PyTorch itself has his yes, 2026-12-25)
+- **Model:** Opus — code of another fork
+
+MrDix merged #244 to #246 after #243 (taken in the owner's check of the
+forks, 2026-12-25):
+
+- #244 moves PyTorch from 2.8 to 2.11 (torchaudio 2.11, torchvision 0.26):
+  overrides against the pins of whisperx, and the Demucs stems written with
+  soundfile, as torchaudio needs torchcodec for it now. The installers pick a
+  ROCm build for AMD GPUs on Linux (Whisper then runs on the CPU) and the CUDA
+  12.6 build for NVIDIA GPUs older than compute capability 7.5; the updaters
+  keep the build that was installed, but for a CUDA build that has no kernels
+  for the GPU, which moves to the other one.
+- #245 makes the shell scripts executable in git, with a test.
+- #246 adds a word alignment model trained further on singing
+  (`--singing_aligner_model`, `--disable_singing_aligner`,
+  `tools/train_singing_aligner.py`, a training window in the GUI,
+  `docs/singing-aligner.md`), and turns `--pitch_context` from `off` to
+  `balanced`. Both do nothing without their models, and none is shipped.
+
+The step:
+
+- MrDix's `main` up to #246 (`21ebb43`) merged into the branch in one merge,
+  as U13 (merged with `--merge`; a newer `origin/main` comes in with
+  `git merge`). A pull request he merges after it is not merged here, nor
+  reverted.
+- A trial merge on U13's branch of 2026-12-25 conflicts in `main.yml`,
+  `README.md`, `UltraSinger.py`, `common_print.py`, `ultrasinger_runner.py`,
+  `Confidence/model.py`, `uv.lock` and two tests. The new options and the new
+  default go into the option table (`options.py`), `docs/cli-reference.md` and
+  the GUI; his README text into the pages under `docs/`; `run()`'s parts to
+  where they live here. MrDix's module and function names are kept.
+- `uv.lock` is locked again with the pinned uv (CLAUDE.md, "Environment"), not
+  merged by hand. This fork's own dependencies are checked against PyTorch
+  2.11, and the environment of `shell.nix` runs the suite.
+- `tools/remote_benchmark.py`, its test and `docs/chart-benchmark.md` name
+  torch 2.8 with the `cu128` index: the version changes, the index stays. V1's
+  text calls `--pitch_context` opt-in: it is corrected if V1 is still open
+  (the model stays opt-in, and V1's benchmark names the option on both sides).
+  The first sync
+  on the GPU PC downloads the new packages: said when asking for the run.
+- The chart benchmark of the branch against the newest baseline, on the full
+  set on the GPU PC (CLAUDE.md, "Chart gate"), without any model, so it
+  measures PyTorch. The owner decides on its comparison; a decline of #244
+  still merges `21ebb43` and reverts it in the same pull request, as U7 says.
+  When the numbers move, a new baseline of `main` follows the merge.
+
+Done when `21ebb43` is an ancestor of `main`, the benchmark comparison and the
+owner's answer are in the pull request, and the full suite passes.
+
 ### U3 · A silence split keeps the word whole (upstream #338)
 
 - **Status:** done
@@ -1462,7 +1525,7 @@ choice follows it, and the suite passes.
 
 ### N5f · Arabic and Hebrew with their vowels, from the audio's phonemes
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** N5d
 - **Areas:** `src/modules/romanization.py`, `src/modules/Speech_Recognition/phoneme_word_starts.py`, `pytest/modules/test_romanization.py`, `docs/experimental-features.md`, and for a new option: `src/modules/options.py`, `src/Settings.py`, `src/UltraSinger.py`, `src/gui/settings_tab.py`, `src/gui/config.py`, `src/gui/ultrasinger_runner.py`, `docs/cli-reference.md`
 - **Changes charts:** no
@@ -1478,6 +1541,11 @@ it as an option of `--romanize` only if they do, and say so in the docs
 otherwise.
 
 Done when the measurement is in the pull request and the choice follows it.
+
+Done (owner, 2026-12-25): kept as the experimental option `--romanize_vowels`.
+Measured on two songs with their vowels taken out of the Latin charts and ten
+Persian lines written in the Persian script (numbers in
+docs/experimental-features.md); the Hebrew script itself is unmeasured.
 
 ### N6a · A song from a Deezer link
 
@@ -1596,6 +1664,123 @@ choice is kept with the queue item (`QueueItem`, the queue file) and goes to
 the CLI as `-i <video> --streaming_url <link>`. When no candidate fits, it
 asks for a local file at once and keeps the link for its metadata. The
 README's part on the GUI says so.
+
+### N7a · Songs in more than one language: what goes wrong
+
+- **Status:** todo
+- **Depends on:** C3, N5d
+- **Areas:** `tools/chart_benchmark.py`, `tools/compare_ultrastar.py`, `docs/experimental-features.md`
+- **Changes charts:** no
+- **Needs the owner:** which songs of the library to use (kept outside the repository; ask before any check of it) and every benchmark run (CLAUDE.md, "Benchmarks are asked for")
+
+A song has one language today: `--language`, or one detected for the whole
+song. The transcription, the word alignment, the syllable splitting, the
+check of synced lyrics, the phoneme word starts and the chart's `#LANGUAGE`
+all use it, so the lines of another language are likely read and timed worse.
+Convert a few mixed songs (such as the library's "One day", tagged Persian and
+largely English; also two languages in Latin letters, and two scripts) and measure,
+line by line against the reference, what each step gets wrong in the other
+language: words, word starts, syllable splits, which synced lyrics are
+rejected, what `#LANGUAGE` should say, and what `--romanize` writes.
+
+Done when the numbers per step are in the pull request and `steps.md` says
+what N7b does about each, the step that loses most first.
+
+### N7b · Each line of a mixed song in its own language
+
+- **Status:** todo
+- **Depends on:** N7a
+- **Areas:** `src/modules/lyrics_placement.py`, `src/modules/Speech_Recognition/`, `src/modules/romanization.py`, `src/modules/Segmentation/`, `src/modules/Refinement/ptakf_refit.py`, `src/modules/post_processing.py`, `src/modules/Ultrastar/`, `src/UltraSinger.py`, `pytest/`, `docs/experimental-features.md`, and for a new option: `src/modules/options.py`, `src/Settings.py`, `src/gui/settings_tab.py`, `src/gui/config.py`, `src/gui/ultrasinger_runner.py`, `docs/cli-reference.md`
+- **Changes charts:** yes — for songs of more than one language; a song of one language stays byte-identical
+- **Needs the owner:** whether the languages are found by themselves or named by the user; a new model or dependency, if one is wanted (CLAUDE.md, "Dependencies"); every benchmark run
+
+The owner (2026-12-25) wants each step of the program not to get confused by
+several languages and still to work well. So every step that depends on the language takes it line by line (or finer,
+where N7a finds that lines mix too) in place of one for the song, so none of
+them is confused by a second language. As N7a's numbers say; a part that does
+not pay is left out only with the owner's yes, and one too large becomes a
+step of its own. `#LANGUAGE` is one header for the whole chart.
+
+Done when the mixed songs of N7a score better than its numbers, and songs of
+one language are unchanged.
+
+### N8a · The conversion on another PC, over SSH
+
+- **Status:** todo
+- **Depends on:** S2, C7, N6a
+- **Areas:** `src/modules/remote_conversion.py` (new), `src/UltraSinger.py`, `src/Settings.py`, `src/modules/options.py`, `src/modules/errors.py`, `pytest/modules/test_remote_conversion.py` (new), `pytest/modules/test_options.py`, `docs/remote-conversion.md` (new), `docs/cli-reference.md`, `README.md`
+- **Changes charts:** no — without the option nothing changes; with it the chart is the one the PC writes
+- **Needs the owner:** agrees to the SSH sessions of the test on the GPU PC, and to an UltraSinger installed there in a folder of its own (never `~/UltraSinger-bench/repo`, which the benchmark tool resets)
+
+For a laptop without a capable GPU (owner, 2026-12-25: SSH, no server of our
+own): `--remote_host <user@host>` runs the whole conversion in the
+UltraSinger installed on that PC (`--remote_folder` says where) and brings
+only the finished song folder back. The PC runs Linux, the laptop any system.
+Not the remote speech-to-text (N3), which gets only the text from a service.
+
+- The system's `ssh` and `scp`: no new dependency, no `rsync` (Windows has
+  none). `BatchMode=yes`, so nothing waits for a password; the host key is
+  checked as always; a host that starts with `-` is refused.
+- One fixed command starts the PC's side. The arguments and the keys (also
+  those the CLI reads from its environment) go to it as data on stdin, never
+  in a command line. Its console lines come back as they are printed, so the
+  GUI's stages work; paths of the PC in them become those of the laptop, with
+  the final name of the song folder there (the GUI opens the folder they name).
+- Each job has a folder of its own on the PC, removed at its end. When the
+  connection ends (a cancel, a killed laptop process, a lost network, noticed
+  by a keepalive) the PC's side ends its whole process group and removes the
+  folder: the GUI may kill the CLI outright (on Windows it always does), so the
+  laptop's side cannot be relied on to do it.
+  A lost connection fails the song; taking it up again is not part of this.
+- A local input is uploaded under its own name (artist and title may come
+  from it), with the lyrics file next to it (`Song.lrc`, `Song.txt`:
+  `sidecar_lyrics`), an UltraStar `.txt` with the files it names. A link is
+  downloaded by the PC (the docs page says that for full quality a PO-token
+  provider has to run there); a file the GUI's browser has downloaded is a local input.
+- Every option that names a path is marked in the option table as uploaded
+  (`--lyrics_file`, `--lyrics_sources_dir`, `--cookiefile`,
+  `--segmentation_model`, `--pitch_context_model`, `--chart_confidence_model`,
+  and `--whisper_align_model` when it names a local folder), replaced (`-i`,
+  `-o`) or left to the PC (`--ffmpeg`, `--musescore_path`, `--cache_folder`);
+  a test fails for one without a mark. The laptop's default folder of lyrics
+  sources (`~/.ultrasinger/lyrics_sources`) is uploaded like a named one.
+  `--interactive` with `--remote_host` is a `UsageError`.
+- The result is copied into a temporary folder and moved into place when it
+  is complete; a song folder that is there already is treated as in a local
+  run.
+- An error of its own for each: PC offline, login refused, host key unknown,
+  no UltraSinger in the folder, another version than the laptop's (both are
+  named), and most of the GPU's memory in use (with a way to start anyway).
+- It starts before the requirements are checked and any model is loaded, and
+  its module imports no PyTorch, a first part of a light install
+  (`UltraSinger.py` itself imports the heavy modules at its top).
+
+Done when a song converted from the laptop gives the same chart as the same
+command run on the PC, a cancel leaves neither process nor job folder there,
+names with spaces and non-ASCII letters work, and the docs page says how to
+set up the PC.
+
+### N8b · The conversion on another PC in the GUI
+
+- **Status:** todo
+- **Depends on:** N8a
+- **Areas:** `src/gui/settings_tab.py`, `src/gui/config.py`, `src/gui/ultrasinger_runner.py`, `src/gui/queue_manager.py`, `src/gui/queue_file.py`, `src/modules/options.py`, `pytest/gui/`, `docs/gui.md`, `docs/remote-conversion.md`
+- **Changes charts:** no
+- **Needs the owner:** agrees to the SSH sessions of the test on the GPU PC
+
+A settings card "Convert on another PC" with a switch, the host and the
+folder, tooltips, and a button "Test connection" that runs in a worker thread
+and shows N8a's errors as they are; for a PC whose GPU is in use it offers
+N8a's way to start anyway. The per-song settings, which use the same form, do
+not show the card. The queue starts the local CLI as today,
+with `--remote_host`, so the console, the stages, the cancel and the finished
+song's folder keep working. The setting is for the whole queue, never for one
+song, and an imported queue file never sets it (`_GLOBAL_ONLY` in
+`queue_file.py`): it would send songs and keys to someone else's PC.
+
+Done when a queue with a local file and a link is converted on the PC from
+the GUI, one song cancelled in between, and the songs open from the queue
+like local ones.
 
 ---
 
@@ -1720,6 +1905,47 @@ the numbers, and the owner has them to decide whether the segmentation and
 the confidence model become their own defaults (a step of its own, with the
 chart gate).
 
+### V3 · Word alignment models trained on singing, English and German
+
+- **Status:** todo
+- **Depends on:** V1, U14
+- **Areas:** `tools/chart_benchmark.py`, `pytest/tools/test_chart_benchmark.py`, `docs/chart-benchmark.md`, `docs/singing-aligner.md`
+- **Changes charts:** no — the models are opt-in (`--singing_aligner_model`); the defaults and the C1 copies stay as they are
+- **Needs the owner:** agrees to every session on the GPU PC (what runs, about how long, which folder; CLAUDE.md, "Benchmarks are asked for"); decides whether he uses the models after the benchmark
+
+The word times come from an alignment model trained on read speech. MrDix's
+#246 (U14) trains it further on the words of hand-made charts; on his 100
+benchmark songs the word starts within 0.1 s of the chart went from 85.3 % to
+88.2 %, and the words more than 1 s off from 2.4 % to 1.1 %. The owner wants a
+model for English and one for German (2026-12-25).
+
+- The training uses the work folder of V1's extract. The extract keeps no
+  vocals, so they are separated once more and stored (20-40 s and about 4 MB
+  per song: 7-14 hours and about 5 GB for the whole pool, less for the songs
+  of the two languages; the disk quota is checked first). It continues where
+  it stopped.
+- `tools/train_singing_aligner.py --language en`, then `de` (MrDix gives 5 to
+  15 minutes each on a GPU with 12 GB). It refuses fewer than 100 songs of a
+  language: when the pool has fewer in German, the owner decides.
+- The pool excludes the benchmark songs (V1's name check).
+- The benchmark on the full set against the newest baseline, with and without
+  the models on the same code; the overall numbers go into the pull request.
+  The word starts decide (`word_start_100_pct`, `word_start_250_pct`) and the
+  words more than 1 s off, a metric the benchmark does not have yet, overall
+  and by the language of the reference chart (`#LANGUAGE`, else the one the
+  conversion found; its spellings, such as "Deutsch", read as one), a split it
+  does not have either: both are added here,
+  with tests. A language with few songs in the full set says how many.
+- The model files stay outside the repository, on the GPU PC in the folder the
+  owner names. The base model of English has the MIT licence, that of German
+  CC BY-NC 4.0: a model trained from it is not for commercial use either.
+- The recipe and the numbers go into `docs/singing-aligner.md`, never song
+  names.
+
+Done when both models are trained (or the owner has decided about German) and
+benchmarked, the page holds the recipe and the numbers, and the owner has the
+comparison.
+
 ---
 
 ## Not planned yet
@@ -1727,6 +1953,9 @@ chart gate).
 - **Shipped models.** The segmentation and pitch context models are trained
   on the user's own library. A model for everyone would be derived from
   community charts and their songs; it is no step until the owner decides.
+- **A light install for the laptop** (after N8a): without PyTorch and the
+  models, for a computer that only converts on another PC. It changes the
+  dependencies, so it is a question for the owner.
 - **Conversions inside the GUI process** instead of a subprocess: possible
   after C6.
 - **Ideas of rakuri255's open pull request #328** (not its code: one pull

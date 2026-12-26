@@ -634,11 +634,14 @@ def _compute_note_for_word(
     end: float,
     pitched_data: PitchedData,
     allowed_notes: Optional[set[str]] = None,
+    note_before: Optional[str] = None,
 ) -> str:
     """Compute the note name for a word's time range from pitched data.
 
     Uses the same confidence-weighted median approach as the standard
-    pipeline (``create_midi_note_from_pitched_data``).
+    pipeline (``create_midi_note_from_pitched_data``), and like it takes
+    ``note_before``, the note before the word, when no frame of the word has
+    a confidence above 0.
     """
     start_idx = find_nearest_index(pitched_data.times, start)
     end_idx = find_nearest_index(pitched_data.times, end)
@@ -665,7 +668,7 @@ def _compute_note_for_word(
         try:
             note = confidence_weighted_median_note(conf_f, conf_weights)
         except ValueError:
-            note = "C4"
+            note = note_before or "C4"
 
     if allowed_notes is not None:
         note = quantize_note_to_key(note, allowed_notes)
@@ -757,7 +760,7 @@ def _trim_word_to_voiced(
 
     if len(voiced_indices) == 0:
         # No voiced frames at all -- keep original boundaries so that
-        # the note still exists (pitch will fallback to C4).
+        # the note still exists (its pitch falls back to that of the note before).
         return word
 
     first_voiced = w_times[voiced_indices[0]]
@@ -876,6 +879,7 @@ def _split_word_at_pitch_changes(
     allowed_notes: Optional[set[str]] = None,
     threshold_st: float = 2.0,
     min_note_ms: float = 80.0,
+    note_before: Optional[str] = None,
 ) -> list[MidiSegment]:
     """Split a single word into multiple notes at pitch changes or voice gaps.
 
@@ -900,6 +904,8 @@ def _split_word_at_pitch_changes(
         allowed_notes: Optional key quantization set.
         threshold_st: Semitone threshold for detecting pitch changes.
         min_note_ms: Minimum note duration in milliseconds.
+        note_before: The note before the word, for a word without a usable
+            pitch frame (see ``_compute_note_for_word``).
 
     Returns:
         List of MidiSegments (1 or more).
@@ -923,7 +929,7 @@ def _split_word_at_pitch_changes(
 
     if voiced_mask.sum() < 2:
         # Too few voiced frames -- single note
-        note = _compute_note_for_word(start, end, pitched_data, allowed_notes)
+        note = _compute_note_for_word(start, end, pitched_data, allowed_notes, note_before)
         return [MidiSegment(note, start, end, word)]
 
     # Convert frequencies to MIDI for pitch change detection
@@ -1241,11 +1247,12 @@ def _notes_from_words(
         is_backing = w.get("backing", False)
         is_line_end = w.get("line_end", False)
 
+        note_before = midi_segments[-1].note if midi_segments else None
         if melisma_split:
             segs = _split_word_at_pitch_changes(
                 word_text, w["start"], w["end"],
                 pitched_data, allowed_notes,
-                threshold_st, min_note_ms,
+                threshold_st, min_note_ms, note_before,
             )
             if len(segs) > 1:
                 melisma_splits += 1
@@ -1259,7 +1266,7 @@ def _notes_from_words(
             midi_segments.extend(segs)
         else:
             note = _compute_note_for_word(
-                w["start"], w["end"], pitched_data, allowed_notes,
+                w["start"], w["end"], pitched_data, allowed_notes, note_before,
             )
             note_type = "F" if is_backing else ":"
             if is_backing:

@@ -417,7 +417,9 @@ def song_of_track(track: DeezerTrack) -> SongInfo:
     found = song_info_by_isrc(track.isrc, track.duration) if track.isrc else None
     year, genres = (found.year, found.genres) if found else (None, None)
     if not (year and genres):
-        named = find_song(track.artist, track.title_short, track.title_short, duration=track.duration)
+        # (Deezer named the song already: a busy song database is not waited for long)
+        named = find_song(track.artist, track.title_short, track.title_short, duration=track.duration,
+                          fallback=True)
         if named.found:
             year, genres = year or named.year, genres or named.genres
     year = year or (track.release_date[:4] if track.release_date[:4].isdigit() else None)

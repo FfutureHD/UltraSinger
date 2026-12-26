@@ -410,6 +410,18 @@ class TestSongOfTrack(unittest.TestCase):
         self.assertEqual((song.year, song.genres), ("2009", "rock,"))
         by_name.assert_called_once()
 
+    def test_a_busy_song_database_is_not_waited_for_long(self):
+        """The song is named already: the search by name is one with a name to fall back on."""
+        from modules.Audio import video_platform
+        with patch.object(sp, "song_info_by_isrc", return_value=None), \
+                patch.object(video_platform, "search_musicbrainz", return_value=SongInfo(
+                    title="Blue Harbour", artist="Test Band", unanswered=True)) as search, \
+                patch.object(sp, "find_song", video_platform.find_song), \
+                patch.object(sp, "_download_cover", return_value=None), \
+                contextlib.redirect_stdout(io.StringIO()):
+            sp.song_of_track(_track())
+        self.assertTrue(search.call_args.kwargs["fallback"])
+
     def test_an_unknown_isrc_goes_to_the_search_by_name(self):
         song, _, _ = self._song(isrc=None, named=SongInfo(title="Blue Harbour", artist="Test Band", year="2010",
                                                           genres="rock,", found=True))

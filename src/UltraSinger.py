@@ -2314,6 +2314,7 @@ def _align_plain_lyrics(process_data, settings: Settings, language: str, allowed
         align_model_name=settings.whisper_align_model,
         transcription_words=heard_words,
         words_from="remote transcription" if remote_words else "transcription",
+        word_times=not remote_words,
     )
     return segments, placement, remote_words
 
@@ -2849,9 +2850,11 @@ def infos_from_audio_video_input_file(
     the length of the --video_url video, or else the length of the file.
     The cover of a live recording is the video's thumbnail (at
     ``thumbnail_url``, from the video's info), as for a video URL input.
-    The name found is remembered for the --video_url video (its key
-    ``video_id``, see ``song_name_memory.video_key``), and taken when the
-    song database does not answer a later lookup of it.
+    The lookup is that of ``song_lookup.look_up`` for the --video_url
+    video (its key ``video_id``, see ``song_name_memory.video_key``): not
+    made again within a day, and a name found for the video before is taken
+    when the song database does not answer (which is then waited for a
+    minute only).
     """
     basename = os.path.basename(settings.input_file_path)
     basename_without_ext = os.path.splitext(basename)[0]
@@ -2871,11 +2874,11 @@ def infos_from_audio_video_input_file(
         song_info = SongInfo(title=settings.song_title, artist=settings.song_artist,
                              year=settings.song_year, genres=settings.song_genre)
     else:
-        song_info = search_musicbrainz(title, artist or None,
-                                       duration=duration or get_duration(settings.input_file_path))
-    if video_id:
-        from modules.song_name_memory import with_memory
-        song_info = with_memory(video_id, song_info)
+        from modules.song_lookup import look_up
+        # Not looked up again for the video within a day, nor while another UltraSinger
+        # looks it up; a name found for it before stands in when there is no answer
+        song_info = look_up(video_id, title, artist or None,
+                            duration or get_duration(settings.input_file_path), search=search_musicbrainz)
     # As for a video URL input (-i, see find_song): the song lookup may
     # re-introduce suffixes that the video title (without a video: the file
     # name) does not have; a cover keeps the cover mark of the video title, of

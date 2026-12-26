@@ -1283,7 +1283,7 @@ file. Reviewed with `/security-review` in addition to the two reviews.
 
 ### N1 · Artist and title from the tags of the input file
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** C1, S3, T10
 - **Areas:** `src/UltraSinger.py`, `src/modules/Audio/metadata_reader.py`, `src/modules/musicbrainz_client.py`, `src/Settings.py`, `src/modules/options.py`, `src/gui/settings_tab.py`, `src/gui/config.py`, `src/gui/ultrasinger_runner.py`, `pytest/modules/test_options.py`, `pytest/modules/test_musicbrainz_client.py`, `README.md` (`pyproject.toml`, `uv.lock` on the owner's yes to mutagen)
 - **Changes charts:** yes — the song lookup can find other lyrics

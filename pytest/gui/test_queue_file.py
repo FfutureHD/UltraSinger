@@ -557,7 +557,7 @@ class TestPerSongSettings:
             "transcriber", "whisper_compute_type", "language_mode", "language",
             "octave_consistency", "pitch_context", "format_version", "linebreak_timing", "bpm_override",
             "octave_shift", "pitcher", "separator_backend", "chart_style", "llm_provider_id",
-            "lyrics_text", "title_note",
+            "lyrics_text", "title_note", "metadata_source",
         }
         assert queue_file._NOT_IMPORTED <= PER_SONG_SETTINGS
 
@@ -580,6 +580,7 @@ class TestPerSongSettings:
         assert set(values["octave_consistency"]) == data(form._octave_consistency)
         assert set(values["pitch_context"]) == data(form._pitch_context)
         assert set(values["linebreak_timing"]) == data(form._linebreak_timing)
+        assert set(values["metadata_source"]) == data(form._metadata_source)
         assert set(values["whisper_compute_type"]) == {
             "" if text == "auto" else text for text in texts(form._whisper_compute)}
         for key, combo in (("format_version", form._format_version),

@@ -16,6 +16,14 @@ default (Full Automatic Mode) - Creates all, depending on command line options
 -i "input/music.mp3"
 ```
 
+The song is looked up in the song database ([MusicBrainz](https://musicbrainz.org/)) by the artist and title tags of the file (ID3, or the tags of FLAC, Ogg, M4A and the other formats), or by its file name (`Artist - Title.mp3`) when it has not both. The lookup names the song folder and the chart (artist, title, year, genres), gives the cover, and the lyrics are searched by its name. When it finds nothing, each tag the file has (artist, title, year, genre) names the song instead of the file name. `--metadata_source` changes this (GUI: Settings → Post-Processing → "Song Name From"):
+
+- `auto` (default): as above.
+- `tags`: the tags name the song, the file name what they lack; no lookup, and so no cover from it.
+- `musicbrainz`: the tags are ignored and the file name is looked up, for badly tagged files.
+
+With `--video_url` the video names the song (the file as above, when the video's details cannot be read), with `--song_artist` and `--song_title` the name given; the tags are not read then. Control characters and line breaks in tags are left out. Of a tag with several values (two artists) the first is taken. Live and cover marks are checked against the file name and the title tag both: `Artist - Song (Live).mp3` tagged `Song` stays `Song (Live)`.
+
 #### Video URL
 
 ```commandline

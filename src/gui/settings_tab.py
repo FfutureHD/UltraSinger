@@ -1180,6 +1180,17 @@ class ConversionSettingsForm(QWidget):
                            reset_callback=lambda: self._romanize.setChecked(
                                _DEFAULTS["romanize"]))
 
+        self._romanize_vowels = ToggleSwitch(
+            checked=self._config.get("romanize_vowels", False)
+        )
+        card.add_toggle_row("Romanized Vowels (experimental)", self._romanize_vowels,
+                           "With Romanized Chart: put the vowels of Arabic and Hebrew, which "
+                           "their scripts leave out, into the romanized chart, as heard in the "
+                           "vocal. A rough draft to correct by hand. Downloads a model of over "
+                           "1 GB once.",
+                           reset_callback=lambda: self._romanize_vowels.setChecked(
+                               _DEFAULTS["romanize_vowels"]))
+
         self._duet = ToggleSwitch(
             checked=self._config.get("duet", False)
         )
@@ -2299,6 +2310,7 @@ class ConversionSettingsForm(QWidget):
             "vocal_gap_fill": self._vocal_gap_fill.isChecked(),
             "golden_notes": self._golden_notes.isChecked(),
             "romanize": self._romanize.isChecked(),
+            "romanize_vowels": self._romanize_vowels.isChecked(),
             "duet": self._duet.isChecked(),
             "hf_token": self._hf_token.text().strip(),
             "vocal_runs_as_notes": self._vocal_runs_as_notes.isChecked(),

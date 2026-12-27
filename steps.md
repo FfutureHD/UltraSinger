@@ -1757,9 +1757,12 @@ the numbers here hold:
 - `_script_language` tells Japanese, Chinese, Korean and Cyrillic. To add: Greek,
   Hebrew and Thai, and Arabic letters. Lines in Cyrillic or Arabic letters are in
   the song's language when that is written so; else all of them together are told
-  by letters that only one language has (Persian, Urdu, Ukrainian, Serbian), and
-  are not named without any. (N7a's Persian is told by them, with 19 % of the
-  words of its chart, under the quarter.)
+  by the first of these that has a letter in them: Belarusian (`ў`), Ukrainian
+  (`і ї є ґ`), Serbian (`ђ ј љ њ ћ џ`), Russian (`ы э ё`), Bulgarian (`ъ`); Urdu
+  (`ٹ ڈ ڑ ں ے`), Persian (`پ چ ژ گ`), Arabic (`ة ى إ`). Without any, their
+  language is not told, and they count in the total only: an accepted limit.
+  (N7a's Persian is told so, its Bulgarian is not, a short part without an `ъ`.
+  With 19 and 24 % of the words of their charts both stay under the quarter.)
 - Another language than the song's counts when it is told by its script, or when
   its lines together are clearly in it (`detect_text_language`: from 30 words
   on). Sounds such as "oh" are in none, and languages that `_same_language`

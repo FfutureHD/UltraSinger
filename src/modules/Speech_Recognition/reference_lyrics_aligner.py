@@ -60,6 +60,7 @@ from modules.Speech_Recognition.lyrics_alignment import (
     LANGUAGES_WITHOUT_SPACES,
     PASSAGE_MIN_WORDS,
     PIECE_S,
+    PLAIN_LINES_AT_ANY_PACE,
     RELIABLE_LINES,
     SAMPLE_RATE,
     STRETCHED_HEARD_WORDS,
@@ -395,9 +396,9 @@ def align_lyrics_to_audio(
             are placed: the model hears nothing there.
         heard_words: The words of a transcription as ``(text, start s, end
             s)``. With times, a line that the transcription heard none of
-            the words of where it was placed is left out (see
-            ``lines_not_heard``): with LRC times only a line that was
-            squeezed in, with times from these words every such line.
+            the words of where it was placed is left out when it was
+            squeezed in (see ``lines_not_heard``; with times from these
+            words at any pace while ``PLAIN_LINES_AT_ANY_PACE`` is on).
         not_heard: When given, the indices of the lines left out this way
             are added to it (for the settings info file).
 
@@ -484,7 +485,7 @@ def align_lyrics_to_audio(
         result = align_lyrics(
             tokens, emissions, blank_index(dictionary), frame_s, line_times if timed else None,
             heard_words=heard_words if timed else None,
-            times_from_heard=line_time != _LRC_TIME,
+            times_from_heard=not _only_squeezed(line_time),
         )
 
     words: list[dict] = []
@@ -645,11 +646,17 @@ def _print_line_check(result, line_time: str) -> None:
     if result.not_heard:
         changes.append(
             f"left out {_count_lines(len(result.not_heard))} "
-            + ("squeezed in " if line_time == _LRC_TIME else "")
+            + ("squeezed in " if _only_squeezed(line_time) else "")
             + "where the transcription heard none of their words")
     if changes:
         text = "; ".join(changes)
         print(f"{ULTRASINGER_HEAD} {text[0].upper()}{text[1:]}")
+
+
+def _only_squeezed(line_time: Optional[str]) -> bool:
+    """Whether only the squeezed ones of the lines that are not heard are left out: an LRC time places
+    a slower one, and one of plain lyrics stays too while ``PLAIN_LINES_AT_ANY_PACE`` is off."""
+    return line_time == _LRC_TIME or not PLAIN_LINES_AT_ANY_PACE
 
 
 def _not_heard(n: int, words_from: str, squeezed: bool = False) -> str:
@@ -1386,7 +1393,7 @@ class PlainLyricsPlacement:
         if self.stretched:
             placed += f", {_stretched(self.stretched, self.words_from)}"
         if self.not_heard:
-            placed += f", {_not_heard(self.not_heard, self.words_from)}"
+            placed += f", {_not_heard(self.not_heard, self.words_from, squeezed=not PLAIN_LINES_AT_ANY_PACE)}"
         return placed
 
 

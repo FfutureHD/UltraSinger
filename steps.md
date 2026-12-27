@@ -1692,7 +1692,7 @@ what N7b does about each, the step that loses most first.
 - **Depends on:** N7a
 - **Areas:** `src/UltraSinger.py`, `src/modules/lyrics_placement.py`, `src/modules/ProcessData.py`, `src/modules/Speech_Recognition/text_language.py`, `src/modules/Ultrastar/coverter/ultrastar_txt_converter.py`, `tools/mixed_language_benchmark.py`, `pytest/`, `docs/lyrics.md`, `docs/chart-benchmark.md`
 - **Changes charts:** yes — for songs whose unsure guess the transcription does not share and for songs in two languages; every other song stays byte-identical
-- **Needs the owner:** decides on the comparison; the rules, the chart gate and its run on the GPU PC are decided (2026-12-27)
+- **Needs the owner:** decides on the comparison. Decided (2026-12-27): the fifth and the larger part of rule 2, rules 3 and 4, the chart gate and its run; what is marked as this step's is not
 
 The first part of N7b as a step of its own (owner, 2026-12-27), as it gains the
 most and needs no new model: 408 words more are right in three of N7a's ten
@@ -1705,16 +1705,17 @@ songs, which takes all ten from 60 to 74 %. That is what their runs with
    (`lyrics_placement.py`). The transcription that then checks the line times
    detects one too, but `_words_to_check_synced_lyrics` drops it. A guess under
    `CONFIDENT_AUDIO_LANGUAGE` gives way to it, as every guess does when the
-   transcription comes first, unless the lyrics speak against it: it is a
-   language that can be told (below), and under a fifth of their words are in
-   its lines. So lyrics that were kept with the guess pass rule 2 with the new
+   transcription comes first. This step's own exception, not the owner's: it
+   stays when the lyrics speak against the other language, that is, when that
+   language can be told (below) and under a fifth of their words are in its
+   lines. So lyrics that were kept with the guess pass rule 2 with the new
    language too. 17 songs had such a guess (four of N7a's ten, 13 of the 99 of
    the full set), and in six of them the transcription names another language:
    two take it today already, two of N7a's gain 63 and 198 right words, an
    English song of the full set that is converted as Japanese today (its words
    in single letters) becomes English, and a Finnish one that the transcription
-   calls English stays Finnish by its lyrics. When no transcription checks the
-   lyrics (`--disable_synced_lyrics_check`), the guess stays.
+   calls English stays Finnish by the exception. When no transcription checks
+   the lyrics (`--disable_synced_lyrics_check`), the guess stays.
 2. **Lyrics in two languages stay.** `check_lyrics_language` leaves lyrics out as
    those of another version of the song when their words say another language
    than the sung one. They stay when at least a fifth of their words are in
@@ -1725,9 +1726,10 @@ songs, which takes all ten from 60 to 74 %. That is what their runs with
    lines (21 %). When the larger part of the lyrics is in a script that the sung
    language's model does not read, they are aligned in the language of that part
    (owner), unless `--language` names one: a Korean song of N7a whose lyrics are
-   two thirds English has 1 right word aligned in Korean and 225 in English.
-   Japanese lyrics in Latin letters are taken for English and stay left out, as
-   today.
+   two thirds English has 1 right word aligned in Korean and 225 in English. A
+   part whose language is not told changes nothing: Japanese lyrics in Latin
+   letters are left out when they are taken for English (as in one song of the
+   full set) and else aligned in Japanese, as today.
 3. **`#LANGUAGE` as a charter names it** (owner). The language the words are
    aligned in is not always the song's: that Korean song is aligned best as
    English. A mixed song's chart names the language that is not English as soon
@@ -1739,26 +1741,39 @@ songs, which takes all ten from 60 to 74 %. That is what their runs with
    owner's). All other steps go on in the language the words are aligned in: the
    header gets a field of its own, and `tools/mixed_language_benchmark.py`,
    which takes the language of a conversion from `#LANGUAGE`, reads it from the
-   log.
+   log, and from `#LANGUAGE` when the log does not say it (older runs, songs in
+   one language).
 4. **Told in the log and the settings info file** (owner): the languages of a
    mixed song, their shares and the one it is aligned in. Nothing in the GUI.
 
 Rules 1 and 2 count the words of the found lyrics, 3 and 4 those of the chart.
-A line is in the language of its script, else of its function words
-(`text_language.py` has them for 12 languages), and counts with its words, two
-letters of a script without spaces as one; an unclear line counts in the total
-only. Another language than the song's counts only when its lines together are
-clearly in it (`detect_text_language`), and sounds such as "oh" are in none. A
-first version of this gave the 8 of ten above, and on the 99 songs of the full
+How they are counted is this step's, not the owner's, and may change as long as
+the numbers here hold:
+
+- A line is in the language of its script, else in the one it has the most
+  function words of (`text_language.py` has them for 12 languages); without any,
+  or with as many of two, it is unclear and counts in the total only. It counts
+  with its words, two letters of a script without spaces as one.
+- `_script_language` tells Japanese, Chinese, Korean and Cyrillic. To add: Greek,
+  Hebrew and Thai, and Arabic letters. Lines in Cyrillic or Arabic letters are in
+  the song's language when that is written so; else all of them together are told
+  by letters that only one language has (Persian, Urdu, Ukrainian, Serbian), and
+  are not named without any. (N7a's Persian is told by them, with 19 % of the
+  words of its chart, under the quarter.)
+- Another language than the song's counts when it is told by its script, or when
+  its lines together are clearly in it (`detect_text_language`: from 30 words
+  on). Sounds such as "oh" are in none, and languages that `_same_language`
+  takes for one count as one.
+
+A first version of this gave the 8 of ten above, and on the 99 songs of the full
 set the `#LANGUAGE` of today: five of them have a second language (16 to 23 %),
-the others are given none (without these two rules 47 were, one with 16 % of
-English for its "oh"). The script does not tell a Cyrillic language: it is told
-by its letters, else it is not named.
+the others are given none (without the last rule 47 were, one with 16 % of
+English for its "oh").
 
 The chart gate (owner, 2026-12-27) is not the full set, but the songs of it that
 this step changes, by the logs and charts of its last full run (the English song
-of rule 1 and the one of rule 2), together with N7a's ten: a run of about 40
-minutes on the GPU PC, compared with N7a's numbers
+of rule 1 and the one of rule 2), together with N7a's ten. The owner agreed to
+this run on the GPU PC (well under an hour); it is compared with N7a's numbers
 (`tools/mixed_language_benchmark.py score`) and with that full run.
 
 Done when N7a's ten songs have about the 2258 right words (of 3064) of the runs
@@ -1810,11 +1825,11 @@ the one that gains most first, each on its own:
    two songs). `LANGUAGES_WITHOUT_SPACES` goes by the song: in one taken for
    Chinese or Japanese every letter of an English word is a note, in one taken
    for English a whole Japanese or Chinese phrase is.
-3. **`--romanize` by the language of the line**: a chart tagged English has half
-   of its Persian notes written otherwise than one tagged Persian. The other
-   languages came out the same in these songs, but need not: a Japanese word in
-   kanji alone is read as Chinese, and letters such as the Ukrainian "г" and the
-   Bulgarian "ъ" are written by the language of the song.
+3. **`--romanize` by the language of the line**: a song aligned as English has
+   half of its Persian notes written otherwise than one aligned as Persian. The
+   other languages came out the same in these songs, but need not: a Japanese
+   word in kanji alone is read as Chinese, and letters such as the Ukrainian "г"
+   and the Bulgarian "ъ" are written by the language of the song.
 
 No loss was found in the syllable splitting (the same share of words is right
 in every run, whatever its language, but for part 2). The transcription hears

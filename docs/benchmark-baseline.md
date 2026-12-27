@@ -56,6 +56,11 @@ decision, 2026-12-18), so the names stay fixed from baseline to baseline:
 python tools/remote_benchmark.py run main --label main-<commit> --names-from main-2a7de5c
 ```
 
+A new baseline is measured against its own pitch tracks. When the pitch detection
+changed since the one before it, compare the two after evaluating the new one
+against the tracks of the old one (`evaluate --pitch-from`, see "The sung pitch"
+in [chart-benchmark.md](chart-benchmark.md)), into another `--reports-dir`.
+
 `--lookup` looks the songs up anyway, for a step that changes the lookup itself.
 The names of `main-2a7de5c` are those of `main-f85d488`, whose lookups found
 them; 62 of its 99 full-set songs got no answer from the song database and are

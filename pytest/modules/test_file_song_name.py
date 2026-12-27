@@ -81,7 +81,10 @@ class TestFileNameOrTags:
     @pytest.mark.parametrize("title", ["Some Title", "Some Title (Official Video)", "Some Title - Live", "1979",
                                        "1979 Official Video", "1000 Nights",
                                        # What ends as an addition does is part of the title after an artist
-                                       "Some Title Lyrics", "Some Title Official Video", "Some Title HD", "Some Title Remix"])
+                                       "Some Title Lyrics", "Some Title Official Video", "Some Title HD", "Some Title Remix",
+                                       # ... also of one that begins as one does
+                                       "Radio Some Title Official Video", "Live Some Title Lyrics", "1979 Lyrics",
+                                       "Original Some Title Official Music Video HD"])
     @pytest.mark.parametrize("artist", ["Some Channel", "Some Artist", "Various Artists", None])
     @pytest.mark.parametrize("dash", ["-", "–"])
     def test_an_upload(self, title, artist, dash):
@@ -151,6 +154,13 @@ class TestSongTags:
         ("Some Artist - Some Title", "Some Title"), ("SOME ARTIST – Some Title - Live", "Some Title - Live"),
         ("Some Title - Some Artist (Official Video)", "Some Title"), ("Some Artist - Some Artist", "Some Artist"),
         ("Other Artist - Some Title", "Other Artist - Some Title"), ("Some Title – Live", "Some Title – Live"),
+        # A song called like its artist
+        ("Some Artist - 2015 Remaster", "Some Artist - 2015 Remaster"), ("Some Artist - Remastered", "Some Artist - Remastered"),
+        ("Some Artist - Live at Some Place", "Some Artist - Live at Some Place"),
+        ("Some Artist - Some Artist - 2015 Digital Remaster", "Some Artist - 2015 Digital Remaster"),
+        # ... and not one: titles that read like an addition
+        ("Some Artist - Live in Some Place", "Live in Some Place"), ("Some Artist - Radio Some Title", "Radio Some Title"),
+        ("Some Artist - 1979", "1979"), ("Some Artist - 1979 Remastered", "1979 Remastered"), ("Some Artist - Live", "Live"),
     ])
     def test_the_artist_in_the_title(self, said, title):
         assert song_tags({"artist": "Some Artist", "title": said})["title"] == title

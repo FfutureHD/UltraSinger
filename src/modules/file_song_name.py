@@ -18,6 +18,11 @@ _NO_ARTIST_RE = re.compile(r"\s*(?:(?:track|cd|dis[ck])\s*\d)?[\d\s.()\[\]#_-]*"
 _RIPPED_RE = re.compile(
     r"(?:audio\s*)?(?:track|title|titel|piste|pista|traccia|faixa|spår|spor|raita|stopa|ścieżka|parça|дорожка|трек|トラック)"
     r"\s*(?:audio\s*)?\d{1,3}", re.IGNORECASE)
+# What an upload adds to its title without brackets: "Artist - Title Lyrics"
+_UPLOAD_END_RE = re.compile(r"(?:\s+(?:official|music|lyrics?|video|audio|visuali[sz]er|hd|hq|4k))+$", re.IGNORECASE)
+# What after a dash is a release of the song before it, and never a title: "2015 Remaster", "Remastered 2009",
+# "Live at Some Place" ("1979 Remastered" is a song called "1979")
+_RELEASE_RE = re.compile(r"(?:\d{4}\s+)?(?:digital\s+)?remaster\b|(?:digitally\s+)?remastered\b|live\s+at\b", re.IGNORECASE)
 # The song's number on its album, before the artist or the title: "03. ", "1-03 ", "(03) ", as _said gives them
 _NUMBER = r"(?:\d{1,2} )?\d{1,3} "
 
@@ -32,11 +37,13 @@ def _said(name: str) -> str:
 def _without_additions(title: str) -> str:
     """A title without additions like "(Official Video)" and "- Live at Some
     Place". After a dash, only what begins as one is taken off (a year before
-    it aside): strip_title_additions also takes what ends as one does, and
-    with it the title of "Artist - Title Lyrics"."""
+    it aside), and is one without its end: strip_title_additions also takes
+    what ends as one does, and with it the title of "Artist - Title Lyrics"
+    and of "Artist - Radio Title Official Video"."""
     song, *rest = _DASH_RE.split(title, maxsplit=1)
-    first = next((word for word in strip_title_additions(rest[0]).split() if not word.isdigit()), "") if rest else ""
-    if rest and (not first or strip_title_additions(f"x - {first}") != "x"):
+    part = _UPLOAD_END_RE.sub("", strip_title_additions(rest[0])) if rest else ""
+    first = next((word for word in part.split() if not word.isdigit()), "")
+    if rest and (not first or strip_title_additions(f"x - {first}") != "x" or strip_title_additions(f"x - {part}") != "x"):
         return f"{strip_title_additions(song)} - {_without_additions(rest[0])}"
     return strip_title_additions(title)
 
@@ -51,15 +58,17 @@ def song_tags(tags: dict) -> dict:
     line and without control characters, as a title note: they go into names
     and the chart. The title that a CD ripper gives a track it does not know
     ("Track 13") is none, and one that says the artist again ("Artist -
-    Title", "Title - Artist") goes without."""
+    Title", "Title - Artist") goes without, unless it is the title of a song
+    called like its artist ("Artist - 2015 Remaster")."""
     tags = {key: clean_title_note(value) for key, value in tags.items()}
     title, artist = tags.get("title", ""), _said(tags.get("artist", ""))
     parts = _DASH_RE.split(title)
-    others = [part for part in parts if not artist or _said(strip_title_additions(part)) != artist]
+    again = [part for part in parts if artist and _said(strip_title_additions(part)) == artist]
+    others = [part for part in parts if part not in again]
     if _RIPPED_RE.fullmatch(title):
         tags["title"] = ""
-    elif len(others) < len(parts):
-        tags["title"] = " - ".join(others or parts[:1])
+    elif again:
+        tags["title"] = " - ".join(again[:1] + others if all(map(_RELEASE_RE.match, others)) else others)
     return {key: value for key, value in tags.items() if value}
 
 

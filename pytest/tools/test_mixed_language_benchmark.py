@@ -165,6 +165,10 @@ class TestScore:
         tally = mlb.score_lines(ref, ["ja", ""], chart, None, "ja")["ja"]
         assert tally.fates == {"right": 3} and (tally.syllables_right, tally.syllables_of) == (2, 3)
 
+    def test_a_word_after_a_script_without_spaces_is_its_own(self, tmp_path):
+        ref = mlb.reference_lines(write_chart(tmp_path / "ref.txt", ["さ love ~ さ"], end=""))
+        assert mlb.words_of_lines(ref)[2] == ["さ", "love~", "さ"]
+
     def test_characters_are_read_by_the_word_they_are_in(self, tmp_path):
         """Alone, "東" is "higashi"; the chart puts a space after it."""
         ref = mlb.reference_lines(write_chart(tmp_path / "ref.txt", ["toukyou"]))
@@ -181,6 +185,11 @@ class TestScore:
         ref = mlb.reference_lines(write_chart(tmp_path / "ref.txt", ["akno"], shift=5))
         chart = mlb.reference_lines(write_chart(tmp_path / "gen.txt", ["эх кно"]))
         assert mlb.score_lines(ref, ["ru"], chart, None, "ru")["ru"].fates == {"right": 1}
+        # nor when that word is held, so that the space stands after a "~"
+        chart = tmp_path / "held.txt"
+        chart.write_text("#BPM:240\n#GAP:0\n: 0 2 0 эх\n: 2 2 0 ~ \n: 5 4 0 кно \nE\n", encoding="utf-8")
+        tallies = mlb.score_lines(ref, ["ru"], mlb.reference_lines(chart), None, "ru")
+        assert tallies["ru"].fates == {"right": 1}
 
     def test_letters_in_a_line_compared_by_letters_are_single_letters_too(self, tmp_path):
         ref = mlb.reference_lines(write_chart(tmp_path / "ref.txt", ["sakura rain"]))

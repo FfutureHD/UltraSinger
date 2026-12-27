@@ -248,8 +248,8 @@ def words_of_lines(lines: list[ChartLine]) -> tuple[list[ChartWord], list[int], 
         joined: list[list] = []
         new_word = True
         for n in line.notes:
-            new_word = new_word or line_script(n.word) in WITHOUT_SPACES
-            new_word = _add_syllable(joined, n.word, n.start_ms, n.end_ms, new_word)
+            apart = line_script(n.word) in WITHOUT_SPACES
+            new_word = _add_syllable(joined, n.word, n.start_ms, n.end_ms, new_word or apart) or apart
         for text, spans, syllables, shared in joined:
             if key := normalize_word(text):
                 words.append(ChartWord(key, spans, 0 if shared else syllables))
@@ -314,7 +314,7 @@ def find_by_letters(words: list[ChartWord], notes: list[ChartNote], language: st
         place, first = own[0]
         # Its first letters are spelled otherwise ("gh" for "q"): back to them, not into the word before
         while (place and first and first - 1 not in taken
-               and not (gen[first][1] == 0 and notes[gen[first - 1][0]].word[-1:].isspace())):
+               and not any(n.word[-1:].isspace() for n in notes[gen[first - 1][0]:gen[first][0]])):
             place, first = place - 1, first - 1
         n, at = gen[first]
         starts = at <= OTHER_SPELLING and not any(j in taken for j in range(first - at, first))

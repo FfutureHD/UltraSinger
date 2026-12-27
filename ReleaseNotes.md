@@ -35,7 +35,7 @@ Date: 2026.07.05
   - The GUI, its conversions and trainings start with the installed Python environment, without going through uv
 
   **Tools, installer & fixes**
-  - Long loops over the notes (writing, converting, reading a chart) print their progress
+  - Creating notes and audio chunks and reading a chart print their progress when they take long
   - Steps that fail while a conversion goes on (a lyrics lookup, the onset correction, remote speech-to-text, ...) are listed as the last lines of the console output, in the settings info file and as a count in the GUI queue, no longer only as one printed line each
   - Repository plugins and models can be pinned to a commit or tag (`owner/repo@<commit>`); the plugins' commit is shown and written to the info file
   - The chart comparison compares duet charts part by part

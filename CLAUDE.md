@@ -38,8 +38,9 @@ Windows-only or manual.
 `uv.lock` is in the format of uv 0.12.24, the uv of CI and the install
 scripts. A change of dependencies locks with it
 (`nix-shell --run "ultrasinger-env -c 'uvx uv@0.12.24 lock'"`): the
-environment's own uv may be newer and write another format. Raise this pin
-together with the one in the workflows and the install scripts.
+environment's own uv may be newer and write another format. This pin is raised
+everywhere at once (`git grep 0.12.24`: workflows, install and start scripts,
+Dockerfile, Colab notebook).
 
 ## Writing code here
 
@@ -55,7 +56,10 @@ together with the one in the workflows and the install scripts.
   `docs/` page and in the command line reference (`docs/cli-reference.md`), in
   the CLI help (the option table, `src/modules/options.py`; `-i`, `-o` and the
   modes in `common_print.py`), in the GUI settings with a tooltip when the GUI
-  has the option, and as news in `ReleaseNotes.md`.
+  has the option. Each such change, with an option or not, is also news in
+  `ReleaseNotes.md`.
+- **New files are type checked**: one added to `src/` or `tools/` goes into the
+  files of `[tool.mypy]` in `pyproject.toml`.
 - **Upstream stays portable.** Keep module and function names where you can;
   code that moves keeps its old name importable from its old place. No
   formatting-only changes of existing code.
@@ -68,7 +72,8 @@ together with the one in the workflows and the install scripts.
 
 - `main` changes only by pull requests, with `pytest`, `mypy` and `pylint`
   green on top of the newest `main`. A branch takes in `main` by merging it,
-  never by a rebase and a force push.
+  never by a rebase and a force push. The pull request's text says what changed
+  and which tests ran.
 - A pull request is squashed into one commit. One that merges `mrdix/main` gets
   a merge commit instead: git would otherwise no longer know how far this fork
   is synced. What was declined of MrDix's changes is reverted in the same pull
@@ -76,7 +81,10 @@ together with the one in the workflows and the install scripts.
 - **Chart gate.** A change that is not meant to change charts keeps them
   byte-identical (`pytest/test_chart_regression.py`). One that does needs a
   benchmark against the newest baseline (`docs/benchmark-baseline.md`, which has
-  the commands) on the full set, or for a small change on the CPU set. The
-  comparison (overall numbers only) goes into the pull request.
+  the commands) on the full set, or for a small change on the CPU set
+  (`docs/benchmark-library.md` says what they are). The comparison (overall
+  numbers only) goes into the pull request.
 - **Dependencies** (`pyproject.toml`, `uv.lock`) are added, removed or changed
-  only after the owner's yes.
+  only after a yes of the repository's owner, who first hears what it is for,
+  what speaks against it, and how it would go without; the pull request names
+  the yes.

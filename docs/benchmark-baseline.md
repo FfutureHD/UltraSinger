@@ -10,7 +10,7 @@ of the owner's library.
 ## Comparing a branch
 
 Run the branch on the GPU PC under a label of its own, against the label of the
-newest baseline, on the full set (and the CPU set for a small change):
+newest baseline, on the full set, or for a small change on the CPU set:
 
 ```commandline
 python tools/remote_benchmark.py run agent/my-step --label my-step --baseline main-2a7de5c

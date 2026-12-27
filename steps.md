@@ -59,7 +59,7 @@ flowchart LR
   S3 --> N2c
   N2c --> N2d
   C3 --> N7a
-  N5d --> N7a --> N7b
+  N5d --> N7a --> N7c --> N7b
   C3 --> N3
   S3 --> N3
   U8 --> N3
@@ -1686,10 +1686,76 @@ rejected, what `#LANGUAGE` should say, and what `--romanize` writes.
 Done when the numbers per step are in the pull request and `steps.md` says
 what N7b does about each, the step that loses most first.
 
-### N7b · Each line of a mixed song in its own language
+### N7c · The language of a mixed song, and lyrics in two languages
 
 - **Status:** todo
 - **Depends on:** N7a
+- **Areas:** `src/UltraSinger.py`, `src/modules/lyrics_placement.py`, `src/modules/ProcessData.py`, `src/modules/Speech_Recognition/text_language.py`, `src/modules/Ultrastar/coverter/ultrastar_txt_converter.py`, `tools/mixed_language_benchmark.py`, `pytest/`, `docs/lyrics.md`, `docs/chart-benchmark.md`
+- **Changes charts:** yes — for songs whose unsure guess the transcription does not share and for songs in two languages; every other song stays byte-identical
+- **Needs the owner:** how the chart gate is met (the full set, or only those of its songs that this step changes); the rules below but one and the run of N7a's ten songs are decided (2026-12-27)
+
+The first part of N7b as a step of its own (owner, 2026-12-27), as it gains the
+most and needs no new model: 408 words more are right in three of N7a's ten
+songs, which takes all ten from 60 to 74 %. That is what their runs with
+`--language en` and the same lyrics gave.
+
+1. **An unsure guess gives way to the transcription.** With synced lyrics found
+   before the transcription, and when neither `--language` nor the video
+   platform names it, the song's language is Whisper tiny's guess
+   (`lyrics_placement.py`). The transcription that then checks the line times
+   detects one too, but `_words_to_check_synced_lyrics` drops it. A guess under
+   `CONFIDENT_AUDIO_LANGUAGE` gives way to it, as every guess does when the
+   transcription comes first. Eleven songs had such a guess (four of N7a's,
+   seven of 56 of the full set): in two the transcription's language gives 63
+   and 198 right words more, in eight it is the same, in one it is taken today
+   already.
+2. **Lyrics in two languages stay.** `check_lyrics_language` leaves lyrics out as
+   those of another version of the song when their words say another language
+   than the sung one. They stay when at least a fifth of their words are in
+   lines of the sung language: in the one song of N7a that lost its lyrics (194
+   words) it is a quarter, in one of the full set 27 %. The texts of the full
+   set's songs in one language, each taken for lyrics of a song sung in another,
+   have 16 % at most. When the larger part of the lyrics is in a script that the
+   sung language's model does not read, they are aligned in the language of that
+   part. This rule is not the owner's yet, it is from N7a's runs: a Korean song
+   whose lyrics are two thirds English has 1 right word aligned in Korean and
+   225 in English. Japanese lyrics in Latin letters are taken for English and
+   stay left out, as today.
+3. **`#LANGUAGE` as a charter names it.** The language the words are aligned in
+   is not always the song's: that Korean song is aligned best as English. A
+   mixed song's chart names the language that is not English as soon as a
+   quarter of the words is in its lines (of two such, the one with more words),
+   else the one with the most words. That is what the charters wrote in 8 of
+   N7a's ten songs (most words alone: 6; the language they are aligned in: 5).
+   It is one language, as in practically every chart, and `--language` is
+   written as the user gave it. All other steps go on in the language the words
+   are aligned in: the header gets a field of its own, and
+   `tools/mixed_language_benchmark.py`, which takes the language of a conversion
+   from `#LANGUAGE`, reads it from the log.
+4. **Told in the log and the settings info file:** the languages of a mixed song,
+   their shares and the one it is aligned in. Nothing in the GUI (owner).
+
+A line is in the language of its script, else of its function words, and counts
+with its words, two letters of a script without spaces as one; an unclear line
+counts in the total only. Another language than the song's counts only when its
+lines together are clearly in it (`detect_text_language`), and sounds such as
+"oh" are in none. A first version of this gave the 8 of ten above. Of 56 songs
+of the full set none got another `#LANGUAGE`, and only the three with a second
+language were given one; without these two rules, a song in Spanish had 16 % of
+English for its "oh", others up to 11 % of another language. The script does not
+tell a Cyrillic language: it is told by its letters, else it is not named.
+
+N7a's ten songs are run again on the GPU PC (about half an hour) and compared
+with N7a's numbers (`tools/mixed_language_benchmark.py score`).
+
+Done when N7a's ten songs have about the 2258 right words (of 3064) of the runs
+named above, the song of the full set that gets its lyrics back is better, and
+every song that this step should not change is unchanged.
+
+### N7b · Each line of a mixed song in its own language
+
+- **Status:** todo
+- **Depends on:** N7c
 - **Areas:** `src/modules/lyrics_placement.py`, `src/modules/Speech_Recognition/`, `src/modules/romanization.py`, `src/modules/Segmentation/`, `src/modules/Refinement/ptakf_refit.py`, `src/modules/post_processing.py`, `src/modules/Ultrastar/`, `src/UltraSinger.py`, `pytest/`, `docs/experimental-features.md`, and for a new option: `src/modules/options.py`, `src/Settings.py`, `src/gui/settings_tab.py`, `src/gui/config.py`, `src/gui/ultrasinger_runner.py`, `docs/cli-reference.md`
 - **Changes charts:** yes — for songs of more than one language; a song of one language stays byte-identical
 - **Needs the owner:** whether the languages are found by themselves or named by the user; a new model or dependency, if one is wanted (CLAUDE.md, "Dependencies"); every benchmark run
@@ -1707,20 +1773,12 @@ Right, that is in the chart and within 0.25 s of the reference, were 86 % of
 the words in the language the conversion took, 27 % of those in the other one,
 60 % of all. The others: 536 on lines more than 1 s off, 326 missing, 157 off
 by less or by themselves, 130 split into single letters, 65 inside a longer
-note. The parts, the one that gains most first, each measured on its own:
+note. N7c takes what gains the most, the song's language and lyrics in two
+languages; its run of the ten songs is what these parts are measured against,
+the one that gains most first, each on its own:
 
-1. **The song's language, and lyrics in two languages** (408 words more right in
-   three songs, which takes all ten from 60 to 74 % right: what their runs with
-   `--language en` and the same lyrics gave; no new model). With found lyrics,
-   and when neither `--language` nor the video platform names the language, it
-   is Whisper tiny's guess (`lyrics_placement.py`). In two songs that was 39 to
-   62 % sure and took the language of fewer words, while the transcription that
-   checks the line times had the other one: an unsure guess gives way to the
-   transcription. In the third the lyrics were left out as those of another
-   language, although a quarter of their words is in the sung one (194 words
-   missing): lyrics with enough lines in the sung language are this song's.
-2. **Lines kept at their time, and aligned in their own language** (345 of the
-   words left after that are on lines more than 0.25 s off). Where a line is in
+1. **Lines kept at their time, and aligned in their own language** (345 of the
+   words left after N7c are on lines more than 0.25 s off). Where a line is in
    a language the model does not know, the path can lose its place, and all
    lines after it slide, in both languages, by up to 30 s. The lines far from
    their LRC times are held there only when the path loses at most `HOLD_LOSS`
@@ -1735,24 +1793,23 @@ note. The parts, the one that gains most first, each measured on its own:
    0.25 s) and worse in two, where the path slid. One model for all languages
    would be a new one (ask the owner). U14 brings another aligner: after it,
    N7a's runs are made again first.
-3. **Text split by its script, not by the song's language** (about 200 words in
+2. **Text split by its script, not by the song's language** (about 200 words in
    two songs). `LANGUAGES_WITHOUT_SPACES` goes by the song: in one taken for
    Chinese or Japanese every letter of an English word is a note, in one taken
    for English a whole Japanese or Chinese phrase is.
-4. **`--romanize` by the language of the line**: a chart tagged English has half
+3. **`--romanize` by the language of the line**: a chart tagged English has half
    of its Persian notes written otherwise than one tagged Persian. The other
    languages came out the same in these songs, but need not: a Japanese word in
    kanji alone is read as Chinese, and letters such as the Ukrainian "г" and the
    Bulgarian "ъ" are written by the language of the song.
 
 No loss was found in the syllable splitting (the same share of words is right
-in every run, whatever its language, but for part 3). The transcription hears
+in every run, whatever its language, but for part 2). The transcription hears
 the other language worse (64 against 88 % of the words), which costs words
-only where the lyrics lack them, and confirms fewer lines. `#LANGUAGE` had the
-language of most words in seven of ten songs; it says that one, whatever
-language a line is aligned in.
+only where the lyrics lack them, and confirms fewer lines. `#LANGUAGE` stays
+what N7c makes it, whatever language a line is aligned in.
 
-Done when the mixed songs of N7a score better than its numbers, and songs of
+Done when the mixed songs of N7a score better than after N7c, and songs of
 one language are unchanged.
 
 ### N8a · The conversion on another PC, over SSH

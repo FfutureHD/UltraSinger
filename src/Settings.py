@@ -112,7 +112,7 @@ class Settings:
     # ptAKF chart refit (score-first chart: note boundaries/pitches from the game's detector)
     ptakf_refit = False  # Resolved from chart_style (singable->False, score->True) unless an explicit flag is passed
     ptakf_refit_explicit = False  # True once an explicit refit override flag was seen
-    ptakf_refit_min_note_ms: float = 100.0  # Merge refit notes shorter than this when score-neutral
+    ptakf_refit_min_note_ms: float = 100.0  # Merge refit notes shorter than this when no beat is lost on Medium, leave out the rest
     ptakf_refit_fill = True  # Also chart sung regions outside all notes (ad-libs, vocalises) as freestyle "~" notes in lines of their own (enabled by default)
     ptakf_refit_fill_min_ms: float = 300.0  # Minimum uncharted voiced run length before it is filled
 
@@ -125,6 +125,7 @@ class Settings:
 
     # Romanized chart (lyrics in Latin letters, as a second chart next to the first)
     romanize = False  # Write "<name> [romanized].txt" with the lyrics of Cyrillic, Greek, Chinese, Japanese, Korean and other scripts in Latin letters
+    romanize_vowels = False  # Experimental: the heard vowels of Arabic and Hebrew in the romanized chart
 
     # Vocal runs, riffs and acrobatics as notes (harder to sing; professional charts mostly keep one held note)
     vocal_runs_as_notes = False  # Split a held note where the singing briefly flips to another pitch and back

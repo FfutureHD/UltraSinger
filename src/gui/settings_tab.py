@@ -819,7 +819,8 @@ class ConversionSettingsForm(QWidget):
                            "Synced lyrics can be wrong: lines at the wrong time, lines that are "
                            "not sung where they stand, or whole parts of the song missing. The song "
                            "is transcribed too, and its words check the lines: a line sung elsewhere "
-                           "moves there, and a sung part the lyrics lack gets the transcribed words. "
+                           "moves there, a sung part the lyrics lack gets the transcribed words, and a "
+                           "line squeezed in where none of its words is heard is left out. "
                            "Takes the time of a transcription (on a GPU about half a minute, on the "
                            "CPU several minutes).",
                            reset_callback=lambda: self._synced_lyrics_check.setChecked(
@@ -1179,6 +1180,17 @@ class ConversionSettingsForm(QWidget):
                            reset_callback=lambda: self._romanize.setChecked(
                                _DEFAULTS["romanize"]))
 
+        self._romanize_vowels = ToggleSwitch(
+            checked=self._config.get("romanize_vowels", False)
+        )
+        card.add_toggle_row("Romanized Vowels (experimental)", self._romanize_vowels,
+                           "With Romanized Chart: put the vowels of Arabic and Hebrew, which "
+                           "their scripts leave out, into the romanized chart, as heard in the "
+                           "vocal. A rough draft to correct by hand. Downloads a model of over "
+                           "1 GB once.",
+                           reset_callback=lambda: self._romanize_vowels.setChecked(
+                               _DEFAULTS["romanize_vowels"]))
+
         self._duet = ToggleSwitch(
             checked=self._config.get("duet", False)
         )
@@ -1301,8 +1313,9 @@ class ConversionSettingsForm(QWidget):
             self._config.get("ptakf_refit_min_note_ms", 100.0))
         card.add_row("Refit Min Note Length", self._ptakf_refit_min_note_ms,
                      "Refit notes shorter than this are merged back into a neighbour "
-                     "when no score is lost (playability smoothing); a short note that "
-                     "is left and hits fewer than two beats is left out. 0 keeps every note.",
+                     "when no beat is lost on Medium (a tone that flutters between two "
+                     "semitones becomes one note); a short note that is left is left out, "
+                     "but for the first note of a syllable. 0 keeps every note.",
                      reset_callback=lambda: self._ptakf_refit_min_note_ms.setValue(
                          _DEFAULTS.get("ptakf_refit_min_note_ms", 100.0)))
 
@@ -2297,6 +2310,7 @@ class ConversionSettingsForm(QWidget):
             "vocal_gap_fill": self._vocal_gap_fill.isChecked(),
             "golden_notes": self._golden_notes.isChecked(),
             "romanize": self._romanize.isChecked(),
+            "romanize_vowels": self._romanize_vowels.isChecked(),
             "duet": self._duet.isChecked(),
             "hf_token": self._hf_token.text().strip(),
             "vocal_runs_as_notes": self._vocal_runs_as_notes.isChecked(),

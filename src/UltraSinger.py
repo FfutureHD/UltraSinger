@@ -85,6 +85,7 @@ from modules.lyrics_placement import PlacementSteps, place_lyrics
 from modules.post_processing import PostProcessing, PostProcessingSteps, post_process
 from modules.Midi.note_length_calculator import get_thirtytwo_note_second, get_sixteenth_note_second
 from modules.Pitcher.Pitcher import (
+    SWIFTF0_CACHE_NAME,
     get_pitch_with_file,
 )
 from modules.Pitcher.pitched_data import PitchedData
@@ -584,8 +585,11 @@ def run(settings: Settings) -> tuple[str, Score, Score]:
         post_processing.notes_refit, uscore_result)
 
     # The chart is final: its romanized twin
+    romanize_vowels_result = None
     if settings.romanize:
-        write_romanized_chart(ultrastar_file_output, process_data.media_info.language)
+        romanize_vowels_result = _write_romanized_chart(process_data, settings, ultrastar_file_output)
+    elif settings.romanize_vowels:
+        print(f"{ULTRASINGER_HEAD} {gold_highlighted('Note:')} --romanize_vowels does nothing without --romanize")
 
     # Create Midi
     if settings.create_midi:
@@ -626,6 +630,7 @@ def run(settings: Settings) -> tuple[str, Score, Score]:
             phoneme_word_starts_result=phoneme_word_starts_result,
             heard_word_starts_result=heard_word_starts_result,
             duet_result=duet_result,
+            romanize_vowels_result=romanize_vowels_result,
             lyrics_source=process_data.lyrics_source,
             lyrics_heard=process_data.lyrics_heard,
             lyrics_file=process_data.lyrics_file,
@@ -703,9 +708,10 @@ def _stem_pitch_track(process_data: ProcessData, settings: Settings, stem_path: 
     cache_folder = process_data.process_data_paths.cache_folder_path
     try:
         # Not "swiftf0_stem_...": tracks cached under that name were made of
-        # stereo stems that reached the pitch detection far too loud
+        # stereo stems that reached the pitch detection far too loud (nor
+        # "swiftf0_separated_...": those have confidences outside the vocal range)
         cache_path = os.path.join(
-            cache_folder, f"swiftf0_separated_{conversion_cache.content_key(stem_path)}.json")
+            cache_folder, f"{SWIFTF0_CACHE_NAME}_separated_{conversion_cache.content_key(stem_path)}.json")
         if not settings.skip_cache_pitch_detection and check_file_exists(cache_path):
             with open(cache_path, encoding=FILE_ENCODING) as file:
                 pitched_data = PitchedData.from_json(file.read())
@@ -1109,6 +1115,43 @@ def _limit_text(value: int, unit: str) -> str:
     return f"{value}{unit}" if value else "no limit"
 
 
+def _write_romanized_chart(process_data, settings, chart_path: str) -> str | None:
+    """Writes the romanized twin of the chart. With --romanize_vowels, returns what was
+    done about the vowels of Arabic and Hebrew, for the info file."""
+    language = process_data.media_info.language
+    if not settings.romanize_vowels:
+        write_romanized_chart(chart_path, language)
+        return None
+    vocals = process_data.process_data_paths.vocals_audio_file_path
+    if process_data.ignore_audio or not settings.use_separated_vocal or not vocals:
+        why = ("not run, a chart as input is not listened to" if process_data.ignore_audio
+               else "not run, it needs the separated vocal")
+        print(f"{ULTRASINGER_HEAD} {gold_highlighted('Note:')} --romanize_vowels: {why}")
+        write_romanized_chart(chart_path, language)
+        return why
+    result = "no Arabic or Hebrew letters"
+    device = settings.pytorch_device
+
+    def vowels(lines: list[str], texts: list[str], romanized: list[str]) -> list[str]:
+        nonlocal result
+        try:
+            from modules.romanization_vowels import add_vowels
+
+            out, changed = add_vowels(lines, texts, romanized, vocals, language, device)
+        except Exception as e:  # noqa: BLE001 - an optional refinement must never stop the conversion
+            print(f"{ULTRASINGER_HEAD} {gold_highlighted('Warning:')} vowels of the romanized chart skipped: {e!r}")
+            process_data.record_failure("vowels of the romanized chart", e, "the consonants only")
+            result = f"skipped after an error: {e!r}"
+            return romanized
+        if changed is not None:
+            result = f"put into {changed} notes"
+            print(f"{ULTRASINGER_HEAD} Romanized chart: heard vowels {result}")
+        return out
+
+    write_romanized_chart(chart_path, language, vowels)
+    return result
+
+
 def _write_settings_info_file(
         process_data: ProcessData,
         settings: Settings,
@@ -1140,6 +1183,7 @@ def _write_settings_info_file(
         phoneme_word_starts_result: str | None = None,
         heard_word_starts_result: str | None = None,
         duet_result=None,
+        romanize_vowels_result: str | None = None,
         lyrics_source: str | None = None,
         lyrics_heard: str | None = None,
         lyrics_file: str | None = None,
@@ -1342,6 +1386,8 @@ def _write_settings_info_file(
                 f.write(f"  Notes without lyrics:     {settings.notes_without_lyrics}\n")
             else:
                 f.write(f"  Segmentation model:       (none, word-based notes)\n")
+            if settings.romanize and settings.romanize_vowels:
+                f.write(f"  Romanized vowels:         {romanize_vowels_result or 'not run'}\n")
             if settings.duet:
                 if duet_result is None:
                     f.write("  Duet:                     not run\n")
@@ -2270,6 +2316,7 @@ def _align_plain_lyrics(process_data, settings: Settings, language: str, allowed
         align_model_name=settings.whisper_align_model,
         transcription_words=heard_words,
         words_from="remote transcription" if remote_words else "transcription",
+        word_times=not remote_words,
     )
     return segments, placement, remote_words
 
@@ -2805,9 +2852,11 @@ def infos_from_audio_video_input_file(
     the length of the --video_url video, or else the length of the file.
     The cover of a live recording is the video's thumbnail (at
     ``thumbnail_url``, from the video's info), as for a video URL input.
-    The name found is remembered for the --video_url video (its key
-    ``video_id``, see ``song_name_memory.video_key``), and taken when the
-    song database does not answer a later lookup of it.
+    The lookup is that of ``song_lookup.look_up`` for the --video_url
+    video (its key ``video_id``, see ``song_name_memory.video_key``): not
+    made again within a day, and a name found for the video before is taken
+    when the song database does not answer (which is then waited for a
+    minute only).
     """
     basename = os.path.basename(settings.input_file_path)
     basename_without_ext = os.path.splitext(basename)[0]
@@ -2827,11 +2876,11 @@ def infos_from_audio_video_input_file(
         song_info = SongInfo(title=settings.song_title, artist=settings.song_artist,
                              year=settings.song_year, genres=settings.song_genre)
     else:
-        song_info = search_musicbrainz(title, artist or None,
-                                       duration=duration or get_duration(settings.input_file_path))
-    if video_id:
-        from modules.song_name_memory import with_memory
-        song_info = with_memory(video_id, song_info)
+        from modules.song_lookup import look_up
+        # Not looked up again for the video within a day, nor while another UltraSinger
+        # looks it up; a name found for it before stands in when there is no answer
+        song_info = look_up(video_id, title, artist or None,
+                            duration or get_duration(settings.input_file_path), search=search_musicbrainz)
     # As for a video URL input (-i, see find_song): the song lookup may
     # re-introduce suffixes that the video title (without a video: the file
     # name) does not have; a cover keeps the cover mark of the video title, of
@@ -2922,7 +2971,9 @@ def pitch_audio(process_data: ProcessData, settings: Settings) -> PitchedData:
     # "aligned": pitch of the delayed denoised vocal (before the filter delay was removed) is not reused;
     # the key of the audio: pitch of another song, separation or denoising is not reused
     audio_key = conversion_cache.content_key(process_data_paths.processing_audio_path)
-    pitching_config = f"{settings.pitcher}_{process_data.ignore_audio}_aligned_{audio_key}"
+    # SwiftF0's tracks have the vocal range in their name (see SWIFTF0_CACHE_NAME)
+    pitcher_name = SWIFTF0_CACHE_NAME if settings.pitcher == "swiftf0" else settings.pitcher
+    pitching_config = f"{pitcher_name}_{process_data.ignore_audio}_aligned_{audio_key}"
     pitched_data_path = os.path.join(process_data_paths.cache_folder_path, f"{pitching_config}.json")
     cache_available = check_file_exists(pitched_data_path)
 

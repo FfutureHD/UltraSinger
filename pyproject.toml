@@ -124,6 +124,7 @@ files = [
     "src/modules/romanization_vowels.py",
     "src/modules/song_lookup.py",
     "tools/dataset_to_ultrastar.py",
+    "tools/duet_benchmark.py",
     "tools/mixed_language_benchmark.py",
     "tools/remote_benchmark.py",
     "tools/romanize_vowels.py",

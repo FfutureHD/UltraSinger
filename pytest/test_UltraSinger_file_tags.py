@@ -1,7 +1,7 @@
 """A local file named by its tags (--metadata_source): artist and title from
-the tags are the search terms of the song lookup when the file has both, the
-file name otherwise; when the song database finds nothing, each tag the file
-has names the song."""
+the tags are the search terms of the song lookup when the file has both, then
+the file name; when the song database finds nothing, a file named "Artist -
+Title" keeps this name, and any other is named by each tag it has."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from modules.musicbrainz_client import SongInfo
 
 TAGS = {"title": "Tag Title", "artist": "Tag Artist", "album": "Tag Album", "year": "2013-05-01", "genre": "Rock"}
 FOUND = SongInfo(title="Found Title", artist="Found Artist", year="2001", genres="Pop", found=True)
+BY_TAGS, BY_FILE_NAME = ("Tag Title", "Tag Artist"), ("File Title", "File Artist")  # the search terms
 
 
 @pytest.fixture(autouse=True)
@@ -23,6 +24,7 @@ def _fresh_settings():
 
 
 def _infos(tmp_path, monkeypatch, tags, found, *argv, name="File Artist - File Title.mp3", **infos):
+    """``found``: what the song database finds, for every search or by its (title, artist)."""
     tmp_path.mkdir(parents=True, exist_ok=True)
     source = tmp_path / name
     source.write_bytes(b"ID3")
@@ -30,7 +32,8 @@ def _infos(tmp_path, monkeypatch, tags, found, *argv, name="File Artist - File T
 
     def search(title, artist, **kwargs):
         lookups.append((title, artist))
-        return found if found is not None else SongInfo(title=title, artist=artist or "Unknown Artist")
+        song = found.get((title, artist)) if isinstance(found, dict) else found
+        return song if song is not None else SongInfo(title=title, artist=artist or "Unknown Artist")
 
     us.init_settings(["-i", str(source), "-o", str(tmp_path / "out"), *argv])
     monkeypatch.setattr(us, "read_media_metadata", lambda path: dict(tags))
@@ -53,17 +56,58 @@ class TestAuto:
         assert basename == "Found Artist - Found Title"
         assert _name(media_info) == ("Found Artist", "Found Title", "2001", "Pop")
 
-    def test_the_tags_when_nothing_is_found(self, tmp_path, monkeypatch):
-        basename, media_info, _ = _infos(tmp_path, monkeypatch, TAGS, None)
+    def test_then_by_the_file_name(self, tmp_path, monkeypatch):
+        basename, media_info, lookups = _infos(tmp_path, monkeypatch, TAGS, {BY_FILE_NAME: FOUND})
+        assert lookups == [BY_TAGS, BY_FILE_NAME]
+        assert basename == "Found Artist - Found Title"
+        assert _name(media_info) == ("Found Artist", "Found Title", "2001", "Pop")
+
+    def test_the_file_name_when_nothing_is_found(self, tmp_path, monkeypatch):
+        basename, media_info, lookups = _infos(tmp_path, monkeypatch, TAGS, None)
+        assert lookups == [BY_TAGS, BY_FILE_NAME]
+        assert basename == "File Artist - File Title"
+        assert _name(media_info) == ("File Artist", "File Title", "2013", "Rock")
+
+    @pytest.mark.parametrize("name", ["some_file.mp3", "03 - Tag Title.mp3", "1-03 - Tag Title.mp3", " - Title.mp3"])
+    def test_the_tags_when_the_file_name_has_no_artist(self, tmp_path, monkeypatch, name):
+        basename, media_info, lookups = _infos(tmp_path, monkeypatch, TAGS, None, name=name)
+        assert lookups == [BY_TAGS]  # (a title alone could find any song)
         assert basename == "Tag Artist - Tag Title"
         assert _name(media_info) == ("Tag Artist", "Tag Title", "2013", "Rock")
 
-    def test_one_tag_is_no_search_term_but_names_the_song(self, tmp_path, monkeypatch):
+    def test_the_same_name_is_looked_up_once(self, tmp_path, monkeypatch):
+        basename, _, lookups = _infos(tmp_path, monkeypatch, TAGS, None, name="TAG Artist - Tag title.mp3")
+        assert lookups == [BY_TAGS]
+        assert basename == "TAG Artist - Tag title"
+
+    def test_no_second_lookup_without_an_answer(self, tmp_path, monkeypatch):
+        """The song database was waited for already."""
+        silent = SongInfo(title="Tag Title", artist="Tag Artist", unanswered=True)
+        _, media_info, lookups = _infos(tmp_path, monkeypatch, TAGS, silent)
+        assert lookups == [BY_TAGS]
+        assert _name(media_info) == ("File Artist", "File Title", "2013", "Rock")
+
+    @pytest.mark.parametrize("name", ["some_file.mp3", "File Artist - File Title.mp3"])
+    def test_a_name_remembered_for_the_video_stays(self, tmp_path, monkeypatch, name):
+        """The file names the song when the details of the --video_url video cannot be read."""
+        from modules import song_lookup
+        monkeypatch.setattr(song_lookup, "look_up", lambda *args, **kwargs: SongInfo(
+            title="Known Title", artist="Known Artist", year="1999", unanswered=True))
+        _, media_info, _ = _infos(tmp_path, monkeypatch, TAGS, None, name=name, video_id="a video")
+        assert _name(media_info) == ("Known Artist", "Known Title", "1999", None)
+
+    def test_one_tag_is_no_search_term(self, tmp_path, monkeypatch):
         tags = {"title": "Tag Title", "artist": None, "year": None, "genre": None}
         basename, media_info, lookups = _infos(tmp_path, monkeypatch, tags, None)
-        assert lookups == [("File Title", "File Artist")]
-        assert basename == "File Artist - Tag Title"
-        assert _name(media_info) == ("File Artist", "Tag Title", None, None)
+        assert lookups == [BY_FILE_NAME]
+        assert basename == "File Artist - File Title"
+        assert _name(media_info) == ("File Artist", "File Title", None, None)
+
+    def test_one_tag_names_a_file_without_a_name_of_its_own(self, tmp_path, monkeypatch):
+        tags = {"title": "Tag Title", "artist": None, "year": None, "genre": None}
+        basename, _, lookups = _infos(tmp_path, monkeypatch, tags, None, name="some_file.mp3")
+        assert lookups == [("some_file", None)]
+        assert basename == "Unknown Artist - Tag Title"
 
     def test_a_found_song_keeps_its_name(self, tmp_path, monkeypatch):
         tags = {"title": "Tag Title", "artist": None, "year": "1990", "genre": "Rock"}
@@ -72,15 +116,15 @@ class TestAuto:
 
     def test_without_tags_the_file_name(self, tmp_path, monkeypatch):
         basename, media_info, lookups = _infos(tmp_path, monkeypatch, {}, None)
-        assert lookups == [("File Title", "File Artist")]
+        assert lookups == [BY_FILE_NAME]
         assert basename == "File Artist - File Title"
         assert media_info.year is None
 
     def test_blank_tags_are_none(self, tmp_path, monkeypatch):
         tags = {"title": " ", "artist": "Tag Artist", "year": "unknown", "genre": ""}
         basename, media_info, lookups = _infos(tmp_path, monkeypatch, tags, None)
-        assert lookups == [("File Title", "File Artist")]
-        assert _name(media_info) == ("Tag Artist", "File Title", None, None)
+        assert lookups == [BY_FILE_NAME]
+        assert _name(media_info) == ("File Artist", "File Title", None, None)
 
     def test_not_with_the_metadata_of_a_video(self, tmp_path, monkeypatch):
         basename, _, lookups = _infos(tmp_path, monkeypatch, TAGS, None,
@@ -96,7 +140,7 @@ class TestAuto:
 
     def test_characters_of_no_path_left_out_of_the_names(self, tmp_path, monkeypatch):
         tags = {"title": "Why?", "artist": "AC/DC", "year": None, "genre": None}
-        basename, media_info, _ = _infos(tmp_path, monkeypatch, tags, None)
+        basename, media_info, _ = _infos(tmp_path, monkeypatch, tags, None, name="some_file.mp3")
         assert "?" not in basename and "/" not in basename
         assert (media_info.artist, media_info.title) == ("AC/DC", "Why?")
 
@@ -126,11 +170,23 @@ class TestMarks:
             assert media_info.title == title
 
     def test_a_suffix_of_the_title_tag_stays_when_it_names_the_song(self, tmp_path, monkeypatch):
-        tags = {"title": "Song (Acoustic)", "artist": None, "year": None, "genre": None}
-        for argv in ((), ("--metadata_source", "tags")):
-            _, media_info, _ = _infos(tmp_path / str(len(argv)), monkeypatch, tags, None, *argv,
-                                      name="Artist - Song.mp3")
+        tags = {"title": "Song (Acoustic)", "artist": "Artist", "year": None, "genre": None}
+        for argv, name in (((), "some_file.mp3"), (("--metadata_source", "tags"), "Artist - Song.mp3")):
+            _, media_info, _ = _infos(tmp_path / str(len(argv)), monkeypatch, tags, None, *argv, name=name)
             assert (media_info.artist, media_info.title) == ("Artist", "Song (Acoustic)")
+
+    @pytest.mark.parametrize("tag", ["Song (Live)", "Song (Somebody Cover)", "Song (Acoustic)"])
+    def test_a_file_that_keeps_its_name_gets_no_mark_of_the_title_tag(self, tmp_path, monkeypatch, tag):
+        tags = {"title": tag, "artist": "Artist", "year": None, "genre": None}
+        basename, _, _ = _infos(tmp_path, monkeypatch, tags, None, name="Artist - Song.mp3")
+        assert basename == "Artist - Song"
+
+    def test_a_song_found_by_the_file_name_gets_the_marks_of_both(self, tmp_path, monkeypatch):
+        tags = {"title": "Song (Live)", "artist": "Channel", "year": None, "genre": None}
+        found = {("Song", "Artist"): SongInfo(title="Song", artist="Artist", found=True)}
+        _, media_info, lookups = _infos(tmp_path, monkeypatch, tags, found, name="Artist - Song.mp3")
+        assert lookups == [("Song (Live)", "Channel"), ("Song", "Artist")]
+        assert media_info.title == "Song (Live)"
 
     def test_a_title_tag_after_a_dash_of_the_file_name_is_no_live_mark(self, tmp_path, monkeypatch):
         tags = {"title": "Live Wire", "artist": "X", "year": None, "genre": None}
@@ -148,7 +204,7 @@ class TestMarks:
 class TestTagValues:
     def test_control_characters_and_line_breaks_left_out(self, tmp_path, monkeypatch):
         tags = {"title": "Line\nTwo", "artist": "Art\tist", "year": None, "genre": "Rock\x00"}
-        basename, media_info, lookups = _infos(tmp_path, monkeypatch, tags, None)
+        basename, media_info, lookups = _infos(tmp_path, monkeypatch, tags, None, name="some_file.mp3")
         assert lookups == [("Line Two", "Art ist")]
         assert basename == "Art ist - Line Two"
         assert (media_info.genre,) == ("Rock",)

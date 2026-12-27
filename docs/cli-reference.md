@@ -378,8 +378,10 @@ _Not all options working now!_
                             comes from (artist, title, year, genre) >> ((default) is auto)
                             auto: the song is looked up in the song database (MusicBrainz) by the
                             artist and title tags of the file (ID3 and the tags of other formats),
-                            by its file name ("Artist - Title") when it has not both; when nothing
-                            is found, each tag the file has names the song instead.
+                            and by its file name when nothing is found by them or it has not both.
+                            When nothing is found at all, a file named "Artist - Title" keeps this
+                            name, with the year and genre of its tags; any other is named by each
+                            tag it has.
                             tags: the tags name the song (the file name what they lack), no lookup
                             and no cover from it.
                             musicbrainz: the tags are ignored, for badly tagged files.

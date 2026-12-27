@@ -178,9 +178,9 @@ class Settings:
     song_year: str | None = None
     song_genre: str | None = None  # Comma-separated, as in #GENRE
     # Where a local file's name comes from: "auto" looks the song up by the artist and
-    # title tags of the file (else by its file name) and takes the tags when the song
-    # database finds nothing; "tags" takes the tags without a lookup; "musicbrainz"
-    # ignores them and looks the song up by the file name
+    # title tags of the file, then by its file name, and when the song database finds
+    # nothing takes a file name "Artist - Title", else the tags; "tags" takes the tags
+    # without a lookup; "musicbrainz" ignores them and looks the song up by the file name
     metadata_source = "auto"
     yt_po_token: str | None = None  # GVS PO token captured by the GUI browser; restores full yt-dlp formats
     # Gentle downloads of a video link, 0 = no limit: the video platform can slow

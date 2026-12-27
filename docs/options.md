@@ -16,7 +16,7 @@ default (Full Automatic Mode) - Creates all, depending on command line options
 -i "input/music.mp3"
 ```
 
-The song is looked up in the song database ([MusicBrainz](https://musicbrainz.org/)) by the artist and title tags of the file (ID3, or the tags of FLAC, Ogg, M4A and the other formats), or by its file name (`Artist - Title.mp3`) when it has not both. The lookup names the song folder and the chart (artist, title, year, genres), gives the cover, and the lyrics are searched by its name. When it finds nothing, each tag the file has (artist, title, year, genre) names the song instead of the file name. `--metadata_source` changes this (GUI: Settings → Post-Processing → "Song Name From"):
+The song is looked up in the song database ([MusicBrainz](https://musicbrainz.org/)) by the artist and title tags of the file (ID3, or the tags of FLAC, Ogg, M4A and the other formats), and by its file name (`Artist - Title.mp3`) when nothing is found by them or it has not both. The lookup names the song folder and the chart (artist, title, year, genres), gives the cover, and the lyrics are searched by its name. When it finds nothing at all, a file named `Artist - Title` keeps this name and only takes the year and genre of its tags: tags of a file that the song database does not know are often a CD ripper's (`Track 13`) or an upload's. A file with another name (`some_file.mp3`, `03 - Title.mp3`) is named by each tag it has (artist, title, year, genre). `--metadata_source` changes this (GUI: Settings → Post-Processing → "Song Name From"):
 
 - `auto` (default): as above.
 - `tags`: the tags name the song, the file name what they lack; no lookup, and so no cover from it.

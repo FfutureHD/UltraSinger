@@ -108,9 +108,9 @@ _LINEBREAK_TIMING_CHOICES = (
 
 # "Song Name From" choices: (shown text, config value)
 _METADATA_SOURCE_CHOICES = (
-    ("Tags, then song database", "auto"),
+    ("Tags, then file name", "auto"),
     ("Tags only", "tags"),
-    ("Song database only", "musicbrainz"),
+    ("File name only", "musicbrainz"),
 )
 
 # "Octave Consistency" choices: (shown text, config value)
@@ -741,13 +741,14 @@ class ConversionSettingsForm(QWidget):
         card.add_row("Song Name From", self._metadata_source,
                      "Where the artist, title, year and genre of a local audio or video file "
                      "come from; they name the song folder and the chart, and the lyrics are "
-                     "searched by them. 'Tags, then song database' (default): the song is looked "
-                     "up in the song database (MusicBrainz) by the artist and title tags of the "
-                     "file, by its file name (\"Artist - Title\") when it has not both; when "
-                     "nothing is found, the tags name the song. 'Tags only': the tags name the "
-                     "song (the file name what they lack), without a lookup and so without a "
-                     "cover from it. 'Song database only': the tags are ignored, for badly "
-                     "tagged files. A video link names the song by its video (by the file, when the "
+                     "searched by them. 'Tags, then file name' (default): the song is looked up in "
+                     "the song database (MusicBrainz) by the artist and title tags of the file, "
+                     "and by its file name when nothing is found by them or it has not both. When "
+                     "nothing is found at all, a file named \"Artist - Title\" keeps this name, "
+                     "with the year and genre of its tags; any other is named by its tags. 'Tags "
+                     "only': the tags name the song (the file name what they lack), without a "
+                     "lookup and so without a cover from it. 'File name only': the song is looked "
+                     "up by its file name and the tags are ignored, for badly tagged files. A video link names the song by its video (by the file, when the "
                      "video's details cannot be read).",
                      reset_callback=lambda: self._set_metadata_source(_DEFAULTS["metadata_source"]))
 

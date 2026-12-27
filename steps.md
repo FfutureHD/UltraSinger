@@ -1302,7 +1302,12 @@ A local file is looked up by its file name (`infos_from_audio_video_input_file`,
 tags, but only the GUI uses it; it stays the one reader of tags. The rules of
 upstream #331: artist and title from the tags are the search terms when both
 are there, the file name otherwise; when MusicBrainz finds nothing, each tag
-there (artist, title, year, genre) is used instead. `search_musicbrainz`
+there (artist, title, year, genre) is used instead. On 56 tagged songs of the
+full set that named ten worse than their file names (a CD ripper's "Track 13",
+the artist twice) and none better, and five of them lost their lyrics. So the
+owner decided (2026-12-27): when nothing is found by the tags, the file name is
+looked up too, and when neither is found, a file named "Artist - Title" keeps
+this name and only takes the year and genre of its tags. `search_musicbrainz`
 says so (a field of `SongInfo`, so that its other callers keep working):
 today it hands the search terms back as if they were a match. The
 CLI gets mutagen only through `yt-dlp[default]`; ask the owner whether it

@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from modules import post_processing
+from modules.Midi.MidiSegment import MidiSegment
 from modules.post_processing import (
     POST_PROCESSING_PASSES,
     PostProcessing,
@@ -85,12 +86,13 @@ class TestConditions(unittest.TestCase):
     def _ran(self, **kwargs):
         steps = kwargs.pop("steps", None) or _steps()
         settings = _settings(**kwargs.pop("settings", {}))
+        # (the notes are stand-ins, without a pitch to measure)
         # the passes call into the model modules: only their conditions are of interest here
         with patch.multiple(post_processing, **{
             name: MagicMock(side_effect=lambda notes, *a, **k: notes) for name in (
                 "correct_global_octave", "correct_octave_outliers", "snap_isolated_octave_spikes",
                 "enforce_octave_consistency", "correct_vocal_center", "apply_octave_shift")
-        }), patch.object(post_processing, "split_notes_and_words_at_pitch_changes",
+        }, segment_midis=MagicMock(return_value=[60])), patch.object(post_processing, "split_notes_and_words_at_pitch_changes",
                          side_effect=lambda notes, words, pitched: (notes, words)):
             return post_process(_job(settings, steps, **kwargs), self._cheap(POST_PROCESSING_PASSES)).ran
 
@@ -126,6 +128,25 @@ class TestConditions(unittest.TestCase):
         steps.octave_consistency_wanted.return_value = True
         self.assertIn("octave_consistency", self._ran(steps=steps))
         steps.octave_consistency_wanted.assert_called_with(None, False)
+
+    def test_the_octave_consistency_knows_where_the_notes_were_measured(self):
+        """Before the outlier pass moved single notes, so that a held tone keeps one octave."""
+        def note(name, start):
+            return MidiSegment(note=name, start=start, end=start + 0.5, word="la")
+        steps = _steps()
+        steps.octave_consistency_wanted.return_value = True
+        job = _job(steps=steps, model_segmentation_used=True)
+        measured = [note("E5", 0.0), note("E5", 0.5), note("C6", 1.0), note("A#5", 1.5), note("A5", 2.0),
+                    note("G5", 2.5), note("G5", 3.0)]
+        moved = [dataclasses.replace(one) for one in measured]
+        moved[2].note = "C5"  # the long note an octave below the tone it holds
+        job.process_data.midi_segments = measured
+        wanted = {"global_octave", "octave_outliers", "octave_consistency"}
+        with patch.object(post_processing, "correct_global_octave", side_effect=lambda notes: notes), \
+                patch.object(post_processing, "correct_octave_outliers", return_value=moved):
+            post_process(job, [one for one in POST_PROCESSING_PASSES if one.name in wanted])
+        self.assertEqual([84, 82, 81], job.measured_midis[2:5])
+        self.assertEqual("C6", job.process_data.midi_segments[2].note)
 
     def test_passes_that_compare_with_the_singing_need_separated_vocals(self):
         wanted = dict(freestyle_detection=True, refine_from_vocal=True, ptakf_refit=True,

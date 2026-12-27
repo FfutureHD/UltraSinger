@@ -158,7 +158,8 @@ _Not all options working now!_
     --disable_synced_lyrics_check  Use the times of synced lyrics as they are. Enabled by default: the
                             song is transcribed too (also when synced lyrics were found), and its words
                             check the lines: a line sung far from its time moves there, and a sung part
-                            the lyrics lack (incomplete lyrics) gets the transcribed words. Not with
+                            the lyrics lack (incomplete lyrics) gets the transcribed words, and a
+                            line squeezed in where none of its words is heard is left out. Not with
                             --remote_stt --remote_stt_provider openai-compatible (it runs with the
                             default provider gemini, which keeps the local transcription); turning it
                             off saves the time of the transcription.
@@ -199,8 +200,10 @@ _Not all options working now!_
     --ptakf_refit               (legacy) Explicitly enable the ptAKF chart refit (now the default)
     --disable_ptakf_refit       Disable the ptAKF chart refit (rebuilds note boundaries and pitches from
                                 the game's own pitch detector; enabled by default)
-    --ptakf_refit_min_note_ms   Merge refit notes shorter than this when score-neutral; one that is left and
-                                hits fewer than two beats is left out (0: keep all) >> ((default) is 100)
+    --ptakf_refit_min_note_ms   Merge refit notes shorter than this into a neighbour when no beat is lost on
+                                Medium (a tone that flutters between two semitones); one that is left is
+                                left out, but for the first note of a syllable (0: keep all)
+                                >> ((default) is 100)
     --ptakf_refit_fill          (legacy) Explicitly enable refit fill (now the default)
     --disable_ptakf_refit_fill  Disable charting sung regions outside all notes (ad-libs, vocalises,
                                 melisma tails, as freestyle "~" lines; enabled by default when the refit is on)

@@ -1006,7 +1006,7 @@ the owner's answer are in the pull request, and the full suite passes.
 
 ### U13 · MrDix's unsung lines left out, held-tone octaves and lookup memory merged in
 
-- **Status:** todo
+- **Status:** done
 - **Depends on:** U11, T8, S5
 - **Areas:** `src/UltraSinger.py`, `src/Settings.py`, `src/modules/common_print.py`, `src/modules/options.py`, `src/modules/Midi/midi_creator.py`, `src/modules/Refinement/ptakf_refit.py`, `src/modules/Speech_Recognition/lyrics_alignment.py`, `src/modules/Speech_Recognition/reference_lyrics_aligner.py`, `src/modules/Ultrastar/ultrastar_parser.py`, `src/modules/musicbrainz_client.py`, `src/modules/song_lookup.py`, `src/modules/song_name_memory.py`, `src/modules/song_database_limit.py`, `src/modules/lookup_budget.py`, `src/modules/instance_id.py`, `src/modules/Audio/video_platform.py`, `src/gui/browser_tab.py`, `src/gui/settings_tab.py`, `src/gui/song_lookups.py`, `conftest.py`, `pytest/`, `docs/`, `README.md`
 - **Changes charts:** yes — the lines placed where they are not sung and the octaves of held tones (#243); with `--chart_style score` also the refit's short notes
@@ -1061,6 +1061,16 @@ The step:
   as T9 fixes them), on the full set on the GPU PC (CLAUDE.md, "Chart gate"); the owner decides on its comparison in a
   question dialogue. A decline still merges `7a8ddea` and reverts what the
   owner declines in the same pull request, as U7 says.
+- The owner's decision on it (2026-12-27): the lines that are not heard stay
+  left out; the rule that ends a stretched word is declined. It is not
+  reverted but off (`STRETCHED_WORDS_END` in `lyrics_alignment.py`), with its
+  code and tests kept, so that later syncs merge cleanly. A second run on the
+  full set measures the branch with it off.
+- The owner's decision on the second run (2026-12-27): of plain lyrics only squeezed
+  lines are left out, as of synced ones. The half that leaves a plain line out at
+  any pace is off the same way (`PLAIN_LINES_AT_ANY_PACE`): all 18 words of the
+  lines it left out had been right. The four songs of the set with plain lyrics
+  are converted once more before the merge.
 
 Done when `7a8ddea` is an ancestor of `main`, the benchmark comparison and
 the owner's answer are in the pull request, and the full suite passes.
@@ -1103,6 +1113,9 @@ The step:
   default go into the option table (`options.py`), `docs/cli-reference.md` and
   the GUI; his README text into the pages under `docs/`; `run()`'s parts to
   where they live here. MrDix's module and function names are kept.
+- `STRETCHED_WORDS_END` and `PLAIN_LINES_AT_ANY_PACE` stay off (declined in
+  U13); #246 changes the file
+  that reads it (`reference_lyrics_aligner.py`).
 - `uv.lock` is locked again with the pinned uv (CLAUDE.md, "Environment"), not
   merged by hand. This fork's own dependencies are checked against PyTorch
   2.11, and the environment of `shell.nix` runs the suite.

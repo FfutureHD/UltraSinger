@@ -150,7 +150,10 @@ def create_midi_notes_from_pitched_data(start_times: list[float], end_times: lis
         end_time = end_times[index]
         word = str(words[index])
 
-        midi_segment = create_midi_note_from_pitched_data(start_time, end_time, pitched_data, word, allowed_notes)
+        # A note without a usable pitch frame (in a scream, say) gets the pitch of the note before it
+        note_before = midi_segments[-1].note if midi_segments else None
+        midi_segment = create_midi_note_from_pitched_data(start_time, end_time, pitched_data, word, allowed_notes,
+                                                          note_before)
         midi_segments.append(midi_segment)
 
         progress.update(index + 1)
@@ -158,7 +161,8 @@ def create_midi_notes_from_pitched_data(start_times: list[float], end_times: lis
 
 
 def create_midi_note_from_pitched_data(start_time: float, end_time: float, pitched_data: PitchedData, word: str,
-                                        allowed_notes: set[str] = None) -> MidiSegment:
+                                        allowed_notes: set[str] = None,
+                                        note_before: str | None = None) -> MidiSegment:
     """Create midi note from pitched data
 
     Args:
@@ -167,6 +171,7 @@ def create_midi_note_from_pitched_data(start_time: float, end_time: float, pitch
         pitched_data: Pitched data containing frequencies and confidence
         word: The word/syllable for this note
         allowed_notes: Optional set of allowed note names (without octave) for key quantization
+        note_before: Optional note to take when no frame of the note has a confidence above 0
 
     Returns:
         One MidiSegment
@@ -185,8 +190,8 @@ def create_midi_note_from_pitched_data(start_time: float, end_time: float, pitch
     conf_f, conf_weights = get_frequencies_with_high_confidence(freqs, confs)
 
     if not conf_f or sum(conf_weights) == 0:
-        # No valid frequencies found; fall back to a neutral middle note
-        note = "C4"
+        # No valid frequencies found; fall back to the note before, else to a neutral middle note
+        note = note_before or "C4"
     else:
         note = confidence_weighted_median_note(conf_f, conf_weights)
 

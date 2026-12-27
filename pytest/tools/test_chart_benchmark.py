@@ -1390,6 +1390,74 @@ class TestEvaluateSong:
                                          encoding="utf-8")
         assert cb.evaluate_song({"id": "song_001", "txt": ""}, run, 50, False)["status"] == "no_output"
 
+    def test_measured_against_the_pitch_track_of_another_run(self, tmp_path):
+        song, run = self._setup(tmp_path)
+        own = next(run.glob("out/*/cache/*.json"))
+        track = json.loads(own.read_text(encoding="utf-8"))
+        track["confidence"] = [0.0] * len(track["times"])  # this run's detection hears nothing
+        other = tmp_path / "other.json"
+        other.write_text(own.read_text(encoding="utf-8"), encoding="utf-8")
+        own.write_text(json.dumps(track), encoding="utf-8")
+        assert cb.evaluate_song(song, run, 50, False)["status"] == "unreliable_reference"
+        row = cb.evaluate_song(song, run, 50, False, pitch_json=other)
+        assert row["status"] == "ok" and row["vocal_hits_ref_pct"] == 100.0
+
+    def test_evaluate_takes_the_pitch_tracks_of_a_label(self, tmp_path, capsys):
+        work, reports = tmp_path / "work", tmp_path / "reports"
+        songs = []
+        for number, labels in (("song_001", ("base", "new")), ("song_002", ("new",))):
+            for label in labels:
+                folder = tmp_path / f"{label}_{number}"
+                folder.mkdir()
+                song, run = self._setup(folder)
+                target = work / "runs" / label / number
+                target.mkdir(parents=True)
+                (target / "result.json").write_text((run / "result.json").read_text(encoding="utf-8"),
+                                                    encoding="utf-8")
+                if label == "new" and number == "song_001":
+                    next(run.glob("out/*/cache/*.json")).unlink()
+            songs.append({"id": number, "txt": song["txt"]})
+        (work / "songs.json").write_text(json.dumps(songs), encoding="utf-8")
+        argv = ["evaluate", str(work), "--label", "new", "--reports-dir", str(reports)]
+        cb.main(argv)
+        report = json.loads((reports / "new.json").read_text(encoding="utf-8"))
+        assert [r["status"] for r in report["songs"]] == ["unreliable_reference", "ok"]
+        assert "pitch_from" not in report
+        capsys.readouterr()
+        cb.main([*argv, "--pitch-from", "base"])
+        report = json.loads((reports / "new.json").read_text(encoding="utf-8"))
+        assert [r["status"] for r in report["songs"]] == ["ok", "ok"] and report["pitch_from"] == "base"
+        out = capsys.readouterr().out
+        assert "song_002: no pitch track in base" in out
+        assert "the pitch tracks of base (1 song without one: their own)" in out
+        assert [bool(r.get("own_pitch")) for r in report["songs"]] == [False, True]
+        # compared with the label whose tracks it is measured against, or with another one
+        for label in ("base", "third"):
+            (reports / f"{label}.json").write_text(json.dumps({k: v for k, v in report.items() if k != "pitch_from"}),
+                                                   encoding="utf-8")
+            capsys.readouterr()
+            cb.main(["compare", str(work), label, "new", "--reports-dir", str(reports)])
+            assert ("is not measured against the pitch tracks" in capsys.readouterr().out) is (label == "third")
+        next((tmp_path / "base_song_001").glob("run/out/*/cache/*.json")).unlink()
+        with pytest.raises(SystemExit, match="no pitch track of any of these songs"):
+            cb.main([*argv, "--pitch-from", "base"])
+        with pytest.raises(SystemExit, match="no runs of that label"):
+            cb.main([*argv, "--pitch-from", "none"])
+
+    @pytest.mark.parametrize("names, main", [
+        (["swiftf0_c2c6_False_aligned_k.json", "swiftf0_c2c6_separated_k.json"], 0),
+        (["fcpe_False_aligned_k.json", "swiftf0_c2c6_separated_k.json"], 0),
+        (["zzz_False_aligned_k.json", "swiftf0_separated_k.json"], 0),  # by its name, not the first by name
+        (["zzz_False.json", "swiftf0_separated_k.json"], 0),  # an older run
+        (["swiftf0_separated_k.json"], 0),
+    ])
+    def test_the_pitch_cache_is_the_main_track_not_that_of_the_stem(self, tmp_path, names, main):
+        (tmp_path / "cache").mkdir()
+        (tmp_path / "cache" / "qwen3_aligned_k.json").write_text('{"transcribed_data": []}', encoding="utf-8")
+        for name in names:
+            (tmp_path / "cache" / name).write_text('{"times": [0.0]}', encoding="utf-8")
+        assert cb.find_pitch_cache(tmp_path).name == names[main]
+
     def test_plots_written(self, tmp_path):
         song, run = self._setup(tmp_path)
         cb.evaluate_song(song, run, min_ref_fit=50, plots=True)

@@ -6,7 +6,8 @@ Everything here is computed without a reference chart, from four sources:
 * the conversion's general pitch track (``process_data.pitched_data``: the
   default pitcher SwiftF0, 16 ms frames, on the denoised vocal with silences
   muted; not the track of the stem the model notes take their pitches from;
-  the estimator was trained on this same track),
+  the estimator was trained on this same track, and one trained before frames
+  outside the vocal range had a confidence of 0 rates high screams by other values),
 * what the segmentation model saw on the vocal stem: its class probabilities
   (none / pitched / freestyle), its onset probabilities and the loudness (RMS),
 * numbers the conversion noted about its own work (``pipeline_numbers``).

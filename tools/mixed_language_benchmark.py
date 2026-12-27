@@ -322,13 +322,14 @@ def score_lines(lines: list[ChartLine], labels: list[str], chart: list[ChartLine
     """Per language of the lines: which words were heard and are in the chart, when they start, how they
     are split, and how many notes ``--romanize`` writes otherwise in the chart's language than in theirs.
 
-    A language that only one of the two charts has in Latin letters is compared by letters."""
+    A line is compared by letters when only one of the two charts has its language in Latin letters."""
     tallies = {label: Tally() for label in labels if label}
     languages = {code for label in tallies for code in label.split("+")}
     words, line_of, texts = words_of_lines(lines)
     notes = [n for line in chart for n in line.notes]
-    in_ref, in_chart = (own_script(written, languages) for written in (texts, [n.word for n in notes]))
-    native = min(in_ref | in_chart | own_script([n.word for n in heard or []], languages), default=None)
+    in_chart = own_script([n.word for n in notes], languages)
+    # Tells romanize_notes how to read the Han characters, say
+    native = min(own_script(texts + [n.word for n in [*notes, *(heard or [])]], languages), default=None)
 
     def latin(some: list[ChartNote]) -> list[ChartNote]:
         return [replace(n, word=text) for n, text in zip(some, romanize_notes([n.word for n in some], native))]
@@ -346,7 +347,8 @@ def score_lines(lines: list[ChartLine], labels: list[str], chart: list[ChartLine
         if not labels[k]:
             continue
         tally = tallies[labels[k]]
-        letters_only = any(code in in_ref ^ in_chart for code in labels[k].split("+"))
+        codes = set(labels[k].split("+"))
+        letters_only = own_script([texts[i] for i in own], codes) != in_chart & codes
         found = {i: word for i in own if (word := (by_letters if letters_only else by_words).get(i))}
         off = {i: word.start_ms - words[i].start_ms for i, word in found.items() if word.start_ms is not None}
         line_off = median(off.values()) if off else 0.0
@@ -367,12 +369,12 @@ def score_lines(lines: list[ChartLine], labels: list[str], chart: list[ChartLine
             if words[i].syllables:
                 tally.syllables_of += 1
                 tally.syllables_right += words[i].syllables == word.syllables
-    if native in tallies:
-        texts = [n.word for n in notes]
-        for text, a, b in zip(texts, romanize_notes(texts, language), romanize_notes(texts, native)):
-            if own_script([text], [native]):
-                tallies[native].notes += 1
-                tallies[native].romanized_otherwise += a != b
+    written = [n.word for n in notes]
+    for code in in_chart & tallies.keys():
+        for text, a, b in zip(written, romanize_notes(written, language), romanize_notes(written, code)):
+            if own_script([text], [code]):
+                tallies[code].notes += 1
+                tallies[code].romanized_otherwise += a != b
     return tallies
 
 

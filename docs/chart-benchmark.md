@@ -389,8 +389,8 @@ romanized as `--romanize` does; so are the words heard. Some letters agree in
 any text: with the chart of another song, this finds a tenth to a quarter of
 the words.
 
-Two runs with the same settings differ (mostly by less than 1 % of a song's
-words, by 6 % in one of ten): compare runs over several songs.
+Two runs in the same language differ: by less than 1 % of a song's words in
+seven of nine songs, by 6 % in the other two. Compare runs over several songs.
 
 Below the tables stand the share of the words in each language, how well the
 reference fits the singing, and what the conversion said: the lines aligned at

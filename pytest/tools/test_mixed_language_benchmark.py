@@ -143,6 +143,14 @@ class TestScore:
     def test_a_reference_in_the_charts_script_is_compared_by_words(self, tmp_path):
         ref = mlb.reference_lines(write_chart(tmp_path / "ref.txt", [ENGLISH[0], "я люблю тебя"]))
         assert mlb.score_lines(ref, ["en", "ru"], ref, None, "en")["ru"].fates == {"right": 3}
+        # another word that "тебя" shares its letters with is another word
+        chart = mlb.reference_lines(write_chart(tmp_path / "gen.txt", [ENGLISH[0], "я люблю тебе"]))
+        assert mlb.score_lines(ref, ["en", "ru"], chart, None, "en")["ru"].fates == {"right": 2, "missing": 1}
+
+    def test_a_reference_in_both_scripts_is_compared_line_by_line(self, tmp_path):
+        ref = mlb.reference_lines(write_chart(tmp_path / "ref.txt", ["saranghae neoreul", "너를 사랑해"]))
+        chart = mlb.reference_lines(write_chart(tmp_path / "gen.txt", ["사랑해 너를", "너를 사랑해"]))
+        assert mlb.score_lines(ref, ["ko", "ko"], chart, None, "ko")["ko"].fates == {"right": 4}
 
     def test_words_split_into_letters_are_not_in_the_chart(self, tmp_path):
         """A chart taken for Chinese has every letter of the English words as a note of its own."""

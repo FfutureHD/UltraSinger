@@ -1723,15 +1723,16 @@ note. The parts, the one that gains most first, each measured on its own:
    a language the model does not know, the path can lose its place, and all
    lines after it slide, in both languages, by up to 30 s. A line far from its
    LRC time is held there only when the path loses at most `HOLD_LOSS` by it
-   (`lyrics_alignment.py`): of 23 such lines in one run, 2 moved. The offset of
-   the LRC times comes from the path too: in one run it was taken from lines
-   that had slid, and 81 lines went 5 s off. To try, each by itself: lines that
-   the transcription confirmed are held whatever that costs, and each line is
-   aligned within its window by the model of its own language. That the second
-   pays is not shown yet: converted in the other language as a whole, its lines
-   got better in four songs (Persian from 24 to 93 % within 0.25 s) and worse
-   in two, where the path slid. One model for all languages would be a new one
-   (ask the owner). U14 brings another aligner: with it, N7a's runs come first.
+   (`lyrics_alignment.py`): of 23 lines not at theirs in one run, 2 moved. The
+   offset of the LRC times comes from the path too: in one run lines that had
+   slid made it 5 s too late, and 53 of 81 lines stand there. To try, each by
+   itself: lines that the transcription confirmed are held whatever that costs,
+   and each line is aligned within its window by the model of its own language.
+   That the second pays is not shown yet: converted in the other language as a
+   whole, its lines got better in four songs (Persian from 24 to 93 % within
+   0.25 s) and worse in two, where the path slid. One model for all languages
+   would be a new one (ask the owner). U14 brings another aligner: after it,
+   N7a's runs are made again first.
 3. **Text split by its script, not by the song's language** (about 200 words in
    two songs). `LANGUAGES_WITHOUT_SPACES` goes by the song: in one taken for
    Chinese or Japanese every letter of an English word is a note, in one taken

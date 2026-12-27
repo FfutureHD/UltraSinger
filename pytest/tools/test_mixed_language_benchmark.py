@@ -1,7 +1,9 @@
 """Tests for tools/mixed_language_benchmark.py"""
 
 import json
+import os
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -14,13 +16,13 @@ ENGLISH = ["I will be with you", "you and me in the rain"]
 GERMAN = ["ich bin nicht bei dir", "und du bist mein Licht"]
 
 
-def write_chart(path: Path, lines: list[str], language: str = "German", shift: int = 0) -> Path:
+def write_chart(path: Path, lines: list[str], language: str = "German", shift: int = 0, end: str = " ") -> Path:
     """Every word is one note of 4 beats (62.5 ms each at #BPM 240), the lines 40 beats apart."""
     rows = [f"#TITLE:T\n#ARTIST:A\n#LANGUAGE:{language}\n#BPM:240\n#GAP:0"]
     for k, line in enumerate(lines):
         if k:
             rows.append(f"- {k * 40 - 2}")
-        rows += [f": {k * 40 + n * 5 + shift} 4 0 {word} " for n, word in enumerate(line.split())]
+        rows += [f": {k * 40 + n * 5 + shift} 4 0 {word}{end}" for n, word in enumerate(line.split())]
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join([*rows, "E", ""]), encoding="utf-8")
     return path
@@ -41,19 +43,21 @@ class TestLineLanguage:
         assert mlb.label_lines(["Schatten und Regen"], ["de", "en"]) == ["de?"]
 
     def test_the_language_without_a_profile_gets_the_other_latin_lines_as_a_guess(self):
-        assert mlb.label_lines(["yek rooz khoob miad", ENGLISH[0]], ["fa", "en"]) == ["fa?", "en"]
+        assert mlb.label_lines(["ketab rooye miz ast", ENGLISH[0]], ["fa", "en"]) == ["fa?", "en"]
 
     def test_two_function_words_are_a_guess_beside_a_language_without_a_profile(self):
-        assert mlb.label_lines(["be fardat to midvaram"], ["fa", "en"]) == ["en?"]
+        assert mlb.label_lines(["be man to goftam"], ["fa", "en"]) == ["en?"]
 
     def test_held_notes_do_not_hide_a_word(self):
         assert mlb.label_lines(["yo~u and m~e", "I don´t"], ["de", "en"]) == ["en", "en"]
 
     def test_scripts_tell_the_languages(self):
-        lines = ["یک روز خوب", "one day soon"]
+        lines = ["کتاب روی میز", "the book is here"]
         # Persian has its own script here, so any Latin line is English
         assert mlb.label_lines(lines, ["fa", "en"]) == ["fa", "en"]
         assert mlb.label_lines(["привет"], ["fa", "en"]) == ["?"]
+        # a Latin line without an English function word may be romanized Persian
+        assert mlb.label_lines([lines[0], "ketab rooye miz ast"], ["fa", "en"]) == ["fa", "en?"]
 
 
 class TestLabelFile:
@@ -129,7 +133,9 @@ class TestScore:
 
     @pytest.mark.parametrize("language, romanized, written", [
         ("ko", "saranghae neoreul", "사랑해 너를"), ("ru", "ya lyublyu tebya", "я люблю тебя"),
-        ("fa", "salam khoob", "سلام خوب")])
+        ("fa", "salam khoob", "سلام خوب"),
+        # the first letter spelled otherwise: "q" and "kh" when romanized here
+        ("fa", "ghalbam ghashang", "قلبم قشنگ"), ("ru", "ty horosha", "ты хороша")])
     def test_a_romanized_reference_is_compared_by_letters(self, tmp_path, language, romanized, written):
         ref = mlb.reference_lines(write_chart(tmp_path / "ref.txt", [ENGLISH[0], romanized]))
         chart = mlb.reference_lines(write_chart(tmp_path / "gen.txt", [ENGLISH[0], written]))
@@ -151,6 +157,41 @@ class TestScore:
         ref = mlb.reference_lines(write_chart(tmp_path / "ref.txt", ["saranghae neoreul", "너를 사랑해"]))
         chart = mlb.reference_lines(write_chart(tmp_path / "gen.txt", ["사랑해 너를", "너를 사랑해"]))
         assert mlb.score_lines(ref, ["ko", "ko"], chart, None, "ko")["ko"].fates == {"right": 4}
+
+    def test_a_script_without_spaces_is_compared_by_letters(self, tmp_path):
+        """The chart has every character as a note with a space, a reference in the same script other notes."""
+        ref = mlb.reference_lines(write_chart(tmp_path / "ref.txt", ["さ く らさ", ENGLISH[0]], end=""))
+        chart = mlb.reference_lines(write_chart(tmp_path / "gen.txt", ["さ く ら さ"]))
+        tally = mlb.score_lines(ref, ["ja", ""], chart, None, "ja")["ja"]
+        assert tally.fates == {"right": 3} and (tally.syllables_right, tally.syllables_of) == (2, 3)
+
+    def test_characters_are_read_by_the_word_they_are_in(self, tmp_path):
+        """Alone, "東" is "higashi"; the chart puts a space after it."""
+        ref = mlb.reference_lines(write_chart(tmp_path / "ref.txt", ["toukyou"]))
+        chart = mlb.reference_lines(write_chart(tmp_path / "gen.txt", ["東 京"]))
+        assert mlb.score_lines(ref, ["ja"], chart, None, "ja")["ja"].fates == {"right": 1}
+
+    def test_a_first_syllable_spelled_otherwise_starts_its_word(self, tmp_path):
+        """The charter wrote what is sung ("akno"), the chart has "okno"; the word starts with that note."""
+        ref = mlb.reference_lines(write_chart(tmp_path / "ref.txt", ["a kno"], end=""))
+        chart = mlb.reference_lines(write_chart(tmp_path / "gen.txt", ["о кно"], end=""))
+        tally = mlb.score_lines(ref, ["ru"], chart, None, "ru")["ru"]
+        assert tally.fates == {"right": 1} and tally.numbers()["syllables %"] == 100
+        # not with the word before, one the reference does not have
+        ref = mlb.reference_lines(write_chart(tmp_path / "ref.txt", ["akno"], shift=5))
+        chart = mlb.reference_lines(write_chart(tmp_path / "gen.txt", ["эх кно"]))
+        assert mlb.score_lines(ref, ["ru"], chart, None, "ru")["ru"].fates == {"right": 1}
+
+    def test_letters_in_a_line_compared_by_letters_are_single_letters_too(self, tmp_path):
+        ref = mlb.reference_lines(write_chart(tmp_path / "ref.txt", ["sakura rain"]))
+        chart = mlb.reference_lines(write_chart(tmp_path / "gen.txt", ["さ く ら r a i n"]))
+        tally = mlb.score_lines(ref, ["ja+en"], chart, None, "ja")["ja+en"]
+        assert tally.fates == {"right": 1, "in single letters": 1}
+
+    def test_letters_of_other_words_are_no_word_in_single_letters(self, tmp_path):
+        ref = mlb.reference_lines(write_chart(tmp_path / "ref.txt", ["to"]))
+        chart = mlb.reference_lines(write_chart(tmp_path / "gen.txt", ["it on"]))
+        assert mlb.score_lines(ref, ["en"], chart, None, "en")["en"].fates == {"missing": 1}
 
     def test_words_split_into_letters_are_not_in_the_chart(self, tmp_path):
         """A chart taken for Chinese has every letter of the English words as a note of its own."""
@@ -208,6 +249,24 @@ class TestScore:
         assert "lines at their time 3 of 4" in report
 
 
+def test_a_chart_without_a_language_is_told(tmp_path):
+    chart = write_chart(tmp_path / "run" / "out" / "T.txt", ENGLISH, language="")
+    (tmp_path / "run" / "result.json").write_text(json.dumps({"txt": str(chart)}), encoding="utf-8")
+    (tmp_path / "labels.txt").write_text("en\nen\n", encoding="utf-8")
+    score = mlb.score_song({"id": "s1", "txt": str(chart)}, tmp_path / "run", tmp_path / "labels.txt")
+    assert score.language is None and "no #LANGUAGE: its lines count as in another one" in score.facts
+    assert mlb.pooled([score])["another"].lines == 2
+
+
+def test_heard_words_are_those_of_the_newest_transcription(tmp_path):
+    assert mlb.heard_words(tmp_path) is None
+    for age, word in ((200, "old"), (100, "new")):
+        file = tmp_path / f"qwen3_{word}.json"
+        file.write_text(json.dumps({"transcribed_data": [{"word": word, "start": 1.5, "end": 2}]}), encoding="utf-8")
+        os.utime(file, (time.time() - age, time.time() - age))
+    assert [(n.word, n.start_ms, n.end_ms) for n in mlb.heard_words(tmp_path)] == [("new", 1500, 2000)]
+
+
 @pytest.mark.parametrize("name, code", [("Persian", "fa"), ("English", "en"), ("de", "de"), ("pt-BR", "pt"),
                                         ("English, German", "en"), ("Xqzzy", None)])
 def test_chart_language(tmp_path, name, code):
@@ -225,7 +284,7 @@ def test_find_lists_charts_of_two_languages_only(tmp_path, capsys):
 
 
 def test_two_languages_of_a_romanized_chart_go_by_its_tag():
-    korean = ["nega eomneun bam", "saranghae neol"] * 3
+    korean = ["hakgyoe ganda", "bab meokja"] * 3
     assert mlb.two_languages(ENGLISH * 3 + korean, "ko") == ("en", "ko", 6)
     assert mlb.two_languages(ENGLISH * 3 + korean, "en") is None
 

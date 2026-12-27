@@ -14,8 +14,8 @@ languages as ``"languages": ["fa", "en"]``. ``label`` writes
 WORKDIR/mixed/<song>.txt, one line of the chart in each: ``en`` for a sure
 language, ``en?`` for a guess, ``fa+en`` for a line that mixes both, and ``?``
 for one that is not counted. Runs with ``--language`` set to each language
-show what the lines gain when they are read in their own. Reports have song
-IDs only.
+show what the lines gain or lose when the whole song is read in theirs.
+Reports have song IDs only.
 """
 
 from __future__ import annotations
@@ -63,6 +63,8 @@ SCRIPT_LANGUAGES = {
     "CYRILLIC": {"ru", "uk", "bg", "sr", "be", "mk"}, "HANGUL": {"ko"}, "HIRAGANA": {"ja"}, "KATAKANA": {"ja"},
     "CJK": {"ja", "zh", "yue"}, "DEVANAGARI": {"hi", "mr", "ne"},
 }
+# The scripts written without spaces between the words
+WITHOUT_SPACES = {"HIRAGANA", "KATAKANA", "CJK", "THAI"}
 # A line of a language without a function word profile has fewer function words of the others than this
 MIN_FUNCTION_SHARE = 0.25
 # find: a chart counts from this many lines of its second language, each with this many function words
@@ -74,6 +76,8 @@ FAR_OFF_MS = 1000.0
 # stands within this many letters of the chart for each of their own
 LETTERS_FOUND = 0.6
 LETTER_STRETCH = 1.5
+# A word still starts its note after this many letters that no other word has ("kh" for the "h" of the reference)
+OTHER_SPELLING = 2
 # The words of a line are measured against each other from this many known starts
 LINE_STARTS = 3
 _LABEL_RE = re.compile(r"^(\?|[a-z]{2,3}(?:\+[a-z]{2,3})*\??)(?:\s|$)")
@@ -111,7 +115,9 @@ def line_language(text: str, languages: list[str], latin: list[str]) -> str:
         own = [code for code in languages if code in SCRIPT_LANGUAGES.get(script, set())]
         return own[0] + ("?" if len(own) > 1 else "") if own else "?"
     if len(latin) < 2:
-        return latin[0] if latin else "?"
+        # Without one of its function words, it may be a line of the others in Latin letters
+        sure = not latin or latin[0] not in _FUNCTION_WORDS or function_words(text, latin[0])
+        return (latin[0] + ("" if sure else "?")) if latin else "?"
     words = len(text_words(text))
     hits = Counter({code: function_words(text, code) for code in latin if code in _FUNCTION_WORDS})
     ranked = hits.most_common(2)
@@ -235,12 +241,14 @@ class SongScore:
 
 
 def words_of_lines(lines: list[ChartLine]) -> tuple[list[ChartWord], list[int], list[str]]:
-    """The words of the lines, joined as ``load_words`` does, the line of each and its text as written."""
+    """The words of the lines, joined as ``load_words`` does, the line of each and its text as written.
+    In a script without spaces, every note with text is a word."""
     words, line_of, texts = [], [], []
     for k, line in enumerate(lines):
         joined: list[list] = []
         new_word = True
         for n in line.notes:
+            new_word = new_word or line_script(n.word) in WITHOUT_SPACES
             new_word = _add_syllable(joined, n.word, n.start_ms, n.end_ms, new_word)
         for text, spans, syllables, shared in joined:
             if key := normalize_word(text):
@@ -253,9 +261,9 @@ def words_of_lines(lines: list[ChartLine]) -> tuple[list[ChartWord], list[int], 
 @dataclass
 class FoundWord:
     """A word of the reference that the chart has."""
-    start_ms: float | None  # None: it does not start a note, so the chart does not say when it starts
+    start_ms: float | None  # None: another word starts its note, so the chart does not say when it starts
     syllables: int          # notes with its text, 0 when it shares one with another word
-    spelled: bool = False   # every letter is a note of its own
+    spelled: bool = False   # each of its notes is one Latin letter
 
 
 def find_by_words(words: list[ChartWord], notes: list[ChartNote], new_lines: set[int]) -> dict[int, FoundWord]:
@@ -269,37 +277,54 @@ def find_by_words(words: list[ChartWord], notes: list[ChartNote], new_lines: set
     return {i: FoundWord(gen[j].start_ms, gen[j].syllables) for i, j in align_words(words, gen)}
 
 
-def find_by_letters(words: list[ChartWord], notes: list[ChartNote]) -> dict[int, FoundWord]:
-    """The ``words`` the notes have, found letter by letter, both in Latin letters.
+def latin_letters(texts: list[str], language: str | None) -> list[str]:
+    """The letters of the texts, romanized as ``--romanize`` does (``language`` tells how to read Han
+    characters, say); notes in a script without spaces are read as one text, whatever spaces the chart puts."""
+    together = [text.strip() if line_script(text) in WITHOUT_SPACES else text for text in texts]
+    return [normalize_word(text) for text in romanize_notes(together, language)]
+
+
+def find_by_letters(words: list[ChartWord], notes: list[ChartNote], language: str | None) -> dict[int, FoundWord]:
+    """The ``words`` (in Latin letters) the notes have, found letter by letter in the romanized notes.
 
     For texts that spell a language in two ways (romanized by a charter and by
     ``romanize_notes``) and for those without spaces between their words
     (Japanese, Chinese). Some letters agree in any text: a tenth to a quarter
     of the words of another song are found as well.
     """
-    ref = [(ch, k, n) for k, word in enumerate(words) for n, ch in enumerate(word.text)]
-    gen = [(ch, k, n) for k, note in enumerate(notes) for n, ch in enumerate(normalize_word(note.word))]
-    pairs: dict[int, list[tuple[int, int]]] = {}  # per word: (place in the word, letter of the notes)
-    for i, j in align_words([ChartWord(ch, [(words[k].start_ms, words[k].start_ms)]) for ch, k, _ in ref],
-                            [ChartWord(ch, [(notes[k].start_ms, notes[k].start_ms)]) for ch, k, _ in gen]):
-        pairs.setdefault(ref[i][1], []).append((ref[i][2], j))
-    notes_of: dict[int, list[int]] = {}
-    found = {}
-    for k, letters in pairs.items():
+    latin = latin_letters([n.word for n in notes], language)
+    ref = [(k, place) for k, word in enumerate(words) for place in range(len(word.text))]
+    gen = [(n, at) for n, text in enumerate(latin) for at in range(len(text))]
+    letters: dict[int, list[tuple[int, int]]] = {}  # per word: (place in the word, letter of the notes)
+    for i, j in align_words(
+            [ChartWord(words[k].text[place], [(words[k].start_ms, words[k].start_ms)]) for k, place in ref],
+            [ChartWord(latin[n][at], [(notes[n].start_ms, notes[n].start_ms)]) for n, at in gen]):
+        letters.setdefault(ref[i][0], []).append((ref[i][1], j))
+    near = {}
+    for k, own in letters.items():
         text = words[k].text
         reach = LETTER_STRETCH * len(text) + 1
-        near = max(([x for x in letters[n:] if x[1] - letters[n][1] < reach] for n in range(len(letters))), key=len)
+        most = max(([x for x in own[n:] if x[1] - own[n][1] < reach] for n in range(len(own))), key=len)
         telling = {n for n, ch in enumerate(text) if ch not in "aeiouyw"} or set(range(len(text)))
-        if len(telling & {n for n, _ in near}) < LETTERS_FOUND * len(telling):
-            continue
-        place, first = near[0]
-        starts = place == 0 and gen[first][2] == 0  # its first letter is the first of a note
-        notes_of[k] = sorted({gen[j][1] for j in range(first, near[-1][1] + 1)})
-        found[k] = FoundWord(notes[gen[first][1]].start_ms if starts else None, len(notes_of[k]),
-                             spelled=len(notes_of[k]) >= len(near) > 1)
-    words_on = Counter(n for own in notes_of.values() for n in own)
-    for k, own in notes_of.items():
-        if any(words_on[n] > 1 for n in own):
+        if len(telling & {place for place, _ in most}) >= LETTERS_FOUND * len(telling):
+            near[k] = most
+    taken = {j for own in near.values() for _, j in own}
+    found, notes_of = {}, {}
+    for k, own in near.items():
+        place, first = own[0]
+        # Its first letters are spelled otherwise ("gh" for "q"): back to them, not into the word before
+        while (place and first and first - 1 not in taken
+               and not (gen[first][1] == 0 and notes[gen[first - 1][0]].word[-1:].isspace())):
+            place, first = place - 1, first - 1
+        n, at = gen[first]
+        starts = at <= OTHER_SPELLING and not any(j in taken for j in range(first - at, first))
+        notes_of[k] = sorted({gen[j][0] for j in range(first, own[-1][1] + 1)})
+        single = all(len(latin[x]) == 1 and line_script(notes[x].word) == "LATIN" for x in notes_of[k])
+        found[k] = FoundWord(notes[n].start_ms if starts else None, len(notes_of[k]),
+                             spelled=single and len(notes_of[k]) > 1)
+    words_on = Counter(n for own_notes in notes_of.values() for n in own_notes)
+    for k, own_notes in notes_of.items():
+        if any(words_on[n] > 1 for n in own_notes):
             found[k].syllables = 0
     return found
 
@@ -322,23 +347,19 @@ def score_lines(lines: list[ChartLine], labels: list[str], chart: list[ChartLine
     """Per language of the lines: which words were heard and are in the chart, when they start, how they
     are split, and how many notes ``--romanize`` writes otherwise in the chart's language than in theirs.
 
-    A line is compared by letters when only one of the two charts has its language in Latin letters."""
+    A line is compared by letters when only one of the two charts has its language in Latin letters,
+    and when it is in a script without spaces."""
     tallies = {label: Tally() for label in labels if label}
     languages = {code for label in tallies for code in label.split("+")}
     words, line_of, texts = words_of_lines(lines)
     notes = [n for line in chart for n in line.notes]
     in_chart = own_script([n.word for n in notes], languages)
-    # Tells romanize_notes how to read the Han characters, say
     native = min(own_script(texts + [n.word for n in [*notes, *(heard or [])]], languages), default=None)
-
-    def latin(some: list[ChartNote]) -> list[ChartNote]:
-        return [replace(n, word=text) for n, text in zip(some, romanize_notes([n.word for n in some], native))]
-
-    romanized = romanize_notes([text + " " for text in texts], native)
-    latin_words = [replace(word, text=normalize_word(text)) for word, text in zip(words, romanized)]
+    latin_words = [replace(word, text=text) for word, text in
+                   zip(words, latin_letters([text + " " for text in texts], native))]
     line_starts = {sum(len(line.notes) for line in chart[:k]) for k in range(len(chart))}
-    by_words, by_letters = find_by_words(words, notes, line_starts), find_by_letters(latin_words, latin(notes))
-    heard_of = find_by_letters(latin_words, latin(heard)) if heard is not None else {}
+    by_words, by_letters = find_by_words(words, notes, line_starts), find_by_letters(latin_words, notes, native)
+    heard_of = find_by_letters(latin_words, heard or [], native)
 
     in_line: dict[int, list[int]] = {}
     for i, k in enumerate(line_of):
@@ -348,8 +369,11 @@ def score_lines(lines: list[ChartLine], labels: list[str], chart: list[ChartLine
             continue
         tally = tallies[labels[k]]
         codes = set(labels[k].split("+"))
-        letters_only = own_script([texts[i] for i in own], codes) != in_chart & codes
-        found = {i: word for i in own if (word := (by_letters if letters_only else by_words).get(i))}
+        letters_only = (own_script([texts[i] for i in own], codes) != in_chart & codes
+                        or any(line_script(texts[i]) in WITHOUT_SPACES for i in own))
+        spelled = {i for i in own if i in by_letters and by_letters[i].spelled}
+        found = {i: word for i in own if (word := (by_letters if letters_only else by_words).get(i))
+                 and not word.spelled}
         off = {i: word.start_ms - words[i].start_ms for i, word in found.items() if word.start_ms is not None}
         line_off = median(off.values()) if off else 0.0
         tally.lines += 1
@@ -357,8 +381,7 @@ def score_lines(lines: list[ChartLine], labels: list[str], chart: list[ChartLine
         tally.lines_started += own[0] in off and abs(off[own[0]]) <= RIGHT_MS
         tally.words += len(own)
         tally.found += len(found)
-        tally.fates.update(fate(found.get(i), off.get(i), line_off, i in by_letters and by_letters[i].spelled)
-                           for i in own)
+        tally.fates.update(fate(found.get(i), off.get(i), line_off, i in spelled) for i in own)
         tally.heard_of += len(own) if heard is not None else 0
         tally.heard += sum(i in heard_of for i in own)
         tally.off_ms += off.values()
@@ -434,8 +457,10 @@ def score_song(song: dict, run_dir: Path, labels_file: Path) -> SongScore | None
     language = chart_language(txt)
     tallies = score_lines(lines, labels, reference_lines(txt), heard_words(run_dir / "out"), language)
     log = run_dir / "log.txt"
-    return SongScore(song["id"], language, {label: t.words for label, t in tallies.items()}, tallies, fit,
-                     facts_of_log(log.read_text(encoding="utf-8")) if log.exists() else [])
+    facts = facts_of_log(log.read_text(encoding="utf-8")) if log.exists() else []
+    if language is None:
+        facts.append("no #LANGUAGE: its lines count as in another one")
+    return SongScore(song["id"], language, {label: t.words for label, t in tallies.items()}, tallies, fit, facts)
 
 
 def pooled(scores: list[SongScore]) -> dict[str, Tally]:

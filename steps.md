@@ -1705,31 +1705,33 @@ N7a converted ten mixed songs (3064 words) as usual and once in each of their
 languages with the same lyrics (`tools/mixed_language_benchmark.py score`).
 Right, that is in the chart and within 0.25 s of the reference, were 86 % of
 the words in the language the conversion took, 27 % of those in the other one,
-60 % of all. The others: 534 on lines more than 1 s off, 325 missing, 157 off
-by less or by themselves, 131 split into single letters, 68 inside a longer
+60 % of all. The others: 536 on lines more than 1 s off, 326 missing, 157 off
+by less or by themselves, 130 split into single letters, 65 inside a longer
 note. The parts, the one that gains most first, each measured on its own:
 
-1. **The song's language, and lyrics in two languages** (409 words in three
-   songs, 60 to 74 %, as the runs with `--language en` show; no new model).
-   With synced lyrics the language is Whisper tiny's guess. In two songs it was
-   39 to 62 % sure and took the language of fewer words, while the
-   transcription that checks the line times had the other one: an unsure guess
-   gives way to the transcription. In the third the lyrics were left out as
-   those of another language, although a quarter of their words is in the sung
-   one (193 words missing): lyrics with enough lines in the sung language are
-   this song's.
-2. **Lines kept at their time, and aligned in their own language** (343 of the
+1. **The song's language, and lyrics in two languages** (408 words more right in
+   three songs, which takes all ten from 60 to 74 % right: what their runs with
+   `--language en` and the same lyrics gave; no new model). With found lyrics,
+   and when neither `--language` nor the video platform names the language, it
+   is Whisper tiny's guess (`lyrics_placement.py`). In two songs that was 39 to
+   62 % sure and took the language of fewer words, while the transcription that
+   checks the line times had the other one: an unsure guess gives way to the
+   transcription. In the third the lyrics were left out as those of another
+   language, although a quarter of their words is in the sung one (194 words
+   missing): lyrics with enough lines in the sung language are this song's.
+2. **Lines kept at their time, and aligned in their own language** (345 of the
    words left after that are on lines more than 0.25 s off). Where a line is in
    a language the model does not know, the path can lose its place, and all
-   lines after it slide, in both languages, by up to 30 s. A line far from its
-   LRC time is held there only when the path loses at most `HOLD_LOSS` by it
-   (`lyrics_alignment.py`): of 23 lines not at theirs in one run, 2 moved. The
+   lines after it slide, in both languages, by up to 30 s. The lines far from
+   their LRC times are held there only when the path loses at most `HOLD_LOSS`
+   per held line by it, all of them or none (`_held_lines` in
+   `lyrics_alignment.py`): of 23 lines not at theirs in one run, 2 moved. The
    offset of the LRC times comes from the path too: in one run lines that had
    slid made it 5 s too late, and 53 of 81 lines stand there. To try, each by
    itself: lines that the transcription confirmed are held whatever that costs,
    and each line is aligned within its window by the model of its own language.
    That the second pays is not shown yet: converted in the other language as a
-   whole, its lines got better in four songs (Persian from 24 to 93 % within
+   whole, its lines got better in four songs (Persian from 23 to 91 % within
    0.25 s) and worse in two, where the path slid. One model for all languages
    would be a new one (ask the owner). U14 brings another aligner: after it,
    N7a's runs are made again first.
@@ -1737,9 +1739,11 @@ note. The parts, the one that gains most first, each measured on its own:
    two songs). `LANGUAGES_WITHOUT_SPACES` goes by the song: in one taken for
    Chinese or Japanese every letter of an English word is a note, in one taken
    for English a whole Japanese or Chinese phrase is.
-4. **`--romanize` by the script**: a chart tagged English has half of its
-   Persian notes written otherwise than one tagged Persian. Japanese, Chinese,
-   Korean and Cyrillic come out the same.
+4. **`--romanize` by the language of the line**: a chart tagged English has half
+   of its Persian notes written otherwise than one tagged Persian. The other
+   languages came out the same in these songs, but need not: a Japanese word in
+   kanji alone is read as Chinese, and letters such as the Ukrainian "г" and the
+   Bulgarian "ъ" are written by the language of the song.
 
 No loss was found in the syllable splitting (the same share of words is right
 in every run, whatever its language, but for part 3). The transcription hears

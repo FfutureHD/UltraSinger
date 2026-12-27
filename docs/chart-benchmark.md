@@ -345,7 +345,7 @@ A conversion takes one language for the whole song. `tools/mixed_language_benchm
 shows what that costs the lines in another one:
 
 ```commandline
-# charts whose lines are clearly in two languages (reads the charts only)
+# charts whose lines are clearly in two languages (reads the charts only; none that UltraSinger made)
 uv run python tools/mixed_language_benchmark.py find D:/Songs
 
 # songs.json written by hand, as chart_benchmark's sample writes it, with "languages": ["fa", "en"] per song
@@ -364,7 +364,8 @@ a line that mixes both, `?` a line that is not counted. A corrected file is
 kept (`--again` writes it anew).
 
 `score` pools the lines in the language the conversion took (`#LANGUAGE` of its
-chart), those in another one and the mixed ones, and lists every song:
+chart), those in another one and the mixed ones, and lists every song. The report
+is printed and written to `mixed/report.md` in the work directory:
 
 | Column | Meaning |
 |---|---|
@@ -385,18 +386,23 @@ on a line less than 1 s off, or off by itself.
 
 A reference in Latin letters for a language that the chart has in its own
 script (romanized Japanese, say) is compared by letters, with the chart
-romanized as `--romanize` does; so are the words heard. Some letters agree in
-any text: with the chart of another song, this finds a tenth to a quarter of
-the words.
+romanized as `--romanize` does; so are the words heard, and lines in a script
+without spaces (Japanese, Chinese, Thai), where every note of the reference
+counts as a word. Some letters agree in any text: with the chart of another
+song, this finds a tenth to a quarter of the words.
 
 Two runs in the same language differ: by less than 1 % of a song's words in
-seven of nine songs, by 6 % in the other two. Compare runs over several songs.
+seven of nine songs, by 6 % in the other two. Compare runs over several songs,
+and only those with a chart of the same songs (the column `songs`).
 
 Below the tables stand the share of the words in each language, how well the
 reference fits the singing, and what the conversion said: the lines aligned at
 their time, lyrics rejected for their language, the language of the syllable
-splitting, a missing alignment model. A run with the language set to that of
-the lines shows what they would gain. The report has song IDs only.
+splitting, a missing alignment model. The report has song IDs only.
+
+A run with the language set to that of the lines shows what they gain or lose
+when the whole song is taken for it, not what each line would gain by itself:
+the lines in the other language can pull them along.
 
 ## Piano-roll images
 

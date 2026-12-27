@@ -282,9 +282,11 @@ class TestPassagesWithoutLyrics(unittest.TestCase):
         self.assertIn("3 bracketed words heard in the transcription, sung with notes", str(placement))
 
 
+@patch("src.modules.Speech_Recognition.reference_lyrics_aligner.STRETCHED_WORDS_END", True)
 class TestStretchedWords(unittest.TestCase):
     """A word of the lyrics stretched over something else that the transcription heard ends there;
-    what is sung there gets the transcribed words only when they are a part of the lyrics."""
+    what is sung there gets the transcribed words only when they are a part of the lyrics.
+    (The rule is off in a conversion: TestStretchedWordsAsConverted.)"""
 
     SUNG = TestPassagesWithoutLyrics.SUNG
     LYRICS = "\n".join(" ".join(w for w, _, _ in line) for line in SUNG)
@@ -468,6 +470,42 @@ class TestStretchedWords(unittest.TestCase):
         self.assertFalse(check.checked)
         self.assertIsNone(align.call_args.kwargs["heard_words"])
         self.assertEqual(result[[s.word.strip() for s in result].index("w3c")].end, 24.0)
+
+
+class TestStretchedWordsAsConverted(unittest.TestCase):
+    """The rule that ends a stretched word is off: the word stays whole and what was heard there gets no
+    words, while a line that is not heard is still left out."""
+
+    RULE = TestStretchedWords()
+
+    def _converted(self, heard, synced):
+        def align(*args, not_heard=None, heard_words=None, **kwargs):
+            self.assertEqual(heard_words, heard)  # they still tell which lines are not heard
+            not_heard.append(6)
+            return [dict(w) for w in self.RULE.ALIGNED if not w["word"].startswith("w6")]
+
+        with patch("src.modules.Speech_Recognition.reference_lyrics_aligner.librosa") as librosa, \
+                patch("src.modules.Speech_Recognition.reference_lyrics_aligner.align_lyrics_to_audio",
+                      side_effect=align):
+            librosa.get_duration.return_value = 40.0
+            sung = TestPassagesWithoutLyrics._sung()
+            if synced:
+                lrc = _lrc([(line[0][1], " ".join(w for w, _, _ in line)) for line in self.RULE.SUNG])
+                return create_midi_segments_from_checked_synced_lyrics(
+                    lrc, "audio.wav", "en", sung, heard, melisma_split=False)
+            return create_midi_segments_from_plain_lyrics(
+                self.RULE.LYRICS, "audio.wav", "en", sung, melisma_split=False, transcription_words=heard)
+
+    def test_the_word_stays_whole_and_a_line_not_heard_is_left_out(self):
+        for synced in (True, False):
+            for between in (self.RULE.AD_LIB, self.RULE.AGAIN):
+                with self.subTest(synced=synced, heard=between[0][0]):
+                    result, report = self._converted(self.RULE._heard(between), synced)
+                    words = [s.word.strip() for s in result]
+                    self.assertEqual(words, [w for line in self.RULE.LINES for w in line if not w.startswith("w6")])
+                    self.assertEqual(result[words.index("w3c")].end, 24.0)
+                    self.assertEqual((report.stretched, report.passages, report.not_heard), (0, 0, 1))
+                    self.assertNotIn("heard other words", str(report))
 
 
 def _lrc(lines):

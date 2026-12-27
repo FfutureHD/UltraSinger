@@ -194,6 +194,10 @@ PLAIN_TWO_HEARD_FROM = 5
 STRETCHED_S_PER_WORD = 2.0
 STRETCHED_HEARD_WORDS = 3
 STRETCHED_LYRICS_SHARE = 0.6
+# This rule is off: on 99 songs with hand-made charts, the 19 songs whose words
+# it ended lost 1.6 points of chart agreement on average (11 of them more than
+# 1 point, one 12.6; 3 gained more than 1): notes that are sung went with them.
+STRETCHED_WORDS_END = False
 
 
 # ---------------------------------------------------------------------------

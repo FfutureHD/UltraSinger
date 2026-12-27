@@ -64,6 +64,7 @@ from modules.Speech_Recognition.lyrics_alignment import (
     SAMPLE_RATE,
     STRETCHED_HEARD_WORDS,
     STRETCHED_LYRICS_SHARE,
+    STRETCHED_WORDS_END,
     UNUSABLE_TOKEN,
     align_lyrics,
     blank_index,
@@ -1563,7 +1564,9 @@ def _stretched_over(
     (see ``STRETCHED_LYRICS_SHARE``), and sung at all, like the passages
     without lyrics (``_sung_passages``). Any other gets no words: the
     transcription shows that the stretched word is not what is sung there,
-    not reliably what is."""
+    not reliably what is. Nothing of it while ``STRETCHED_WORDS_END`` is off."""
+    if not STRETCHED_WORDS_END:
+        return [], [], 0
     sung, unsung = [], []
     taken = [_span(passage) for passage in passages]
     for first, end in passages_in_stretched_lines(_lines_of(words), heard_words, taken):

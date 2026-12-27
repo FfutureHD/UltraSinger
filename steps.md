@@ -1061,6 +1061,11 @@ The step:
   as T9 fixes them), on the full set on the GPU PC (CLAUDE.md, "Chart gate"); the owner decides on its comparison in a
   question dialogue. A decline still merges `7a8ddea` and reverts what the
   owner declines in the same pull request, as U7 says.
+- The owner's decision on it (2026-12-27): the lines that are not heard stay
+  left out; the rule that ends a stretched word is declined. It is not
+  reverted but off (`STRETCHED_WORDS_END` in `lyrics_alignment.py`), with its
+  code and tests kept, so that later syncs merge cleanly. A second run on the
+  full set measures the branch with it off.
 
 Done when `7a8ddea` is an ancestor of `main`, the benchmark comparison and
 the owner's answer are in the pull request, and the full suite passes.
@@ -1103,6 +1108,8 @@ The step:
   default go into the option table (`options.py`), `docs/cli-reference.md` and
   the GUI; his README text into the pages under `docs/`; `run()`'s parts to
   where they live here. MrDix's module and function names are kept.
+- `STRETCHED_WORDS_END` stays off (declined in U13); #246 changes the file
+  that reads it (`reference_lyrics_aligner.py`).
 - `uv.lock` is locked again with the pinned uv (CLAUDE.md, "Environment"), not
   merged by hand. This fork's own dependencies are checked against PyTorch
   2.11, and the environment of `shell.nix` runs the suite.

@@ -61,6 +61,7 @@ _DEFAULTS = {
     "vocal_gap_fill": False,
     "golden_notes": False,
     "romanize": False,
+    "romanize_vowels": False,
     "duet": False,
     "hf_token": "",  # stored in system keyring, never written to config.json
     "vocal_runs_as_notes": False,

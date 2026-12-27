@@ -624,6 +624,7 @@ class UltraSingerRunner(QObject):
             args.extend(["--chart_confidence_model", self._chart_confidence_model(config)])
         args.extend(gui_args(config, "--golden_notes"))
         args.extend(gui_args(config, "--romanize"))
+        args.extend(gui_args(config, "--romanize_vowels"))
         args.extend(gui_args(config, "--duet"))
         if config.get("vocal_runs_as_notes"):
             args.append("--vocal_runs_as_notes")

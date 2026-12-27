@@ -129,7 +129,6 @@ src/modules/song_database_limit.py
 src/modules/song_name_memory.py
 src/modules/uscore_report.py
 src/test/test_gui_secrets.py
-tools/agent_board.py
 tools/chart_benchmark.py
 tools/chart_review.py
 tools/compare_ultrastar.py

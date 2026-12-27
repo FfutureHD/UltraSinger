@@ -18,8 +18,7 @@ Examples:
 
 Only the overall report comes back (medians and anonymous song IDs, no song
 names, no audio), into a folder outside the repository. Every SSH session is
-the owner's to agree to (CLAUDE.md): this tool does not ask, the agent running
-it does.
+the owner's to agree to: this tool does not ask, whoever runs it does.
 """
 
 from __future__ import annotations

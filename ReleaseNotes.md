@@ -1,5 +1,46 @@
 # Version: 0.1.0.dev1
 Date: 2026.07.05
+- New since 2 December 2026:
+
+  **Songs by link**
+  - A Deezer track link works as input: Deezer names the song, the audio comes from the matching video on YouTube Music or YouTube
+  - GUI: paste or drop a Deezer track, playlist or album link into the queue, one song per track
+  - The song lookup waits much longer for a busy song database, remembers its answers for a day and looks a video up while the GUI shows it; a cover keeps its cover mark in the name. Requests to the song database now carry a random id of your installation
+
+  **Lyrics, lines and notes**
+  - Lines are split at pauses of the singing, lines longer than 3 s at their best pause, and repeated lines alike (on by default, `--disable_line_splitting`)
+  - With a segmentation model, notes where the lyrics have a gap stay without lyrics instead of pulling the next word early (on by default)
+  - A `~` that repeats the pitch of the note before it without a rest joins that note (on by default)
+  - Found lyrics lines squeezed into a place where nothing of them is heard are left out (not for Japanese and Chinese)
+  - With a segmentation model (or `--octave_consistency`), a held tone keeps one octave
+  - The score chart refit joins a fluttering tone into one note
+  - A silence inside a word no longer breaks it into two words, and merging notes no longer shortens one
+  - The key is detected from the whole song, without its silent parts
+  - SwiftF0 pitches outside the singing range (C2 to C6) are ignored; a note left without any takes the pitch before it
+
+  **New options**
+  - Duets (`--duet`, off by default): the second singer's notes are written as part P2; works best with a free Hugging Face token (`--hf_token`). Re-pitching a duet chart keeps both parts
+  - Romanized chart (`--romanize`, off by default): a second chart with the lyrics in Latin letters, for Cyrillic, Greek, Chinese, Japanese, Korean and other scripts; `--romanize_vowels` (experimental) adds the vowels of Arabic and Hebrew
+  - Chart confidence (with a segmentation model and a chart confidence model of your own): how far the finished chart can be trusted and which lines are doubtful; on by default when a model is there
+  - `--title_note` adds a text to the folder name, file names and chart title, to tell conversions of one song apart
+  - `--song_artist` and `--song_title` together (with `--song_year`, `--song_genre`) name a local file as given, without a song lookup or a cover from the song database
+
+  **Remote speech-to-text**
+  - A hosted multimodal model (`gemini`, with its own API key) is a second provider and now the default. It only supplies the lyrics text when no found lyrics align; the local transcription still runs. Without a capable GPU, choose `--remote_stt_provider openai-compatible`
+  - With only a key for an OpenAI-compatible endpoint, that endpoint is still used
+
+  **GUI**
+  - The pitch context model has its own Train button and window; the button next to the chart confidence model explains how that one is trained
+  - The settings have the new options for duets (with the token), romanized chart, line splitting, notes without lyrics, joining of held notes, chart confidence and remote speech-to-text provider; the title note is set per song
+  - The GUI, its conversions and trainings start with the installed Python environment, without going through uv
+
+  **Tools, installer & fixes**
+  - Creating notes and audio chunks and reading a chart print their progress when they take long
+  - Steps that fail while a conversion goes on (a lyrics lookup, the onset correction, remote speech-to-text, ...) are listed as the last lines of the console output, in the settings info file and as a count in the GUI queue, no longer only as one printed line each
+  - Repository plugins and models can be pinned to a commit or tag (`owner/repo@<commit>`); the plugins' commit is shown and written to the info file
+  - The chart comparison compares duet charts part by part
+  - NixOS: `shell.nix` provides a working environment
+
 - Changes since 0.0.13dev16 (fork):
 
   **Chart quality & scoring**
@@ -39,7 +80,6 @@ Date: 2026.07.05
   **Infrastructure & fixes**
   - CI: full pytest suite on every push/PR, with GUI tests genuinely executed (Qt runtime + ffmpeg on the runner); 850+ tests
   - MusicBrainz cover-art embedding compatible with strict players (size-capped, zero padding); routine cover-art 404s are quiet
-  - Steps that fail while a conversion goes on (a lyrics lookup, the onset correction, remote speech-to-text, ...) are listed as the last lines of the console output, in the settings info file and as a count in the GUI queue, no longer only as one printed line each
   - Metadata tags (ID3/Vorbis) for output audio; language hint from video metadata; many CLI/GUI consistency fixes and documentation overhauls
 
 # Version: 0.0.13dev16

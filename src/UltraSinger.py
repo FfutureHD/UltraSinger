@@ -57,7 +57,7 @@ from modules.Audio.video_platform import (
 )
 from modules.Audio.streaming_platform import download_from_streaming_link, is_streaming_link
 from modules.Audio.bpm import get_bpm_from_file
-from modules.file_song_name import is_song_name, same_name, split_file_name, with_file_tags
+from modules.file_song_name import is_song_name, same_name, song_tags, split_file_name, with_file_tags
 from modules.name_matching import is_special_version, with_cover_mark, with_live_mark
 
 from modules.console_colors import (
@@ -2876,19 +2876,16 @@ def infos_from_audio_video_input_file(
     named_by_file = not title and not settings.song_title
     tags = {}
     if named_by_file and settings.metadata_source != "musicbrainz":
-        # (on one line, without control characters, as a title note: they go into names and the chart)
-        tags = {key: os_helper.clean_title_note(value)
-                for key, value in read_media_metadata(settings.input_file_path).items()}
-        tags = {key: value for key, value in tags.items() if value}
+        tags = song_tags(read_media_metadata(settings.input_file_path))
     # The artist and the title in the file name ("Artist - Title.ext")
     file_artist, file_title = split_file_name(basename_without_ext, tags)
     # The titles the file gives the song: the marks of a live recording or a cover and the suffixes of the
     # song database are checked against each, or only against the file name when the song keeps it (below)
     own_titles = list(dict.fromkeys(own for own in (file_title, tags.get("title")) if own))
     # Whether the file has a name "Artist - Title": it is looked up when nothing is found by the tags, and
-    # kept when nothing is found at all. Tags that the song database does not know often come from a CD
-    # ripper ("Track 13") or name the channel that uploaded the song. A name without an artist is not
-    # looked up after the tags: a title alone could find any song
+    # kept when nothing is found at all. Tags that the song database does not know often name the channel
+    # that uploaded the song, or the file that it was taken from. A name without an artist is not looked up
+    # after the tags: a title alone could find any song
     named_by_file_name = bool(tags) and is_song_name(file_artist, file_title, tags)
     # Only both tags replace the file name as the search terms
     looked_up_by_tags = bool(tags.get("artist") and tags.get("title"))

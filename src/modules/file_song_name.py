@@ -6,39 +6,93 @@ import re
 
 from modules.console_colors import ULTRASINGER_HEAD, blue_highlighted
 from modules.musicbrainz_client import SongInfo
-from modules.name_matching import strip_title_additions
+from modules.name_matching import strip_title_additions, title_without_part
+from modules.os_helper import clean_title_note
 
-# The song's number on its album, before the artist or the title in a file name: "03 ", "03. ", "1-03 ", "(03) "
-_NUMBER = r"(?:[(\[#]?(?:\d{1,2}[-.])?\d{1,3}[)\]]?[\s._)-]+)?"
+# Between the artist and the title; downloaded files also have the long dash of a video title
+_DASH_RE = re.compile(r"\s+[-–—]\s+")
 # What a file name has before the dash when it names no artist: "03 - Title", "Track 03 - Title", "CD1 - 03 - Title"
-_NO_ARTIST_RE = re.compile(r"\s*(?:(?:track|cd|dis[ck])\s*\d)?[\d\s.-]*", re.IGNORECASE)
+_NO_ARTIST_RE = re.compile(r"\s*(?:(?:track|cd|dis[ck])\s*\d)?[\d\s.()\[\]#_-]*", re.IGNORECASE)
+# The title that a CD ripper gives a track it does not know, in the languages of the common ones: "Track 13",
+# "AudioTrack 14", "Pista Audio 13". The song database lists some as songs (of "Unknown Artist")
+_RIPPED_RE = re.compile(
+    r"(?:audio\s*)?(?:track|title|titel|piste|pista|traccia|faixa|spår|spor|raita|stopa|ścieżka|parça|дорожка|трек|トラック)"
+    r"\s*(?:audio\s*)?\d{1,3}", re.IGNORECASE)
+# The song's number on its album, before the artist or the title: "03. ", "1-03 ", "(03) ", as _said gives them
+_NUMBER = r"(?:\d{1,2} )?\d{1,3} "
 
 
-def _plain(text: str) -> str:
-    return " ".join(text.split()).casefold()
+def _said(name: str) -> str:
+    """What a name says, to compare it: its words without case and
+    punctuation ("_" stands for what a file name cannot hold), with "|" for
+    the dashes between its parts."""
+    return "|".join(" ".join(re.findall(r"[^\W_]+", part)) for part in _DASH_RE.split(name.casefold()))
+
+
+def _without_additions(title: str) -> str:
+    """A title without additions like "(Official Video)" and "- Live at Some
+    Place". After a dash, only what begins as one is taken off (a year before
+    it aside): strip_title_additions also takes what ends as one does, and
+    with it the title of "Artist - Title Lyrics"."""
+    song, *rest = _DASH_RE.split(title, maxsplit=1)
+    first = next((word for word in strip_title_additions(rest[0]).split() if not word.isdigit()), "") if rest else ""
+    if rest and (not first or strip_title_additions(f"x - {first}") != "x"):
+        return f"{strip_title_additions(song)} - {_without_additions(rest[0])}"
+    return strip_title_additions(title)
+
+
+def _tagged(tags: dict) -> tuple[str, str]:
+    """What the artist and the title of the tags say, without additions, "" for one that is not there."""
+    return _said(_without_additions(tags.get("artist") or "")), _said(_without_additions(tags.get("title") or ""))
+
+
+def song_tags(tags: dict) -> dict:
+    """The tags of a file (``read_media_metadata``) that are not blank, on one
+    line and without control characters, as a title note: they go into names
+    and the chart. The title that a CD ripper gives a track it does not know
+    ("Track 13") is none, and one that says the artist again ("Artist -
+    Title", "Title - Artist") goes without."""
+    tags = {key: clean_title_note(value) for key, value in tags.items()}
+    title, artist = tags.get("title", ""), _said(tags.get("artist", ""))
+    parts = _DASH_RE.split(title)
+    others = [part for part in parts if not artist or _said(strip_title_additions(part)) != artist]
+    if _RIPPED_RE.fullmatch(title):
+        tags["title"] = ""
+    elif len(others) < len(parts):
+        tags["title"] = " - ".join(others or parts[:1])
+    return {key: value for key, value in tags.items() if value}
 
 
 def split_file_name(name: str, tags: dict) -> tuple[str, str]:
     """The artist and the title in a file name "Artist - Title" (without its
-    extension). A name without an artist is all title: one without a dash,
-    and the title of the ``tags`` with an addition after the dash ("Title -
-    Live"), which only the tags tell from an artist and a title. A track
-    number before both ("03 - Artist - Title") is left out of the name of a
-    file with tags; one without is named as ever."""
-    artist, dash, title = name.partition(" - ")
-    song, tag_title = (_plain(strip_title_additions(text or "")) for text in (name, tags.get("title")))
-    if not dash or (tag_title and " - " not in song and re.fullmatch(_NUMBER + re.escape(tag_title), song)):
+    extension). A name without an artist is all title: one without a dash;
+    for a file whose ``tags`` name the artist, also one with a part after the
+    dash ("Title - Part 2"), and one that is their title with an addition or
+    the artist after it ("Title - Live", "Title - Artist"), which only they
+    tell from an artist and a title. A track number before both ("03 - Artist
+    - Title") is left out. (A file without tags is named as ever: split at
+    the first " - ".)"""
+    if not tags:
+        artist, dash, title = name.partition(" - ")
+        return (artist, title) if dash else ("", name)
+    artist, *rest = _DASH_RE.split(name, maxsplit=1)
+    if not rest:
         return "", name
-    if tags and _NO_ARTIST_RE.fullmatch(artist) and " - " in strip_title_additions(title):
-        return split_file_name(title, tags)
-    return artist, title
+    if _NO_ARTIST_RE.fullmatch(artist) and _DASH_RE.search(_without_additions(rest[0])):
+        return split_file_name(rest[0], tags)
+    by, song = _tagged(tags)
+    # (a title tag with a dash of its own can be the "Artist - Title" of an upload)
+    if by and (title_without_part(f"x {rest[0]}") == "x" or song and "|" not in song and re.fullmatch(
+            rf"(?:{_NUMBER})?{re.escape(song)}(?:\|{re.escape(by)})?", _said(_without_additions(name)))):
+        return "", name
+    return artist, rest[0]
 
 
 def same_name(name: tuple[str, str], other: tuple[str, str]) -> bool:
-    """Whether two names (artist and title) are the same, case, spaces and
-    additions like "(Official Video)" aside: the song database, which is
-    asked without them, finds the same by both."""
-    return all(_plain(strip_title_additions(a)) == _plain(strip_title_additions(b)) for a, b in zip(name, other))
+    """Whether two names (artist and title) are the same for the song
+    database: case and punctuation aside, and additions to the title like
+    "(Official Video)", which it is asked without."""
+    return _said(name[0]) == _said(other[0]) and _said(_without_additions(name[1])) == _said(_without_additions(other[1]))
 
 
 def is_song_name(artist: str, title: str, tags: dict) -> bool:
@@ -46,29 +100,30 @@ def is_song_name(artist: str, title: str, tags: dict) -> bool:
     split_file_name) is a name "Artist - Title" that the song keeps when the
     song database finds nothing. It is none when it only repeats the artist
     and the title of the ``tags`` in another form: with a track number before
-    one of them ("03. Artist - Title"), with other parts around the artist
-    ("Artist - Album - 03 Title"), or swapped ("Title - Artist"). (Not told
-    from an artist: an album alone, "Album - 03 - Title", or the side of a
-    record, "A1 - Title". A band whose name is a number is taken for a track.)"""
+    one of them ("03. Artist - Title") or with other parts around them
+    ("Artist - Album - 03 Title"). (Not told from an artist: an album alone,
+    "Album - 03 - Title", the side of a record, "A1 - Title", or a title with
+    a dash of its own, "Title - Subtitle". A band whose name is a number, or
+    like "CD9", is taken for a track.)"""
     if not title.strip() or _NO_ARTIST_RE.fullmatch(artist):
         return False
-    tagged = tags.get("artist") or "", tags.get("title") or ""
-    if not all(tagged) or same_name((artist, title), tagged):
+    # (a dash between the words of a tag or not: "Title: Subtitle" is "Title - Subtitle" in a file name)
+    by, song = (re.sub(r"[ |]", "[ |]", said) for said in _tagged(tags))
+    if not by or not song:
         return True
-    name = f"{artist} - {title}"
-    for said, tag_title in ((name, tagged[1]), (strip_title_additions(name), strip_title_additions(tagged[1]))):
-        by, song = (_NUMBER + re.escape(_plain(text)) for text in (tagged[0], tag_title))
-        if re.fullmatch(rf"(?:.* - )?(?:{by} - (?:.* - )?{song}|{song} - {by})", _plain(said)):
-            return False
-    return True
+    name = _said(f"{strip_title_additions(artist)} - {title}")
+    # "Artist - Title", maybe with more after it, but not the title again: of the title song of an album
+    if re.match(rf"{by}\|{song}(?!(?:.*\|)?(?:{_NUMBER})?{song}$)", name):
+        return True
+    return not re.fullmatch(rf"(?:.*\|)?(?:{_NUMBER})?{by}\|(?:.*\|)?(?:{_NUMBER})?{song}(?:[ |].*)?", name)
 
 
 def with_file_tags(song_info: SongInfo, tags: dict, name: bool = True) -> SongInfo:
-    """The song with the tags of its file (``read_media_metadata``, without
-    blank ones) that it has, each on its own: artist, title, year (of a date)
-    and genre; the others stay as they are. Without ``name``, the artist and
-    title stay too: they are those of the file name. Of a tag with several
-    values (two artists) the reader gives the first."""
+    """The song with the tags of its file (see song_tags) that it has, each on
+    its own: artist, title, year (of a date) and genre; the others stay as
+    they are. Without ``name``, the artist and title stay too: they are those
+    of the file name. Of a tag with several values (two artists) the reader
+    gives the first."""
     artist, title = (tags.get("artist"), tags.get("title")) if name else (None, None)
     year, genre = re.search(r"(?<!\d)\d{4}(?!\d)", tags.get("year") or ""), tags.get("genre")
     song_info = dataclasses.replace(song_info, artist=artist or song_info.artist, title=title or song_info.title,

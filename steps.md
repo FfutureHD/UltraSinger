@@ -1325,9 +1325,10 @@ is looked up too, and when neither is found, the file keeps this name and only
 takes the year and genre of its tags. A name without an artist is not looked up
 after the tags (a title alone could find any song), and one that only repeats
 the artist and the title of the tags in another form ("03. Artist - Title",
-"Artist - Album - 03 Title") is not kept: the tags name these files. Both
-lookups together wait for a busy song database no longer than one. mutagen is a
-dependency of its own (owner, 2026-12-23).
+"Artist - Album - 03 Title") is not kept: the tags name these files. A CD
+ripper's "Track 13" counts as no title: the song database lists such songs, of
+an "Unknown Artist". Both lookups together wait for a busy song database no
+longer than one. mutagen is a dependency of its own (owner, 2026-12-23).
 
 ### N2a · Duet charts in the chart format
 

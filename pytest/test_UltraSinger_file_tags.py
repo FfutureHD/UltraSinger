@@ -67,6 +67,33 @@ class TestAuto:
         assert _name(media_info) == ("Found Artist", "Found Title", "2001", "Pop")
         assert media_info.cover_url == "https://covers/1"
 
+    @pytest.mark.parametrize("artist", ["Some Channel", "Various Artists"])
+    def test_the_file_of_an_upload(self, tmp_path, monkeypatch, artist):
+        """Its title tag is that of the video, as its file name is."""
+        tags = {"title": "File Artist - File Title Lyrics", "artist": artist}
+        by_file_name = ("File Title Lyrics", "File Artist")
+        for found, name in ((None, "File Artist - File Title Lyrics"), ({by_file_name: FOUND}, "Found Artist - Found Title")):
+            basename, _, lookups = _infos(tmp_path / name, monkeypatch, tags, found, name="File Artist - File Title Lyrics.mp3")
+            assert lookups == [("File Artist - File Title Lyrics", artist), by_file_name]
+            assert basename == name
+
+    @pytest.mark.parametrize("name, basename, lookup", [
+        ("File Artist - File Title.mp3", "File Artist - File Title", BY_FILE_NAME),
+        ("File Title.mp3", "Unknown Artist - File Title", ("File Title", None)),
+    ])
+    def test_the_title_of_a_ripper_is_not_looked_up(self, tmp_path, monkeypatch, name, basename, lookup):
+        """The song database lists songs of that name."""
+        ripped = {("Track 13", "Unknown Artist"): SongInfo(title="Track 13", artist="Unknown Artist", found=True)}
+        named, _, lookups = _infos(tmp_path, monkeypatch, {"title": "Track 13", "artist": "Unknown Artist"}, ripped, name=name)
+        assert lookups == [lookup]
+        assert named == basename
+
+    def test_the_artist_twice(self, tmp_path, monkeypatch):
+        tags = {"title": "Tag Artist - Tag Title", "artist": "Tag Artist"}
+        basename, _, lookups = _infos(tmp_path, monkeypatch, tags, None, name="some_file.mp3")
+        assert lookups == [BY_TAGS]
+        assert basename == "Tag Artist - Tag Title"
+
     def test_both_lookups_are_those_of_the_video_and_of_the_length(self, tmp_path, monkeypatch):
         """And together they wait for a busy song database no longer than one (``again``)."""
         from modules import song_lookup

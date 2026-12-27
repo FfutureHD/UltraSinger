@@ -73,6 +73,12 @@ let
       # one: the project does not allow the newer ones
       export UV_PYTHON=3.12
       export UV_PYTHON_PREFERENCE=only-managed
+      # that Python looks for certificates where NixOS has none: a script that opens
+      # an https address with urllib would fail without the program's own set-up
+      # (proxy_setup.py)
+      if [ -z "''${SSL_CERT_FILE:-}" ] && [ -r /etc/ssl/certs/ca-certificates.crt ]; then
+        export SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+      fi
     '';
 
     runScript = "bash";

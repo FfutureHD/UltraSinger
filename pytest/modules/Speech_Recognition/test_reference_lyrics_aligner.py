@@ -627,9 +627,9 @@ class FakeAlignModel:
         return torch.from_numpy(self.log_probs[frames]).unsqueeze(0), None
 
 
-def fake_song(segments, sung_at, seconds, **model_args):
+def fake_song(segments, sung_at, seconds, step=2, **model_args):
     """A fake model and audio in which the words of segment i are sung from
-    sung_at[i] seconds on (None: not at all)."""
+    sung_at[i] seconds on (None: not at all), its letters ``step`` frames apart."""
     n_samples = int(seconds * 16000)
     n_frames = (n_samples - 400) // 320 + 1
     frame_s = n_samples / 16000 / n_frames  # as whisperx times the frames
@@ -641,7 +641,7 @@ def fake_song(segments, sung_at, seconds, **model_args):
         if t is None:
             continue
         for n, k in enumerate(np.flatnonzero(tokens.word_line[tokens.word] == i)):
-            f = round(t / frame_s) + 2 * n
+            f = round(t / frame_s) + step * n
             em[f, 0], em[f, tokens.ids[k]] = -10.0, -0.01
     em -= np.logaddexp.reduce(em, axis=1, keepdims=True)  # log-probabilities
     return FakeAlignModel(em, **model_args), np.arange(n_samples, dtype=np.float32)
@@ -715,7 +715,8 @@ class TestAlignLyricsToAudio:
         assert "Lyrics alignment:" in out and "lines at their LRC time (whole song, free end)" in out
         assert "Reference alignment:" in out
 
-    def test_a_squeezed_line_that_is_not_heard_is_left_out(self, capsys):
+    @pytest.mark.parametrize("line_time", ["LRC time", "time from the transcription"])
+    def test_a_squeezed_line_that_is_not_heard_is_left_out(self, capsys, line_time):
         # line 6 is not sung: its two words land within a quarter of a second next to line 7
         segments = lrc_segments(12)
         sung = [None if i == 6 else s["start"] for i, s in enumerate(segments)]
@@ -723,10 +724,10 @@ class TestAlignLyricsToAudio:
         heard = [(w, t + 0.1 * k, t + 0.1 * k + 0.05) for seg, t in zip(segments, sung) if t is not None
                  for k, w in enumerate(seg["text"].split())]
 
-        before, _ = align_with(model, audio, segments)
+        before, _ = align_with(model, audio, segments, line_time=line_time)
         capsys.readouterr()
         not_heard = []
-        words, _ = align_with(model, audio, segments, heard_words=heard, not_heard=not_heard)
+        words, _ = align_with(model, audio, segments, line_time=line_time, heard_words=heard, not_heard=not_heard)
 
         assert len(before) == 24 and len(words) == 22
         assert not_heard == [6]
@@ -736,12 +737,28 @@ class TestAlignLyricsToAudio:
         assert "squeezed in where the transcription heard none of their words" in out
         assert "at the end that the recording does not have" not in out
 
-    def test_a_line_that_is_not_heard_with_times_from_the_transcription(self, capsys):
-        # plain lyrics: the times of the lines come from the heard words, and a line without any is left out
+    def slow_song_with_a_line_not_heard(self):
+        """The model, audio and segments of 12 lines sung at two words a second, and the heard words: none of line 6."""
         segments = lrc_segments(12)
-        model, audio = fake_song(segments, [s["start"] for s in segments], 45.0)
-        heard = [(w, seg["start"] + 0.1 * k, seg["start"] + 0.1 * k + 0.05) for i, seg in enumerate(segments)
+        model, audio = fake_song(segments, [s["start"] for s in segments], 45.0, step=10)
+        heard = [(w, seg["start"] + 0.4 * k, seg["start"] + 0.4 * k + 0.3) for i, seg in enumerate(segments)
                  if i != 6 for k, w in enumerate(seg["text"].split())]
+        return model, audio, segments, heard
+
+    @pytest.mark.parametrize("line_time", ["LRC time", "time from the transcription"])
+    def test_a_line_at_a_pace_that_is_sung_stays_when_it_is_not_heard(self, capsys, line_time):
+        # also of plain lyrics, whose times come from the heard words: the transcription may have missed it
+        model, audio, segments, heard = self.slow_song_with_a_line_not_heard()
+        not_heard = []
+        words, _ = align_with(model, audio, segments, line_time=line_time, heard_words=heard, not_heard=not_heard)
+        assert [w["start"] for w in words[::2]] == pytest.approx([s["start"] for s in segments], abs=0.011)
+        assert not_heard == []
+        assert "heard none of their words" not in capsys.readouterr().out
+
+    def test_plain_lines_that_are_not_heard_left_out_at_any_pace(self, capsys, monkeypatch):
+        # off in a conversion: a line of plain lyrics that is not heard is left out without being squeezed in
+        monkeypatch.setattr(aligner, "PLAIN_LINES_AT_ANY_PACE", True)
+        model, audio, segments, heard = self.slow_song_with_a_line_not_heard()
         not_heard = []
         words, _ = align_with(model, audio, segments, line_time="time from the transcription", heard_words=heard,
                               not_heard=not_heard)
@@ -750,6 +767,8 @@ class TestAlignLyricsToAudio:
         out = capsys.readouterr().out
         assert "where the transcription heard none of their words" in out
         assert "squeezed in" not in out
+        # LRC times place such a line either way
+        assert len(align_with(model, audio, segments, heard_words=heard)[0]) == 24
 
     def test_heard_words_are_not_used_without_line_times(self):
         segments = lrc_segments(12)

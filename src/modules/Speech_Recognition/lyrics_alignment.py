@@ -183,6 +183,12 @@ SQUEEZED_WORDS_PER_S = 6.0
 SQUEEZED_MIN_WORDS = 2
 HEARD_REACH_S = 1.0
 PLAIN_TWO_HEARD_FROM = 5
+# The half of the rule for plain lyrics is off, and they lose squeezed lines
+# only, as synced lyrics do: on 99 songs with hand-made charts it left out three
+# lines, in two of the four songs with plain lyrics, and all 18 words of these
+# stood within 0.25 s of where the chart has them: sung lines that the
+# transcription had missed.
+PLAIN_LINES_AT_ANY_PACE = False
 # A word stretched over something else that is sung (it takes more than
 # STRETCHED_S_PER_WORD): STRETCHED_HEARD_WORDS or more transcribed words in a
 # row there that are none of the words of its line are a passage that the

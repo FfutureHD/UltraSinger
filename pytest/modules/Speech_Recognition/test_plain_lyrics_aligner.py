@@ -432,8 +432,11 @@ class TestStretchedWords(unittest.TestCase):
                 self.LYRICS, "audio.wav", "en", TestPassagesWithoutLyrics._sung(), melisma_split=False,
                 transcription_words=self._heard(self.AD_LIB))
         self.assertEqual(placement.not_heard, 2)
-        self.assertIn("2 lines of the lyrics left out where the transcription heard none of their words",
-                      str(placement))
+        self.assertIn("2 lines of the lyrics left out squeezed in where the transcription heard none of their "
+                      "words", str(placement))
+        with patch("src.modules.Speech_Recognition.reference_lyrics_aligner.PLAIN_LINES_AT_ANY_PACE", True):
+            self.assertIn("2 lines of the lyrics left out where the transcription heard none of their words",
+                          str(placement))
 
     def test_not_in_a_language_without_spaces(self):
         # every character is aligned as a word there: no words to compare with the transcription's

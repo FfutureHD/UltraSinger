@@ -1643,7 +1643,7 @@ def create_midi_segments_from_plain_lyrics(
         word_times: Whether the times of the transcribed words may time words
             of the chart: the passages without lyrics are sung with them, and
             an aligned word stretched over other heard words ends where they
-            start (``_stretched_over``). Only for the words of the local
+            start (``_stretched_over``, which is off). Only for the words of the local
             transcription; the word times of remote speech-to-text place the
             lines (and leave out those that are not heard) and nothing else,
             as the words are timed by the local alignment.

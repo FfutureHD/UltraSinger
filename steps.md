@@ -1066,6 +1066,11 @@ The step:
   reverted but off (`STRETCHED_WORDS_END` in `lyrics_alignment.py`), with its
   code and tests kept, so that later syncs merge cleanly. A second run on the
   full set measures the branch with it off.
+- The owner's decision on the second run (2026-12-27): of plain lyrics only squeezed
+  lines are left out, as of synced ones. The half that leaves a plain line out at
+  any pace is off the same way (`PLAIN_LINES_AT_ANY_PACE`): all 18 words of the
+  lines it left out had been right. The four songs of the set with plain lyrics
+  are converted once more before the merge.
 
 Done when `7a8ddea` is an ancestor of `main`, the benchmark comparison and
 the owner's answer are in the pull request, and the full suite passes.
@@ -1108,7 +1113,8 @@ The step:
   default go into the option table (`options.py`), `docs/cli-reference.md` and
   the GUI; his README text into the pages under `docs/`; `run()`'s parts to
   where they live here. MrDix's module and function names are kept.
-- `STRETCHED_WORDS_END` stays off (declined in U13); #246 changes the file
+- `STRETCHED_WORDS_END` and `PLAIN_LINES_AT_ANY_PACE` stay off (declined in
+  U13); #246 changes the file
   that reads it (`reference_lyrics_aligner.py`).
 - `uv.lock` is locked again with the pinned uv (CLAUDE.md, "Environment"), not
   merged by hand. This fork's own dependencies are checked against PyTorch

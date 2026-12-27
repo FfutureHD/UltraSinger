@@ -26,6 +26,10 @@ def write_chart(path: Path, lines: list[str], language: str = "German", shift: i
     return path
 
 
+def notes_of(chart: Path) -> list:
+    return [n for line in mlb.reference_lines(chart) for n in line.notes]
+
+
 class TestLineLanguage:
     def test_function_words_tell_latin_languages_apart(self):
         assert mlb.label_lines(ENGLISH + GERMAN, ["de", "en"]) == ["en", "en", "de", "de"]
@@ -86,9 +90,9 @@ class TestScore:
     def test_the_steps_are_scored_by_language(self, tmp_path):
         ref = mlb.reference_lines(write_chart(tmp_path / "ref.txt", ENGLISH + GERMAN))
         # The first English line is missing, the second one 5 beats (312.5 ms) late
-        gen = mlb.load_words(write_chart(tmp_path / "gen.txt", ["", ENGLISH[1]], shift=5))
-        gen += mlb.load_words(write_chart(tmp_path / "gen2.txt", ["", "", *GERMAN]))
-        heard = mlb.load_words(write_chart(tmp_path / "heard.txt", ["", "", *GERMAN]))
+        gen = mlb.reference_lines(write_chart(tmp_path / "gen.txt", ["", ENGLISH[1]], shift=5))
+        gen += mlb.reference_lines(write_chart(tmp_path / "gen2.txt", ["", "", *GERMAN]))
+        heard = notes_of(write_chart(tmp_path / "heard.txt", ["", "", *GERMAN]))
         tallies = mlb.score_lines(ref, ["en", "en", "de", "de"], gen, heard, "de")
         german, english = tallies["de"].numbers(), tallies["en"].numbers()
         assert german["heard %"] == german["in the chart %"] == german["start 0.1 s %"] == 100
@@ -96,6 +100,10 @@ class TestScore:
         assert english["heard %"] == 0
         assert english["lines missing %"] == 50
         assert english["start 0.25 s %"] == 0 and english["over 1 s off %"] == 0
+        assert english["line start 0.25 s %"] == english["right %"] == 0
+        assert english["in its line 0.1 s %"] == 100  # the line is late, its words are not
+        assert tallies["en"].fates == {"missing": 5, "line up to 1 s off": 6}
+        assert tallies["de"].fates == {"right": 10}
 
     def test_a_line_without_a_label_is_not_counted(self, tmp_path):
         ref = mlb.reference_lines(write_chart(tmp_path / "ref.txt", ENGLISH))
@@ -108,15 +116,61 @@ class TestScore:
         ref.write_text("#BPM:240\n#GAP:0\n: 0 4 0 mor\n: 5 4 0 gen \n: 10 4 0 Licht\nE\n", encoding="utf-8")
         gen = tmp_path / "gen.txt"
         gen.write_text("#BPM:240\n#GAP:0\n: 0 9 0 morgen \n: 10 4 0 Licht\nE\n", encoding="utf-8")
-        tallies = mlb.score_lines(mlb.reference_lines(ref), ["de"], mlb.load_words(gen), None, "en")
+        tallies = mlb.score_lines(mlb.reference_lines(ref), ["de"], mlb.reference_lines(gen), None, "en")
         assert tallies["de"].numbers()["syllables %"] == 50
 
     def test_romanizing_in_the_songs_language_is_compared_with_the_lines(self, tmp_path):
-        # Ukrainian "г" is "h", Russian "g"
-        ref = mlb.reference_lines(write_chart(tmp_path / "ref.txt", ["гора сонце"]))
-        tally = mlb.score_lines(ref, ["uk"], [], None, "ru")["uk"]
+        # Ukrainian "г" is "h", Russian "g"; the notes of the chart are romanized, whatever the reference is in
+        chart = mlb.reference_lines(write_chart(tmp_path / "gen.txt", ["гора сонце", "you and me"]))
+        ref = mlb.reference_lines(write_chart(tmp_path / "ref.txt", ["hora sontse", "you and me"]))
+        tally = mlb.score_lines(ref, ["uk", "en"], chart, None, "ru")["uk"]
         assert (tally.notes, tally.romanized_otherwise) == (2, 1)
-        assert mlb.score_lines(ref, ["uk"], [], None, "uk")["uk"].romanized_otherwise == 0
+        assert mlb.score_lines(ref, ["uk", "en"], chart, None, "uk")["uk"].romanized_otherwise == 0
+
+    @pytest.mark.parametrize("language, romanized, written", [
+        ("ko", "saranghae neoreul", "사랑해 너를"), ("ru", "ya lyublyu tebya", "я люблю тебя"),
+        ("fa", "salam khoob", "سلام خوب")])
+    def test_a_romanized_reference_is_compared_by_letters(self, tmp_path, language, romanized, written):
+        ref = mlb.reference_lines(write_chart(tmp_path / "ref.txt", [ENGLISH[0], romanized]))
+        chart = mlb.reference_lines(write_chart(tmp_path / "gen.txt", [ENGLISH[0], written]))
+        heard = notes_of(write_chart(tmp_path / "heard.txt", ["", written]))
+        tallies = mlb.score_lines(ref, ["en", language], chart, heard, "en")
+        words = len(romanized.split())
+        assert tallies[language].fates == {"right": words}
+        assert tallies[language].heard == words and tallies["en"].heard == 0
+        assert tallies["en"].fates == {"right": 5}
+
+    def test_a_reference_in_the_charts_script_is_compared_by_words(self, tmp_path):
+        ref = mlb.reference_lines(write_chart(tmp_path / "ref.txt", [ENGLISH[0], "я люблю тебя"]))
+        assert mlb.score_lines(ref, ["en", "ru"], ref, None, "en")["ru"].fates == {"right": 3}
+
+    def test_words_split_into_letters_are_not_in_the_chart(self, tmp_path):
+        """A chart taken for Chinese has every letter of the English words as a note of its own."""
+        ref = mlb.reference_lines(write_chart(tmp_path / "ref.txt", ["will with rain"]))
+        chart = mlb.reference_lines(write_chart(tmp_path / "gen.txt", [" ".join("willwithrain")]))
+        tally = mlb.score_lines(ref, ["en"], chart, None, "zh")["en"]
+        assert tally.fates == {"in single letters": 3}
+        assert (tally.found, tally.lines_missing) == (0, 1)
+
+    def test_a_line_in_one_note_says_when_its_first_word_starts_only(self, tmp_path):
+        """A chart taken for English has a Japanese line, written without spaces, as one word."""
+        ref = mlb.reference_lines(write_chart(tmp_path / "ref.txt", ["sakura saku hana", ENGLISH[0]]))
+        chart = mlb.reference_lines(write_chart(tmp_path / "gen.txt", ["さくらさくはな", ENGLISH[0]]))
+        tally = mlb.score_lines(ref, ["ja", "en"], chart, None, "en")["ja"]
+        assert tally.fates == {"right": 1, "inside a note": 2}
+        assert tally.numbers()["syllables %"] == 0 and len(tally.off_ms) == 1
+
+    def test_a_word_off_in_a_line_at_its_time(self, tmp_path):
+        ref = mlb.reference_lines(write_chart(tmp_path / "ref.txt", ["one two three four"]))
+        notes = "".join(f": {beat} 4 0 {word} \n" for beat, word in ((0, "one"), (5, "two"), (10, "three"), (45, "four")))
+        (tmp_path / "gen.txt").write_text(f"#BPM:240\n#GAP:0\n{notes}E\n", encoding="utf-8")
+        tally = mlb.score_lines(ref, ["en"], mlb.reference_lines(tmp_path / "gen.txt"), None, "en")["en"]
+        assert tally.fates == {"right": 3, "word off": 1}
+
+    def test_a_line_far_from_its_time(self, tmp_path):
+        ref = mlb.reference_lines(write_chart(tmp_path / "ref.txt", [ENGLISH[0]]))
+        chart = mlb.reference_lines(write_chart(tmp_path / "gen.txt", [ENGLISH[0]], shift=40))
+        assert mlb.score_lines(ref, ["en"], chart, None, "en")["en"].fates == {"line over 1 s off": 5}
 
     def test_a_line_both_parts_sing_counts_once(self, tmp_path):
         chart = tmp_path / "duet.txt"
@@ -140,8 +194,9 @@ class TestScore:
         captured = capsys.readouterr()
         assert "s2: no chart of auto" in captured.err
         report = (tmp_path / "mixed" / "report.md").read_text(encoding="utf-8")
-        assert "| auto | 1 | the chart's | 2 | 10 | 10.0 | 100.0 | 0.0 |" in report
-        assert "| auto | 1 | another | 2 | 11 | 0.0 | 100.0 | 0.0 |" in report
+        assert "| auto | 1 | the chart's | 2 | 10 | 100.0 | 10.0 | 100.0 | 0.0 |" in report
+        assert "| auto | 1 | another | 2 | 11 | 100.0 | 0.0 | 100.0 | 0.0 |" in report
+        assert "| auto | all | 21 | 21 | 0 | 0 | 0 | 0 | 0 | 0 |" in report
         assert "lines at their time 3 of 4" in report
 
 

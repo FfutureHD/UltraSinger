@@ -363,21 +363,34 @@ directory. Check that file before scoring: `en?` is a guess, `fa+en` (by hand)
 a line that mixes both, `?` a line that is not counted. A corrected file is
 kept (`--again` writes it anew).
 
-A reference in Latin letters for a language with another script (romanized
-Japanese, say) does not match the words of a chart in that script: read only
-the lines in the other language there.
-
 `score` pools the lines in the language the conversion took (`#LANGUAGE` of its
 chart), those in another one and the mixed ones, and lists every song:
 
 | Column | Meaning |
 |---|---|
-| heard | words of the lines that the kept transcription has (`-`: none was made) |
-| in the chart | words of the lines that the generated chart has |
+| right | words of the lines that are in the chart and start within 0.25 s of the reference: the one number to compare runs by |
+| heard | words that the kept transcription has (`-`: none was made) |
+| in the chart | words that the generated chart has |
 | lines missing | lines without any word in the chart |
+| line start 0.25 s | lines whose first word starts within 0.25 s |
 | start 0.1 s, 0.25 s, over 1 s off | how far the words found start from the reference |
+| in its line 0.1 s | the same without what the whole line is off, for lines with three known starts or more |
 | syllables | words with as many notes with text as in the reference |
-| romanized otherwise | notes `--romanize` writes otherwise in the song's language than in the line's own |
+| romanized otherwise | notes in the language's own script that `--romanize` writes otherwise in the chart's language than in theirs |
+
+A second table counts what became of each word, so that the losses can be
+compared: right, on a line more than 1 s off, missing, split into single
+letters (each a note of its own), inside a note that starts with another word,
+on a line less than 1 s off, or off by itself.
+
+A reference in Latin letters for a language that the chart has in its own
+script (romanized Japanese, say) is compared by letters, with the chart
+romanized as `--romanize` does; so are the words heard. Some letters agree in
+any text: with the chart of another song, this finds a tenth to a quarter of
+the words.
+
+Two runs with the same settings differ (mostly by less than 1 % of a song's
+words, by 6 % in one of ten): compare runs over several songs.
 
 Below the tables stand the share of the words in each language, how well the
 reference fits the singing, and what the conversion said: the lines aligned at

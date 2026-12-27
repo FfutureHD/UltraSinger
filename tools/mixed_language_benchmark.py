@@ -26,7 +26,9 @@ import re
 import sys
 import unicodedata
 from collections import Counter
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field, replace
+from statistics import median
 from pathlib import Path
 
 import langcodes
@@ -37,6 +39,7 @@ sys.path.insert(0, str(REPO / "src"))
 
 from chart_benchmark import (  # noqa: E402
     ChartLine,
+    ChartNote,
     ChartWord,
     SungPitch,
     _add_syllable,
@@ -47,7 +50,6 @@ from chart_benchmark import (  # noqa: E402
     find_pitch_cache,
     fit_reference_offset,
     load_lines,
-    load_words,
     normalize_word,
     shift_lines,
 )
@@ -66,7 +68,14 @@ MIN_FUNCTION_SHARE = 0.25
 # find: a chart counts from this many lines of its second language, each with this many function words
 FIND_LINES = 5
 FIND_WORDS = 3
+RIGHT_MS = 250.0
 FAR_OFF_MS = 1000.0
+# Words are found by their letters when this share of their consonants (Persian does not write all vowels)
+# stands within this many letters of the chart for each of their own
+LETTERS_FOUND = 0.6
+LETTER_STRETCH = 1.5
+# The words of a line are measured against each other from this many known starts
+LINE_STARTS = 3
 _LABEL_RE = re.compile(r"^(\?|[a-z]{2,3}(?:\+[a-z]{2,3})*\??)(?:\s|$)")
 
 
@@ -119,10 +128,15 @@ def line_language(text: str, languages: list[str], latin: list[str]) -> str:
     return ranked[0][0] + ("" if ranked[0][1] >= max(sure, 2 * second) else "?")
 
 
+def own_script(texts: Iterable[str], languages: Collection[str]) -> set[str]:
+    """Those of the ``languages`` that the texts write in a script of their own, not in Latin letters."""
+    scripts = {line_script(text) for text in texts}
+    return {code for code in languages if any(code in SCRIPT_LANGUAGES.get(script or "", set()) for script in scripts)}
+
+
 def label_lines(texts: list[str], languages: list[str]) -> list[str]:
     """``line_language`` for each line; a language that the song writes in its own script has no Latin lines."""
-    scripts = {line_script(text) for text in texts}
-    native = {code for script in scripts for code in SCRIPT_LANGUAGES.get(script or "", set())}
+    native = own_script(texts, languages)
     latin = [code for code in languages if code not in native]
     return [line_language(text, languages, latin) for text in texts]
 
@@ -162,19 +176,26 @@ def read_labels(path: Path, lines: list[ChartLine]) -> list[str]:
 
 # --- the steps, by language
 
+# What becomes of a word of the reference; every word is counted once
+FATES = ("right", "line over 1 s off", "missing", "in single letters", "inside a note", "line up to 1 s off", "word off")
+
+
 @dataclass
 class Tally:
     """Counts of the lines of one language, added up over songs."""
     lines: int = 0
     lines_missing: int = 0  # no word of the line is in the chart
+    lines_started: int = 0  # the first word of the line starts within 0.25 s
     words: int = 0
     found: int = 0
+    fates: Counter = field(default_factory=Counter)  # words by what became of them (FATES)
     heard_of: int = 0       # words of the songs whose transcription is kept
     heard: int = 0
     off_ms: list[float] = field(default_factory=list)  # start of each found word against the reference
+    in_line_ms: list[float] = field(default_factory=list)  # the same without what its whole line is off
     syllables_of: int = 0
     syllables_right: int = 0
-    notes: int = 0
+    notes: int = 0          # notes of the chart in the language's own script
     romanized_otherwise: int = 0
 
     def add(self, other: "Tally") -> None:
@@ -185,14 +206,19 @@ class Tally:
         def pct(count: float, total: int) -> float | None:
             return round(100 * count / total, 1) if total else None
 
-        within = [sum(abs(x) <= ms for x in self.off_ms) for ms in (100, 250, FAR_OFF_MS)]
+        def within(off: list[float], ms: float) -> float | None:
+            return pct(sum(abs(x) <= ms for x in off), len(off))
+
         return {
+            "right %": pct(self.fates["right"], self.words),
             "heard %": pct(self.heard, self.heard_of),
             "in the chart %": pct(self.found, self.words),
             "lines missing %": pct(self.lines_missing, self.lines),
-            "start 0.1 s %": pct(within[0], len(self.off_ms)),
-            "start 0.25 s %": pct(within[1], len(self.off_ms)),
-            "over 1 s off %": pct(len(self.off_ms) - within[2], len(self.off_ms)),
+            "line start 0.25 s %": pct(self.lines_started, self.lines),
+            "start 0.1 s %": within(self.off_ms, 100),
+            "start 0.25 s %": within(self.off_ms, RIGHT_MS),
+            "over 1 s off %": pct(sum(abs(x) > FAR_OFF_MS for x in self.off_ms), len(self.off_ms)),
+            "in its line 0.1 s %": within(self.in_line_ms, 100),
             "syllables %": pct(self.syllables_right, self.syllables_of),
             "romanized otherwise %": pct(self.romanized_otherwise, self.notes),
         }
@@ -208,9 +234,9 @@ class SongScore:
     facts: list[str]
 
 
-def words_of_lines(lines: list[ChartLine]) -> tuple[list[ChartWord], list[int]]:
-    """The words of the lines, joined as ``load_words`` does, and the line of each."""
-    words, line_of = [], []
+def words_of_lines(lines: list[ChartLine]) -> tuple[list[ChartWord], list[int], list[str]]:
+    """The words of the lines, joined as ``load_words`` does, the line of each and its text as written."""
+    words, line_of, texts = [], [], []
     for k, line in enumerate(lines):
         joined: list[list] = []
         new_word = True
@@ -220,45 +246,133 @@ def words_of_lines(lines: list[ChartLine]) -> tuple[list[ChartWord], list[int]]:
             if key := normalize_word(text):
                 words.append(ChartWord(key, spans, 0 if shared else syllables))
                 line_of.append(k)
-    return words, line_of
+                texts.append(text)
+    return words, line_of, texts
 
 
-def score_lines(lines: list[ChartLine], labels: list[str], gen: list[ChartWord],
-                heard: list[ChartWord] | None, language: str | None) -> dict[str, Tally]:
-    """Per language of the lines: which words were heard and are in the chart, when they start,
-    how they are split, and how many notes ``--romanize`` writes otherwise than in the line's language."""
+@dataclass
+class FoundWord:
+    """A word of the reference that the chart has."""
+    start_ms: float | None  # None: it does not start a note, so the chart does not say when it starts
+    syllables: int          # notes with its text, 0 when it shares one with another word
+    spelled: bool = False   # every letter is a note of its own
+
+
+def find_by_words(words: list[ChartWord], notes: list[ChartNote], new_lines: set[int]) -> dict[int, FoundWord]:
+    """The ``words`` the notes have, as the games join them (``new_lines``: the notes that start a line)."""
+    joined: list[list] = []
+    new_word = True
+    for k, n in enumerate(notes):
+        new_word = _add_syllable(joined, n.word, n.start_ms, n.end_ms, new_word or k in new_lines)
+    gen = [ChartWord(normalize_word(text), spans, 0 if shared else syllables)
+           for text, spans, syllables, shared in joined if normalize_word(text)]
+    return {i: FoundWord(gen[j].start_ms, gen[j].syllables) for i, j in align_words(words, gen)}
+
+
+def find_by_letters(words: list[ChartWord], notes: list[ChartNote]) -> dict[int, FoundWord]:
+    """The ``words`` the notes have, found letter by letter, both in Latin letters.
+
+    For texts that spell a language in two ways (romanized by a charter and by
+    ``romanize_notes``) and for those without spaces between their words
+    (Japanese, Chinese). Some letters agree in any text: a tenth to a quarter
+    of the words of another song are found as well.
+    """
+    ref = [(ch, k, n) for k, word in enumerate(words) for n, ch in enumerate(word.text)]
+    gen = [(ch, k, n) for k, note in enumerate(notes) for n, ch in enumerate(normalize_word(note.word))]
+    pairs: dict[int, list[tuple[int, int]]] = {}  # per word: (place in the word, letter of the notes)
+    for i, j in align_words([ChartWord(ch, [(words[k].start_ms, words[k].start_ms)]) for ch, k, _ in ref],
+                            [ChartWord(ch, [(notes[k].start_ms, notes[k].start_ms)]) for ch, k, _ in gen]):
+        pairs.setdefault(ref[i][1], []).append((ref[i][2], j))
+    notes_of: dict[int, list[int]] = {}
+    found = {}
+    for k, letters in pairs.items():
+        text = words[k].text
+        reach = LETTER_STRETCH * len(text) + 1
+        near = max(([x for x in letters[n:] if x[1] - letters[n][1] < reach] for n in range(len(letters))), key=len)
+        telling = {n for n, ch in enumerate(text) if ch not in "aeiouyw"} or set(range(len(text)))
+        if len(telling & {n for n, _ in near}) < LETTERS_FOUND * len(telling):
+            continue
+        place, first = near[0]
+        starts = place == 0 and gen[first][2] == 0  # its first letter is the first of a note
+        notes_of[k] = sorted({gen[j][1] for j in range(first, near[-1][1] + 1)})
+        found[k] = FoundWord(notes[gen[first][1]].start_ms if starts else None, len(notes_of[k]),
+                             spelled=len(notes_of[k]) >= len(near) > 1)
+    words_on = Counter(n for own in notes_of.values() for n in own)
+    for k, own in notes_of.items():
+        if any(words_on[n] > 1 for n in own):
+            found[k].syllables = 0
+    return found
+
+
+def fate(word: FoundWord | None, off_ms: float | None, line_off_ms: float, spelled: bool) -> str:
+    """What became of a word (one of ``FATES``), by how far it and its line start from the reference."""
+    if word is None:
+        return "in single letters" if spelled else "missing"
+    if off_ms is None:
+        return "inside a note"
+    if abs(off_ms) <= RIGHT_MS:
+        return "right"
+    if abs(line_off_ms) > FAR_OFF_MS:
+        return "line over 1 s off"
+    return "line up to 1 s off" if abs(line_off_ms) > RIGHT_MS else "word off"
+
+
+def score_lines(lines: list[ChartLine], labels: list[str], chart: list[ChartLine],
+                heard: list[ChartNote] | None, language: str | None) -> dict[str, Tally]:
+    """Per language of the lines: which words were heard and are in the chart, when they start, how they
+    are split, and how many notes ``--romanize`` writes otherwise in the chart's language than in theirs.
+
+    A language that only one of the two charts has in Latin letters is compared by letters."""
     tallies = {label: Tally() for label in labels if label}
-    words, line_of = words_of_lines(lines)
-    pairs = align_words(words, gen)
-    lines_found = {line_of[i] for i, _ in pairs}
-    with_words = set(line_of)
-    for k, label in enumerate(labels):
-        if not label or k not in with_words:
+    languages = {code for label in tallies for code in label.split("+")}
+    words, line_of, texts = words_of_lines(lines)
+    notes = [n for line in chart for n in line.notes]
+    in_ref, in_chart = (own_script(written, languages) for written in (texts, [n.word for n in notes]))
+    native = min(in_ref | in_chart | own_script([n.word for n in heard or []], languages), default=None)
+
+    def latin(some: list[ChartNote]) -> list[ChartNote]:
+        return [replace(n, word=text) for n, text in zip(some, romanize_notes([n.word for n in some], native))]
+
+    romanized = romanize_notes([text + " " for text in texts], native)
+    latin_words = [replace(word, text=normalize_word(text)) for word, text in zip(words, romanized)]
+    line_starts = {sum(len(line.notes) for line in chart[:k]) for k in range(len(chart))}
+    by_words, by_letters = find_by_words(words, notes, line_starts), find_by_letters(latin_words, latin(notes))
+    heard_of = find_by_letters(latin_words, latin(heard)) if heard is not None else {}
+
+    in_line: dict[int, list[int]] = {}
+    for i, k in enumerate(line_of):
+        in_line.setdefault(k, []).append(i)
+    for k, own in in_line.items():
+        if not labels[k]:
             continue
-        tally = tallies[label]
+        tally = tallies[labels[k]]
+        letters_only = any(code in in_ref ^ in_chart for code in labels[k].split("+"))
+        found = {i: word for i in own if (word := (by_letters if letters_only else by_words).get(i))}
+        off = {i: word.start_ms - words[i].start_ms for i, word in found.items() if word.start_ms is not None}
+        line_off = median(off.values()) if off else 0.0
         tally.lines += 1
-        tally.lines_missing += k not in lines_found
-        texts = [n.word for n in lines[k].notes]
-        if "+" not in label:
-            tally.notes += len(texts)
-            tally.romanized_otherwise += sum(
-                a != b for a, b in zip(romanize_notes(texts, language), romanize_notes(texts, label)))
-    for k in line_of:
-        if labels[k]:
-            tallies[labels[k]].words += 1
-            tallies[labels[k]].heard_of += heard is not None
-    for i, _ in align_words(words, heard or []):
-        if labels[line_of[i]]:
-            tallies[labels[line_of[i]]].heard += 1
-    for i, j in pairs:
-        if not labels[line_of[i]]:
-            continue
-        tally = tallies[labels[line_of[i]]]
-        tally.found += 1
-        tally.off_ms.append(gen[j].start_ms - words[i].start_ms)
-        if words[i].syllables and gen[j].syllables:
-            tally.syllables_of += 1
-            tally.syllables_right += words[i].syllables == gen[j].syllables
+        tally.lines_missing += not found
+        tally.lines_started += own[0] in off and abs(off[own[0]]) <= RIGHT_MS
+        tally.words += len(own)
+        tally.found += len(found)
+        tally.fates.update(fate(found.get(i), off.get(i), line_off, i in by_letters and by_letters[i].spelled)
+                           for i in own)
+        tally.heard_of += len(own) if heard is not None else 0
+        tally.heard += sum(i in heard_of for i in own)
+        tally.off_ms += off.values()
+        if len(off) >= LINE_STARTS:
+            tally.in_line_ms += [x - line_off for x in off.values()]
+        for i, word in found.items():
+            # A word that shares a note in the chart only is split wrongly
+            if words[i].syllables:
+                tally.syllables_of += 1
+                tally.syllables_right += words[i].syllables == word.syllables
+    if native in tallies:
+        texts = [n.word for n in notes]
+        for text, a, b in zip(texts, romanize_notes(texts, language), romanize_notes(texts, native)):
+            if own_script([text], [native]):
+                tallies[native].notes += 1
+                tallies[native].romanized_otherwise += a != b
     return tallies
 
 
@@ -276,14 +390,13 @@ def chart_language(txt: str | Path) -> str | None:
         return None
 
 
-def heard_words(out: Path) -> list[ChartWord] | None:
-    """The words of the transcription a run kept, None when it made none."""
+def heard_words(out: Path) -> list[ChartNote] | None:
+    """The words of the transcription a run kept, as notes, None when it made none."""
     files = [p for p in out.rglob("*.json") if p.name.startswith(("qwen3_", "whisper_"))]
     if not files:
         return None
     data = json.loads(max(files, key=lambda p: p.stat().st_mtime).read_text(encoding="utf-8"))
-    return [ChartWord(key, [(1000 * w["start"], 1000 * w["end"])])
-            for w in data["transcribed_data"] for key in map(normalize_word, w["word"].split()) if key]
+    return [ChartNote(1000 * w["start"], 1000 * w["end"], 0, ":", w["word"]) for w in data["transcribed_data"]]
 
 
 # What a conversion says about the steps that go by the language
@@ -317,7 +430,7 @@ def score_song(song: dict, run_dir: Path, labels_file: Path) -> SongScore | None
         offset, fit = fit_reference_offset([replace(n, voice=0) for line in lines for n in line.notes], sung)
         lines = shift_lines(lines, offset)
     language = chart_language(txt)
-    tallies = score_lines(lines, labels, load_words(txt), heard_words(run_dir / "out"), language)
+    tallies = score_lines(lines, labels, reference_lines(txt), heard_words(run_dir / "out"), language)
     log = run_dir / "log.txt"
     return SongScore(song["id"], language, {label: t.words for label, t in tallies.items()}, tallies, fit,
                      facts_of_log(log.read_text(encoding="utf-8")) if log.exists() else [])
@@ -341,14 +454,21 @@ def format_report(runs: dict[str, list[SongScore]]) -> str:
         values = ["-" if v is None else f"{v:.1f}" for v in tally.numbers().values()]
         return "| " + " | ".join([*cells, str(tally.lines), str(tally.words), *values]) + " |"
 
-    def head(cells: list[str]) -> list[str]:
-        names = [*cells, "lines", "words", *columns]
+    def head(names: list[str]) -> list[str]:
         return ["| " + " | ".join(names) + " |", "|---" * len(names) + "|"]
 
-    out = head(["run", "songs", "lines in"])
+    out = head(["run", "songs", "lines in", "lines", "words", *columns])
+    groups = {run: pooled(scores) for run, scores in runs.items()}
     for run, scores in runs.items():
-        out += [row([run, str(len(scores)), name], tally) for name, tally in pooled(scores).items()]
-    out += ["", *head(["song", "run", "#LANGUAGE", "lines in"])]
+        out += [row([run, str(len(scores)), name], tally) for name, tally in groups[run].items()]
+    out += ["", *head(["run", "lines in", "words", *FATES])]
+    for run, tallies in groups.items():
+        everything = Tally()
+        for tally in tallies.values():
+            everything.add(tally)
+        for name, tally in [*tallies.items(), ("all", everything)]:
+            out.append("| " + " | ".join([run, name, str(tally.words), *(str(tally.fates[x]) for x in FATES)]) + " |")
+    out += ["", *head(["song", "run", "#LANGUAGE", "lines in", "lines", "words", *columns])]
     by_song = sorted(((s, run) for run, scores in runs.items() for s in scores), key=lambda x: x[0].id)
     for score, run in by_song:
         out += [row([score.id, run, score.language or "-", label], tally)

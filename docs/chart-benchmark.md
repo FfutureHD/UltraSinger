@@ -139,7 +139,8 @@ A run with `--baseline` names every song as the baseline's run named it (see
 new baseline of `main`: the baseline before it), `--lookup` (not with
 `--names-from`) looks the songs up in the song database anyway (for a step
 that changes the lookup itself). The
-label of the names is checked before any GPU time is spent.
+label of the names is checked before any GPU time is spent. The run is also
+measured against the baseline's pitch tracks (see "The sung pitch" below).
 
 * `sync BRANCH` fetches the branch (it must be pushed), switches the PyTorch
   index to the CUDA 12.8 wheels the way `install/CUDA/linux_cuda_gpu.sh` does
@@ -216,6 +217,21 @@ to ±1.2 s) and reports how well the two fit (`ref_fit_pct`). Songs whose
 reference fits worse than `--min-ref-fit` (default 50 %) are marked
 `unreliable_reference` and left out of the summary — typically charts with bad
 timing, a different song version, or a voice the pitch tracker cannot follow.
+
+**The sung pitch** is the pitch track of the denoised vocal the notes were made
+from, as UltraSinger keeps it in the `cache` folder of the run
+(`<pitcher>_..._aligned_<key>.json`), not that of the separated stem
+(`..._separated_<key>.json`). A branch that changes the pitch detection would
+so be measured against another track than the baseline, and `ref_fit_pct`,
+`oracle_pitch_pct`, the vocal hits and the offset of the reference would move
+for reasons other than the chart. `evaluate --pitch-from LABEL` measures the
+run against the pitch tracks of the runs of `LABEL` instead, which must be on
+the same songs; `remote_benchmark.py run` does so with its `--baseline`. A song
+that `LABEL` has no pitch track of is measured against its own, and counted;
+without any of its songs there `evaluate` stops. The report names the label.
+`compare` warns when two reports are not measured against the tracks of one
+label, as when the baseline's own report was made with `--pitch-from`: evaluate
+the baseline again without it first.
 
 Some charts are duets flattened into one track that list the second voice
 **after** the end of the song (the notes go on for about another song length
@@ -338,6 +354,71 @@ Song IDs in reports are anonymous (`song_001`, …); the mapping to library fold
 is kept only in `<workdir>/songs.json`.
 
 ---
+
+## Songs in more than one language
+
+A conversion takes one language for the whole song. `tools/mixed_language_benchmark.py`
+shows what that costs the lines in another one:
+
+```commandline
+# charts whose lines are clearly in two languages (reads the charts only; none that UltraSinger made)
+uv run python tools/mixed_language_benchmark.py find D:/Songs
+
+# songs.json written by hand, as chart_benchmark's sample writes it, with "languages": ["fa", "en"] per song
+uv run python tools/mixed_language_benchmark.py label D:/MixedBench
+
+# one run as usual, one with each language set, then the numbers
+uv run python tools/chart_benchmark.py convert D:/MixedBench --label auto
+uv run python tools/chart_benchmark.py convert D:/MixedBench --label en --args="--language en"
+uv run python tools/mixed_language_benchmark.py score D:/MixedBench --labels auto en
+```
+
+`label` guesses the language of each line of the reference chart from its
+script and its function words and writes it to `mixed/<song>.txt` in the work
+directory. Check that file before scoring: `en?` is a guess, `fa+en` (by hand)
+a line that mixes both, `?` a line that is not counted. A corrected file is
+kept (`--again` writes it anew).
+
+`score` pools the lines in the language the conversion took (`#LANGUAGE` of its
+chart), those in another one and the mixed ones, and lists every song. The report
+is printed and written to `mixed/report.md` in the work directory:
+
+| Column | Meaning |
+|---|---|
+| right | words of the lines that are in the chart and start within 0.25 s of the reference: the one number to compare runs by |
+| heard | words that the kept transcription has (`-`: none was made) |
+| in the chart | words that the generated chart has |
+| lines missing | lines without any word in the chart |
+| line start 0.25 s | lines whose first word starts within 0.25 s |
+| start 0.1 s, 0.25 s, over 1 s off | how far the words found start from the reference |
+| in its line 0.1 s | the same without what the whole line is off, for lines with three known starts or more |
+| syllables | words with as many notes with text as in the reference |
+| romanized otherwise | notes in the language's own script that `--romanize` writes otherwise in the chart's language than in theirs |
+
+A second table counts what became of each word, so that the losses can be
+compared: right, on a line more than 1 s off, missing, split into single
+letters (each a note of its own), inside a note that starts with another word,
+on a line less than 1 s off, or off by itself.
+
+A reference in Latin letters for a language that the chart has in its own
+script (romanized Japanese, say) is compared by letters, with the chart
+romanized as `--romanize` does; so are the words heard, and lines in a script
+without spaces (Japanese, Chinese, Thai), where every note of the reference
+counts as a word. Some letters agree in any text: with the chart of another
+song, this finds a tenth to a quarter of the words.
+
+Two runs in the same language differ: by less than 1 % of a song's words in
+seven of nine songs, by 6 % in the other two. Compare runs over several songs,
+and only those with a chart of the same songs (the column `songs`).
+
+Below the tables stand the share of the words in each language, how well the
+reference fits the singing, and what the conversion said: the lines aligned at
+their time, lyrics rejected for their language, the language of the syllable
+splitting, a missing alignment model. The report has song IDs only.
+
+A run with the language set to that of the lines shows what they gain or lose
+when the whole song is taken for it, not what each line would gain by itself:
+the lines in the other language can pull them along.
 
 ## Piano-roll images
 

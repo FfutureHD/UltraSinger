@@ -323,6 +323,22 @@ class TestCachedSteps:
         us.pitch_audio(us.ProcessData(process_data_paths=paths), us.settings)
         assert len(calls) == 2
 
+    def test_pitch_data_from_before_the_vocal_range_is_not_reused(self, tmp_path, monkeypatch):
+        """Its frames outside the range have a confidence."""
+        monkeypatch.setattr(us, "get_pitch_with_file", lambda path: us.PitchedData([0.0], [1950.0], [0.0]))
+        monkeypatch.setattr(us.settings, "pitcher", "swiftf0")
+        monkeypatch.setattr(us.settings, "skip_cache_pitch_detection", False)
+        audio = tmp_path / "vocals.wav"
+        audio.write_bytes(b"vocal")
+        old = us.PitchedData([0.0], [1950.0], [0.9]).to_json()
+        key = cc.content_key(str(audio))
+        for name in (f"swiftf0_False_aligned_{key}.json", f"swiftf0_separated_{key}.json"):
+            (tmp_path / name).write_text(old, encoding="utf-8")
+        paths = us.ProcessDataPaths(processing_audio_path=str(audio), cache_folder_path=str(tmp_path))
+        process_data = us.ProcessData(process_data_paths=paths)
+        assert us.pitch_audio(process_data, us.settings).confidence == [0.0]
+        assert us._stem_pitch_track(process_data, us.settings, str(audio)).confidence == [0.0]
+
     def test_denoised_vocal(self, tmp_path, monkeypatch):
         song = tmp_path / "Artist - Title.ogg"
         song.write_bytes(b"mix")

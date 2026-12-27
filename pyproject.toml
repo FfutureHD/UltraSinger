@@ -120,6 +120,7 @@ files = [
     "src/modules/Audio/streaming_platform.py",
     "src/modules/duet.py",
     "src/modules/errors.py",
+    "src/modules/file_song_name.py",
     "src/modules/instance_id.py",
     "src/modules/lyrics_placement.py",
     "src/modules/progress.py",

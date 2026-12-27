@@ -345,4 +345,4 @@ def with_memory(video_id: str, song: SongInfo, fallback: Optional[SongInfo] = No
         print(f"{ULTRASINGER_HEAD} The song database did not answer - instead of the name as given, the video is "
               f"named as it was found before: {blue_highlighted(f'{known.artist} - {known.title}')}")
     # (the song database still did not answer: not "found", and not remembered again)
-    return replace(known, unanswered=True)
+    return replace(known, unanswered=True, remembered=True)

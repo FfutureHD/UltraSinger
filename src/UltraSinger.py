@@ -5,7 +5,6 @@ import dataclasses
 import importlib.util
 import logging
 import os
-import re
 import sys
 import warnings
 
@@ -58,6 +57,7 @@ from modules.Audio.video_platform import (
 )
 from modules.Audio.streaming_platform import download_from_streaming_link, is_streaming_link
 from modules.Audio.bpm import get_bpm_from_file
+from modules.file_song_name import is_song_name, same_name, split_file_name, with_file_tags
 from modules.name_matching import is_special_version, with_cover_mark, with_live_mark
 
 from modules.console_colors import (
@@ -2838,28 +2838,6 @@ def transcribe_audio(process_data: ProcessData, settings: Settings) -> Transcrip
     return transcription_result
 
 
-# What a file name has before the title in place of the artist: the song's number on its album ("03 - Title")
-_TRACK_NUMBER_RE = re.compile(r"[\d\s.-]*")
-
-
-def with_file_tags(song_info: SongInfo, tags: dict, name: bool = True) -> SongInfo:
-    """The song with the tags of its file (``read_media_metadata``, without
-    blank ones) that it has, each on its own: artist, title, year (of a date)
-    and genre; the others stay as they are. Without ``name``, the artist and
-    title stay too. Of a tag with several values (two artists) the reader gives
-    the first."""
-    year = re.search(r"(?<!\d)\d{4}(?!\d)", tags.get("year") or "")
-    named = {"artist": tags.get("artist") if name else None, "title": tags.get("title") if name else None,
-             "year": year.group() if year else None, "genres": tags.get("genre")}
-    named = {field: value for field, value in named.items() if value}
-    if named:
-        song_info = dataclasses.replace(song_info, **named)
-        named_by = "tags of the file" if name else "file name, with the year and genre of its tags"
-        print(f"{ULTRASINGER_HEAD} Named by the {named_by}: {blue_highlighted(song_info.artist)} - "
-              f"{blue_highlighted(song_info.title)}")
-    return song_info
-
-
 def infos_from_audio_video_input_file(
         settings: Settings,
         artist: str | None = None,
@@ -2875,11 +2853,12 @@ def infos_from_audio_video_input_file(
     The song is looked up by ``artist`` and ``title`` when a title is given
     (the metadata of the --video_url video, whose raw title is
     ``video_title`` and whose description is ``description``), else by the
-    artist and title tags of the file, and by its name when nothing is found
-    by them or it has not both (--metadata_source). When the song database
-    finds nothing, a file named "Artist - Title" keeps this name, with the
-    year and genre of its tags; any other is named by each tag it has (see
-    ``with_file_tags``). The song folder and its files are named after what the
+    artist and title tags of the file, or by its name when it does not have
+    both (--metadata_source). When the song database finds nothing by the
+    tags, it is asked for a file name "Artist - Title" too; when it finds
+    nothing at all, the song keeps such a name, with the year and genre of
+    its tags, and is named by each tag of the file otherwise (see
+    ``file_song_name``). The song folder and its files are named after what the
     lookup finds. The lookup gets the length of the audio: ``duration``,
     the length of the --video_url video, or else the length of the file.
     The cover of a live recording is the video's thumbnail (at
@@ -2892,11 +2871,6 @@ def infos_from_audio_video_input_file(
     """
     basename = os.path.basename(settings.input_file_path)
     basename_without_ext = os.path.splitext(basename)[0]
-    # The artist and the title in the file name ("Artist - Title.ext")
-    file_artist, dash, file_title = basename_without_ext.partition(" - ")
-    if not dash:
-        file_artist, file_title = "", basename_without_ext
-
     # The tags of the file (--metadata_source): without the video's metadata
     # and without a name given
     named_by_file = not title and not settings.song_title
@@ -2906,12 +2880,16 @@ def infos_from_audio_video_input_file(
         tags = {key: os_helper.clean_title_note(value)
                 for key, value in read_media_metadata(settings.input_file_path).items()}
         tags = {key: value for key, value in tags.items() if value}
-    # The titles the file gives the song: the marks of a live recording or a cover
-    # and the suffixes of the song database are checked against each
+    # The artist and the title in the file name ("Artist - Title.ext")
+    file_artist, file_title = split_file_name(basename_without_ext, tags)
+    # The titles the file gives the song: the marks of a live recording or a cover and the suffixes of the
+    # song database are checked against each, or only against the file name when the song keeps it (below)
     own_titles = list(dict.fromkeys(own for own in (file_title, tags.get("title")) if own))
-    # A file name with an artist names the song when nothing is found: tags of a file that the song
-    # database does not know are often a CD ripper's ("Track 13") or an upload's
-    named_by_file_name = bool(tags) and _TRACK_NUMBER_RE.fullmatch(file_artist) is None
+    # Whether the file has a name "Artist - Title": it is looked up when nothing is found by the tags, and
+    # kept when nothing is found at all. Tags that the song database does not know often come from a CD
+    # ripper ("Track 13") or name the channel that uploaded the song. A name without an artist is not
+    # looked up after the tags: a title alone could find any song
+    named_by_file_name = bool(tags) and is_song_name(file_artist, file_title, tags)
     # Only both tags replace the file name as the search terms
     looked_up_by_tags = bool(tags.get("artist") and tags.get("title"))
     if not title:
@@ -2933,13 +2911,12 @@ def infos_from_audio_video_input_file(
         # looks it up; a name found for it before stands in when there is no answer
         song_info = look_up(video_id, title, artist or None, length, search=search_musicbrainz)
         if (looked_up_by_tags and named_by_file_name and not song_info.found and not song_info.unanswered
-                and (artist.casefold(), title.casefold()) != (file_artist.casefold(), file_title.casefold())):
+                and not same_name((file_artist, file_title), (artist, title))):
             artist, title = file_artist, file_title
             print(f"{ULTRASINGER_HEAD} Nothing found by the tags of the file - searching by its name: "
                   f"{blue_highlighted(artist)} - {blue_highlighted(title)}")
-            song_info = look_up(video_id, title, artist, length, search=search_musicbrainz)
-        if not song_info.found and (song_info.artist, song_info.title) == (artist or "Unknown Artist", title):
-            # (named as given: no name found for the video before stands in)
+            song_info = look_up(video_id, title, artist, length, search=search_musicbrainz, again=True)
+        if tags and not song_info.found and not song_info.remembered:
             if named_by_file_name:
                 artist, title, own_titles = file_artist, file_title, [file_title]
                 song_info = dataclasses.replace(song_info, artist=artist, title=title)
@@ -2952,7 +2929,7 @@ def infos_from_audio_video_input_file(
     # (a suffix that one of the titles has stays; reported for one title only)
     checked_titles = [video_title] if video_title else own_titles
     song_info.title = max((strip_unmatched_suffixes(song_info.title, own, verbose=len(checked_titles) == 1)
-                           for own in checked_titles), key=len)
+                           for own in checked_titles), key=len, default=song_info.title)
     song_info.title = with_cover_mark(song_info.title, video_title, title, *own_titles)
     for own in checked_titles:
         song_info.title = with_live_mark(song_info.title, own, description)

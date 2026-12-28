@@ -128,10 +128,6 @@ class TestMetadataWriter(unittest.TestCase):
             os.unlink(path)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 def _image(color, fmt="JPEG"):
     buffer = io.BytesIO()
     Image.new("RGB", (8, 8), color).save(buffer, fmt)
@@ -200,3 +196,7 @@ def test_no_pictures_of_no_audio(tmp_path):
     other.write_text("text", encoding="utf-8")
     for path in (str(broken), str(other), str(tmp_path / "missing.mp3"), None):
         assert read_media_pictures(path) == []
+
+
+if __name__ == "__main__":
+    unittest.main()

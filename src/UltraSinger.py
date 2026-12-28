@@ -2987,11 +2987,11 @@ def infos_from_audio_video_input_file(
             ultrastar_audio_input_path, basename_without_ext, song_folder_output_path, audio_ext
         )
 
+    # "File name only" ignores the picture in the file with its tags
+    use_file_picture = settings.metadata_source != "musicbrainz"
     # As for a video URL input: the cover of a live recording or of a cover
     # is the video's thumbnail, the song database's only when there is no
     # thumbnail (without the video's metadata, the file name tells)
-    # "File name only" ignores the picture in the file with its tags
-    use_file_picture = settings.metadata_source != "musicbrainz"
     cover_url, cover_from_video, thumbnail_tried = song_info.cover_url, False, False
     if settings.video_url and any(is_special_version(own, song_info.title, description) for own in checked_titles):
         from modules.Audio.video_platform import download_thumbnail

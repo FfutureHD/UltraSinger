@@ -347,7 +347,9 @@ OPTIONS: tuple[Option, ...] = (
             "GUI's browser-based download: the audio is pre-downloaded via the\n"
             "embedded browser (bypassing bot detection), so the input is a local\n"
             "file, but the video URL is still needed for artist/title (the song is\n"
-            "looked up and named by them; the cover comes from that lookup).\n"
+            "looked up and named by them; the cover comes from that lookup, for a live\n"
+            "recording or a cover from the video's thumbnail, else from the picture in the\n"
+            "file, see --metadata_source).\n"
             "Not needed when -i is already a video URL.\n"
             "(--youtube_url is accepted as a deprecated alias.)"
         )),

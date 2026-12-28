@@ -361,7 +361,8 @@ _Not all options working now!_
                             --video_url provides a fallback: the audio is loaded from the
                             local file (-i), but artist/title are fetched from the video
                             URL instead of relying on the file (the cover comes from the
-                            lookup by them).
+                            lookup by them, for a live recording or a cover from the video's thumbnail,
+                            else from the picture in the file, see --metadata_source).
                             The GUI uses this automatically when downloading via the
                             embedded browser (pre-downloaded audio + video platform metadata).
                             Not needed when -i is already a video URL.

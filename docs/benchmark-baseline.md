@@ -18,6 +18,10 @@ python tools/remote_benchmark.py run agent/my-step --label my-step --baseline ma
 python tools/remote_benchmark.py run agent/my-step --label my-step --baseline main-2a7de5c --set research-set
 ```
 
+Each is a job in the queue of the PC; `fetch my-step` (with the same `--set`)
+brings its numbers when it is done ("Running it on the GPU PC" in
+[chart-benchmark.md](chart-benchmark.md)).
+
 `main-b3d2742` is a run of the full set only. The other two sets have
 `main-2a7de5c` as their baseline, so a comparison on them also holds what #76
 and #78 changed, until they are run again.
@@ -31,13 +35,14 @@ than 1 point against the newest baseline, and none lies more than 1 point below
 so that the small losses of several changes do not add up unseen. Otherwise the
 owner decides (the rule is the owner's decision, 2026-12-28).
 
-`compare` prints medians. The averages are taken from the `songs` of the two
-reports (`reports/<label>.json`), over the songs that have the number in both.
-Once there is a newer baseline, the branch is evaluated a second time for the
-comparison with the starting run, on that run's pitch tracks (`evaluate
---pitch-from main-b3d2742`, into another `--reports-dir`), and the report made
-there is compared with the starting run's in `reports/`. The starting run is of
-the full set only: a small change that was run on the CPU set alone has the
+`compare` prints these averages below the medians, over the songs that have the
+number in both reports. A run on the full set is compared with its baseline and,
+when that is another run (or none is given), with the starting run too: the branch
+is evaluated a second time for it, on that run's pitch tracks (`evaluate --pitch-from
+main-b3d2742`, into `reports-on-main-b3d2742/`), beside a copy of the starting
+run's report. `tools/remote_benchmark.py` has the label of the starting run as well
+(`START_RUNS`); only the owner names another one, here and there. The starting run
+is of the full set only: a small change that was run on the CPU set alone has the
 first limit only, and the next run on the full set shows what it added.
 
 The CPU set runs on the PC in CPU mode (`--force_cpu`, as its baseline did):
@@ -85,7 +90,8 @@ run there.
 A new baseline is measured against its own pitch tracks. When the pitch detection
 changed since the one before it, compare the two after evaluating the new one
 against the tracks of the old one (`evaluate --pitch-from`, see "The sung pitch"
-in [chart-benchmark.md](chart-benchmark.md)), into another `--reports-dir`.
+in [chart-benchmark.md](chart-benchmark.md)), into another `--reports-dir`. A run
+on the full set does that for the starting run by itself.
 
 `--lookup` looks the songs up anyway, for a step that changes the lookup itself.
 The names of `main-b3d2742` and `main-2a7de5c` are those of `main-f85d488`,

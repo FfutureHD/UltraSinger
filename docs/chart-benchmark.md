@@ -39,9 +39,13 @@ uv run python tools/chart_benchmark.py compare "D:\ChartBench" baseline new
 `convert` is resumable: songs that already have a result are skipped. A
 conversion stopped by Ctrl-C or SIGTERM leaves no result and ends the batch
 (with `--jobs`, once the running conversions have ended); it is converted on
-the next run. A song that takes longer than `--timeout` seconds (default 3600,
-`0` = no limit) is recorded as failed and the batch continues. All commands refuse a work directory inside the
-repository. By default
+the next run, from the start. When the environment variable `GPU_QUEUE_STOP_FILE`
+names a file and that file exists, `convert` starts no more songs, lets those that
+run finish and ends with exit code 75 if songs are missing: so a job queue can stop
+it between two songs, and the same command goes on with the missing ones. A song
+that takes longer than `--timeout` seconds (default 3600, `0` = no limit) is
+recorded as failed and the batch continues. All commands refuse a work directory
+inside the repository. By default
 only the generated TXT and the cached pitch data are kept per song (a few hundred
 KB); pass `--keep-audio` to keep stems, audio and video as well.
 
@@ -60,7 +64,8 @@ it was in use could have songs transcribed by Whisper, and nothing showed it.
   wants the choices by the memory free at the moment (a card that is shared on
   purpose) passes `--choose-by-free-memory`. By default a song can run out of
   memory when the owner's own programs hold more of the GPU than at the run's
-  start: `run` refuses to start above `--max-gpu-used`, but not what starts later.
+  start: a run on the GPU PC starts when its queue finds the GPU free, which says
+  nothing about what starts later.
   Other programs on the GPU then no longer change the choices but can make a
   conversion fall back (Qwen3-ASR to Whisper, the whole-song alignment to
   pieces, the lead stem to the full vocal) after an out-of-memory error; the
@@ -108,7 +113,9 @@ one CPU core), so the jobs start a minute apart, at different stages.
 * **Times.** The per-song times of a parallel run do not compare with those of
   a serial one. Each `convert` writes the number of jobs, the songs it
   converted and its total time to `runs/<label>/convert.json`, and the report
-  of `evaluate` gives them.
+  of `evaluate` gives them (one entry for each start, when a run was stopped).
+* **Stopping.** When a job queue asks the run to stop (see "Quick start"), no more
+  songs start, and the run ends when all of those in progress have ended.
 
 The free GPU memory is read with `nvidia-smi` (the first GPU); without it,
 `--jobs` needs `--args --force_cpu`.
@@ -118,12 +125,10 @@ The free GPU memory is read with `nvidia-smi` (the first GPU); without it,
 ## Running it on the GPU PC
 
 `tools/remote_benchmark.py` runs the benchmark of a branch on a second PC with
-a GPU over SSH and brings only the overall numbers back. How to reach the PC
-(address, user, work folder) is read from `.git/agents/gpu.json`, which is
-never committed; pass `--config` for another file. On the PC everything lives
-in the work folder: `repo/` (a checkout, reset to the fetched commit on every
-run), `library/` (the sets of [benchmark-library.md](benchmark-library.md)) and
-`runs/<set>/` (one benchmark work directory per set).
+a GPU and brings only the overall numbers back. It uses that PC through the
+command of a job queue only: a run is one job. It starts when the PC is free,
+makes room between two songs when the PC is wanted for something else, and
+nothing here has to stay connected meanwhile.
 
 ```commandline
 # once per set: pick the songs (the sets themselves stay fixed; --resample picks again)
@@ -132,37 +137,86 @@ python tools/remote_benchmark.py sample --set full-set   # cpu-set, full-set or 
 # the baseline, then a branch against it, on the first 3 songs of the set
 python tools/remote_benchmark.py run main --label baseline --count 3
 python tools/remote_benchmark.py run agent/my-step --label my-step --baseline baseline --count 3
+
+# when the job is done: its numbers
+python tools/remote_benchmark.py fetch my-step
 ```
 
-A run with `--baseline` names every song as the baseline's run named it (see
-"Song names" below), `--names-from LABEL` as the run of another label did (a
-new baseline of `main`: the baseline before it), `--lookup` (not with
-`--names-from`) looks the songs up in the song database anyway (for a step
-that changes the lookup itself). The
-label of the names is checked before any GPU time is spent. The run is also
-measured against the baseline's pitch tracks (see "The sung pitch" below).
+* `sample` is a small job that picks the songs of a set; `run` needs it once.
+* `run` puts the job in line, prints its number and ends. The branch must be
+  pushed; the job gets the commit it is at now, whatever is pushed while it
+  waits. On the PC the job
+  1. checks that the set's sample, the runs of `--baseline` and those the names
+     come from are there, and that the label has no songs of another commit;
+  2. makes a checkout of its own with its own environment, so that several
+     branches can wait side by side. It switches the PyTorch index to the CUDA
+     12.8 wheels the way `install/CUDA/linux_cuda_gpu.sh` does (torch 2.8.0
+     with CUDA 12.8 is what the RTX 50 series needs), runs `uv sync` and checks
+     that torch sees the GPU;
+  3. runs `convert` and `evaluate` under the label, `compare` against
+     `--baseline`, and on the full set also against the starting run (see
+     [benchmark-baseline.md](benchmark-baseline.md)), on that run's pitch tracks;
+  4. removes the checkout. A job that failed keeps it, for the next run of the
+     same label.
 
-* `sync BRANCH` fetches the branch (it must be pushed), switches the PyTorch
-  index to the CUDA 12.8 wheels the way `install/CUDA/linux_cuda_gpu.sh` does
-  (torch 2.8.0 with CUDA 12.8 is what the RTX 50 series needs), runs `uv sync`
-  and checks that torch sees the GPU. `run` does this first.
-* `run` refuses to start while more than `--max-gpu-used` percent (default 50)
-  of the GPU's memory is in use, then runs `convert` and `evaluate` under the
-  label and `compare` against `--baseline`. `--count N` takes the first N songs
-  of the set, `--args`, `--jobs` and `--choose-by-free-memory` are passed on
-  to `convert`. `convert` is resumable: run the same command again after an interrupted session. Use a
-  new label for a different number of songs: `evaluate` reports every song
-  that has a result under the label. The comparison with `--baseline` (checked before any GPU
-  time is spent) is printed and saved as `<set>-<baseline>-vs-<label>.txt`.
-* `fetch LABEL` copies `<set>-<label>.md` and `.json` of the report to
-  `../UltraSinger-benchmark-reports` (`--dest`, never inside the repository).
-  The reports hold medians and anonymous song IDs, no song names and no audio.
+  `--count N` takes the first N songs of the set, `--args`, `--jobs` and
+  `--choose-by-free-memory` are passed on to `convert`. With `--args=--force_cpu`
+  the job does not ask for the GPU. A run that failed goes on with the same
+  command. Use a new label for a different number of songs (`evaluate` reports
+  every song that has a result under the label) and after a push to the branch.
+* A run with `--baseline` names every song as the baseline's run named it (see
+  "Song names" below), `--names-from LABEL` as the run of another label did (a
+  new baseline of `main`: the baseline before it), `--lookup` (not with
+  `--names-from`) looks the songs up in the song database anyway (for a step
+  that changes the lookup itself). The run is also measured against the
+  baseline's pitch tracks (see "The sung pitch" below).
+* `fetch LABEL` prints the comparisons of a run that is done and copies them
+  (`<set>-<baseline>-vs-<label>.txt`) and the report (`<set>-<label>.md` and
+  `.json`) to `../UltraSinger-benchmark-reports` (`--dest`, never inside the
+  repository). It is a small job too, so it may have to wait for its turn. The
+  reports hold medians and anonymous song IDs, no song names and no audio.
+
+On the PC everything lives in one work folder: `library/` (the sets of
+[benchmark-library.md](benchmark-library.md)), `runs/<set>/` (one benchmark work
+directory per set), `repo/` (a clone, where the checkouts come from),
+`checkouts/<set>-<label>/` and `cache/` (the models). The jobs make all but the
+work folder and the library.
+
+**The queue** is named by a private file, `.git/benchmark-pc.json`, which is never
+committed (`--config` for another one). Its place of before,
+`.git/agents/gpu.json`, is still read, but it needs the `queue` too:
+
+```json
+{
+  "queue": "~/bin/my-queue",
+  "submit_options": "",
+  "work_folder": "~/ultrasinger-benchmark"
+}
+```
+
+`queue` is a command on this computer that passes jobs on to the PC, and
+`work_folder` the folder there. The command takes
+
+* `submit --name NAME --mem GB --hours H [--gpu] [--resumable --knows-stop-file
+  --grace MINUTES] --cwd DIR --sh SCRIPT`: puts a bash script in line and prints
+  the number of its job. `--mem` is the memory (RAM) the job needs, `--hours`
+  about how long it takes, `--gpu` says that it uses the GPU. `submit_options`
+  (may be left out) are options of your queue that every job gets.
+* `wait NUMBER` returns when the job has ended, `log NUMBER` prints what it wrote.
+
+The queue is what keeps a run from a GPU that is in use: nothing in the job looks
+at that. When the queue needs the PC while a `--resumable` job runs, it makes the
+file that the job finds in the environment variable `GPU_QUEUE_STOP_FILE`. The job
+ends with exit code 75 once the songs in progress are done, which takes up to
+`--grace` minutes, and the queue starts the same script again later. A job that is
+killed instead loses only the songs in progress. A branch from before `convert`
+knew the stop file is refused: merge `main` into it first.
 
 The label to compare with, and how a branch is run against it on each set,
 are in [benchmark-baseline.md](benchmark-baseline.md).
 
-The PC is somebody's everyday machine: every session is agreed with its owner
-first, and nothing is installed there beyond the work folder.
+The PC is somebody's everyday machine: what runs there is agreed with its owner,
+and nothing is installed there beyond the work folder.
 
 ---
 
@@ -266,6 +320,14 @@ count as one track, as before.
 
 Each song gets one row; the summary reports the **median** over reliable songs.
 Octaves are folded everywhere, as the games ignore the octave when scoring.
+
+`compare` prints the medians of two reports side by side and below them the
+**average change per song** of the six metrics that decide on a chart change
+(see [benchmark-baseline.md](benchmark-baseline.md)), over the songs that have the
+metric in both reports, reliable or not (it says of how many songs of the second
+report: one whose conversion failed is in no average). A median can stand still while many
+songs change; the average shows it. A metric that no song has in both (the lyrics
+of a set without words) is left out.
 
 | Metric | Meaning |
 |---|---|

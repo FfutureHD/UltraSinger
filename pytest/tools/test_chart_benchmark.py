@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -1069,6 +1070,76 @@ class TestParallelJobs:
         monkeypatch.setattr(cb.subprocess, "run", lambda cmd, **kwargs: cb.subprocess.CompletedProcess(cmd, -9, "", ""))
         assert cb.convert_song(song, tmp_path / "run", [], "python")["returncode"] == -9
 
+    def test_a_stopped_conversion_starts_from_nothing(self, tmp_path, monkeypatch):
+        song = {"id": "song_001", "media": str(tmp_path / "a.mp3"), "audio": str(tmp_path / "a.mp3")}
+        (tmp_path / "a.mp3").write_bytes(b"whole")
+        run = tmp_path / "run"
+        inp = run / "input" / cb.input_name(song, tmp_path / "a.mp3")
+        inp.parent.mkdir(parents=True)
+        inp.write_bytes(b"ha")  # killed while it was copied
+        (run / "out" / "cache").mkdir(parents=True)
+        (run / "out" / "cache" / "pitch.json").write_text("[1, 2", encoding="utf-8")
+        seen = []
+
+        def fake_run(cmd, **kwargs):
+            seen.append((Path(cmd[cmd.index("-i") + 1]).read_bytes(), (run / "out").exists()))
+            return cb.subprocess.CompletedProcess(cmd, 0, "", "")
+        monkeypatch.setattr(cb.subprocess, "run", fake_run)
+        cb.convert_song(song, run, [], "python")
+        assert seen == [(b"whole", False)]
+        assert json.loads((run / "result.json").read_text(encoding="utf-8"))["returncode"] == 0
+        assert not (run / "result.part").exists()
+
+    @pytest.mark.parametrize("jobs", ["1", "2"])
+    def test_the_job_queue_stops_the_run_between_two_songs(self, tmp_path, monkeypatch, capsys, jobs):
+        work, stop_file = self._work(tmp_path, count=5), tmp_path / "stop"
+        monkeypatch.setenv(cb.STOP_FILE_ENV, str(stop_file))
+        ended = []
+
+        def fake_convert(song, run_dir, *_args):
+            if not (run_dir / "result.json").exists():  # (else it is read back)
+                if song["id"] == "song_002":
+                    stop_file.touch()
+                    time.sleep(0.05)
+                run_dir.mkdir(parents=True, exist_ok=True)
+                (run_dir / "result.json").write_text("{}", encoding="utf-8")
+                ended.append(song["id"])
+            return {"returncode": 0, "seconds": 0, "txt": "x"}
+        self._convert(monkeypatch, work, "--only", "none")  # (sets the fakes)
+        monkeypatch.setattr(cb, "convert_song", fake_convert)
+        command = ["convert", str(work), "--label", "branch", "--jobs", jobs]
+        assert cb.main(command) == cb.GO_ON_LATER == 75
+        # the songs that ran have ended, no other was started; with two at once the third may have been
+        assert {"song_001", "song_002"} <= set(ended) <= {"song_001", "song_002", "song_003"}
+        first = len(ended)
+        assert f"{5 - first} of 5 songs are missing" in capsys.readouterr().out
+        assert cb.main(command) == 75 and len(ended) == first  # still asked to stop: nothing starts
+        stop_file.unlink()
+        assert cb.main(command) == 0
+        sessions = json.loads((work / "runs" / "branch" / "convert.json").read_text(encoding="utf-8"))
+        assert [s["songs"] for s in sessions] == [first, 5 - first]
+        stop_file.touch()
+        assert cb.main(command) == 0  # nothing is missing: the job goes on to the evaluation
+
+    def test_a_stop_during_the_last_song_ends_the_run_as_usual(self, tmp_path, monkeypatch):
+        work, stop_file = self._work(tmp_path), tmp_path / "stop"
+        monkeypatch.setenv(cb.STOP_FILE_ENV, str(stop_file))
+        self._convert(monkeypatch, work, "--only", "song_001", "song_002")
+        convert = cb.convert_song
+
+        def last(*args):
+            if args[0]["id"] == "song_003":
+                stop_file.touch()
+            return convert(*args)
+        monkeypatch.setattr(cb, "convert_song", last)
+        assert cb.main(["convert", str(work), "--label", "branch"]) == 0
+
+    def test_without_a_job_queue_nothing_stops(self, monkeypatch):
+        monkeypatch.delenv(cb.STOP_FILE_ENV, raising=False)
+        assert not cb.stop_asked()
+        monkeypatch.setenv(cb.STOP_FILE_ENV, "")
+        assert not cb.stop_asked()
+
     def test_refused_without_the_free_gpu_memory(self, tmp_path, monkeypatch):
         with pytest.raises(SystemExit, match="nvidia-smi"):
             self._convert(monkeypatch, self._work(tmp_path), "--jobs", "2", gpu=None)
@@ -1483,6 +1554,21 @@ class TestSummaries:
         rows = {k: d for k, _, _, d in cb.compare_summaries(a, b)}
         assert rows["chart_agreement_pct"] == 5.0
         assert rows["onset_hit_50_pct"] is None
+
+    def test_the_average_change_is_over_the_songs_that_have_the_number_in_both(self):
+        a = [{"id": "song_001", "status": "ok", "chart_agreement_pct": 70.0, "pitch_exact_pct": 50.0},
+             {"id": "song_002", "status": "unreliable_reference", "chart_agreement_pct": 40.0, "pitch_exact_pct": 60.0},
+             {"id": "song_003", "status": "ok", "chart_agreement_pct": 90.0}]
+        b = [{"id": "song_002", "status": "ok", "chart_agreement_pct": 43.0, "pitch_exact_pct": None},
+             {"id": "song_001", "status": "ok", "chart_agreement_pct": 68.0, "pitch_exact_pct": 51.0},
+             {"id": "song_004", "status": "ok", "chart_agreement_pct": 10.0}]
+        # no song has words or lines (a set without lyrics): those metrics are left out
+        assert cb.average_changes(a, b) == [("chart_agreement_pct", 55.0, 55.5, 0.5, 2),
+                                            ("pitch_exact_pct", 50.0, 51.0, 1.0, 1)]
+        assert cb.average_changes(a, []) == []
+
+    def test_the_deciding_metrics_are_in_the_reports(self):
+        assert len(cb.DECIDING_METRICS) == 6 and set(cb.DECIDING_METRICS) <= set(cb.SUMMARY_METRICS)
 
     def test_markdown_has_only_ids(self):
         rows = [{"id": "song_001", "status": "ok", "chart_agreement_pct": 70.0}]
@@ -1924,6 +2010,9 @@ class TestCli:
                         "--metric", "lyrics_agreement_pct"]) == 0
         out = capsys.readouterr().out
         assert "lyrics_agreement_pct per song: 1 higher, 0 lower of 1" in out
+        averages = out.split("Average change per song")[1]
+        assert re.search(r"^lyrics_agreement_pct .* \+5\.00  \(1 of 1 songs\)$", averages, re.M)
+        assert re.search(r"^chart_agreement_pct .* \+0\.00  \(1 of 1 songs\)$", averages, re.M)
         assert "song_001: +5.0" in out
         with pytest.raises(SystemExit, match="unknown metric"):
             cb.main(["compare", str(work), "base", "base", "--metric", "nope"])

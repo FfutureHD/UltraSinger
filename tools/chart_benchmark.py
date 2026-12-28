@@ -203,6 +203,11 @@ CUDA_CONTEXT_GIB = 0.5
 JOB_RAM_GIB = 4.2
 # Jobs start this far apart, so that they are at different stages
 JOB_STAGGER_S = 60.0
+# A job queue that wants the machine for something else makes the file named by this
+# environment variable: ``convert`` then starts no more songs and ends with GO_ON_LATER
+# when songs are missing (the same command goes on with them)
+STOP_FILE_ENV = "GPU_QUEUE_STOP_FILE"
+GO_ON_LATER = 75
 # Whisper's batch size follows the GPU's total memory (16 from 7.5 GB, about
 # 8 GB of memory); a smaller one only transcribes more slowly, with the same words
 PARALLEL_WHISPER_BATCH = 8
@@ -223,6 +228,9 @@ PITCHED_TYPES = {":", "*"}
 FREESTYLE_TYPES = {"F", "R", "G"}
 
 PRIMARY_METRIC = "chart_agreement_pct"
+# The metrics whose average change per song decides on a chart change (docs/benchmark-baseline.md)
+DECIDING_METRICS = ("chart_agreement_pct", "chart_precision_pct", "pitch_exact_pct",
+                    "lyrics_agreement_pct", "line_start_500_pct", "line_start_precision_500_pct")
 SUMMARY_METRICS = [
     "chart_agreement_pct", "chart_precision_pct", "chart_f1_pct",
     "onset_hit_50_pct", "onset_hit_100_pct", "onset_precision_100_pct",
@@ -1300,10 +1308,13 @@ def convert_song(song: dict, run_dir: Path, extra_args: list[str], python: str,
         return json.loads(marker.read_text(encoding="utf-8"))
     media = choose_input(song)
     inp = run_dir / "input" / input_name(song, media)
-    inp.parent.mkdir(parents=True, exist_ok=True)
-    if not inp.exists():
-        shutil.copy2(media, inp)
     out = run_dir / "out"
+    # What a conversion that was stopped left behind may be half written
+    for leftover in (inp.parent, out):
+        if leftover.exists():
+            shutil.rmtree(leftover)
+    inp.parent.mkdir(parents=True)
+    shutil.copy2(media, inp)
     t0 = time.time()
     # The cache folder is made next to the song folder, so the kept cache is
     # moved within one drive at the end.
@@ -1334,8 +1345,17 @@ def convert_song(song: dict, run_dir: Path, extra_args: list[str], python: str,
     shutil.rmtree(inp.parent, ignore_errors=True)
     if not keep_audio and out.exists():
         prune_run_output(out)
-    marker.write_text(json.dumps(result, indent=1), encoding="utf-8")
+    # Whole or not at all: a song with a result is not converted again
+    part = marker.with_suffix(".part")
+    part.write_text(json.dumps(result, indent=1), encoding="utf-8")
+    os.replace(part, marker)
     return result
+
+
+def stop_asked() -> bool:
+    """Whether the job queue wants this run to stop between two songs (STOP_FILE_ENV)."""
+    stop_file = os.environ.get(STOP_FILE_ENV)
+    return bool(stop_file) and os.path.exists(stop_file)
 
 
 # The name of device_detection.GPU_FREE_ENV (imported from there, the tool
@@ -1482,9 +1502,11 @@ def parallel_args(extra: list[str]) -> list[str]:
 
 
 def run_jobs(jobs: list[Job], workers: int, gpu_budget: float | None, ram_budget: float | None,
-             run, done, stagger_s: float = JOB_STAGGER_S, clock=time.monotonic, sleep=time.sleep) -> None:
+             run, done, stagger_s: float = JOB_STAGGER_S, clock=time.monotonic, sleep=time.sleep,
+             stop=lambda: False) -> None:
     """``run(job)`` for each job, in order, at most ``workers`` at once and each
     start ``stagger_s`` after the one before; ``done(job, result)`` as each ends.
+    Once ``stop()`` is true no more jobs start; those that run are waited for.
 
     A job starts only when the GPU memory (``gpu_budget`` GiB, None: not
     counted) and the RAM (``ram_budget`` GiB, JOB_RAM_GIB a job) hold it next
@@ -1495,6 +1517,9 @@ def run_jobs(jobs: list[Job], workers: int, gpu_budget: float | None, ram_budget
     last_start = None
     with ThreadPoolExecutor(max_workers=workers) as pool:
         while pending or running:
+            if pending and stop():
+                pending.clear()
+                continue
             wait_s = None
             if pending and len(running) < workers:
                 fits = not running or (
@@ -1768,6 +1793,21 @@ def same_sung_pitch(a: dict, b: dict, label_a: str, label_b: str) -> bool:
     return (a.get("pitch_from") or label_a) == (b.get("pitch_from") or label_b)
 
 
+def average_changes(a: list[dict], b: list[dict]) -> list[tuple[str, float, float, float, int]]:
+    """The average change per song of the DECIDING_METRICS between the songs of two reports: metric,
+    both averages, the change and the number of songs, which are those that have the metric in both.
+    A metric that no song has in both (the words of a set without lyrics) is left out."""
+    songs_a, songs_b = {r["id"]: r for r in a}, {r["id"]: r for r in b}
+    out = []
+    for k in DECIDING_METRICS:
+        pairs = [(songs_a[i][k], songs_b[i][k]) for i in sorted(songs_a.keys() & songs_b.keys())
+                 if songs_a[i].get(k) is not None and songs_b[i].get(k) is not None]
+        if pairs:
+            out.append((k, statistics.mean(va for va, _ in pairs), statistics.mean(vb for _, vb in pairs),
+                        statistics.mean(vb - va for va, vb in pairs), len(pairs)))
+    return out
+
+
 def compare_summaries(a: dict, b: dict) -> list[tuple[str, float | None, float | None, float | None]]:
     out = []
     for k in SUMMARY_METRICS:
@@ -1967,7 +2007,10 @@ def cmd_convert(args) -> int:
                 print(f"  {song['id']}: no chart in {names_from}, looked up", flush=True)
         todo.append(Job(i, song, name_args, 0.0))
 
+    reported = set()
+
     def report(job: Job, res: dict) -> None:
+        reported.add(job.index)
         if res.get("timed_out"):
             print(f"  {job.song['id']}: timed out after {args.timeout} s", flush=True)
         print(f"[{job.index}/{len(songs)}] {job.song['id']}: rc={res['returncode']} {res['seconds']}s "
@@ -1990,6 +2033,8 @@ def cmd_convert(args) -> int:
     with gpu_of_its_own(own_gib):
         if args.jobs == 1:
             for job in todo:
+                if job in new and stop_asked():
+                    break
                 report(job, convert(job))
         else:
             if "--force_cpu" not in extra:
@@ -1999,12 +2044,17 @@ def cmd_convert(args) -> int:
                     report(job, convert(job))
             if new:
                 _convert_in_parallel(new, args.jobs, extra, convert, report)
-    if new:
-        record_conversion(workdir / "runs" / label, {"jobs": args.jobs, "songs": len(new),
+    missing = [job for job in new if job.index not in reported]
+    if len(missing) < len(new):
+        record_conversion(workdir / "runs" / label, {"jobs": args.jobs, "songs": len(new) - len(missing),
                                                      "seconds": round(time.time() - t0)})
     if looked_up:
         print(f"looked up: {looked_up} song{'s' if looked_up != 1 else ''} that {names_from} has no chart of",
               flush=True)
+    if missing:
+        print(f"stopped between two songs, as the job queue asked: {len(missing)} of {len(todo)} songs are missing, "
+              f"the same command goes on with them", flush=True)
+        return GO_ON_LATER
     return 0
 
 
@@ -2027,9 +2077,9 @@ def _convert_in_parallel(jobs: list[Job], workers: int, extra: list[str], conver
         # Not pinned to the whole GPU (--choose-by-free-memory): the jobs of a parallel run
         # still choose by the memory that a conversion alone would find free at the start
         with gpu_of_its_own(gpu_budget - CUDA_CONTEXT_GIB):
-            run_jobs(jobs, workers, gpu_budget, ram_budget, convert, report, JOB_STAGGER_S)
+            run_jobs(jobs, workers, gpu_budget, ram_budget, convert, report, JOB_STAGGER_S, stop=stop_asked)
     else:
-        run_jobs(jobs, workers, gpu_budget, ram_budget, convert, report, JOB_STAGGER_S)
+        run_jobs(jobs, workers, gpu_budget, ram_budget, convert, report, JOB_STAGGER_S, stop=stop_asked)
 
 
 def _names_label(workdir: Path, label: str, names_from: str | None, extra: list[str]) -> str | None:
@@ -2120,6 +2170,11 @@ def cmd_compare(args) -> int:
     print(f"{'metric':<30}{args.label_a:>14}{args.label_b:>14}{'delta':>10}")
     for k, va, vb, d in compare_summaries(a["summary"], b["summary"]):
         print(f"{k:<30}{str(va):>14}{str(vb):>14}{(f'{d:+.2f}' if d is not None else '-'):>10}")
+    averages = average_changes(a["songs"], b["songs"])
+    if averages:
+        print("\nAverage change per song of the metrics that decide on a chart change")
+        for k, avg_a, avg_b, change, count in averages:
+            print(f"{k:<30}{avg_a:>14.2f}{avg_b:>14.2f}{change:>+10.2f}  ({count} of {len(b['songs'])} songs)")
     differing = choices_differing(a["songs"], b["songs"])
     if differing is not None:
         print(f"\nChoices by the GPU memory differ in {differing} songs")
@@ -2161,7 +2216,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--force", action="store_true")
     s.set_defaults(func=cmd_sample)
 
-    c = sub.add_parser("convert", help="run UltraSinger on every sampled song")
+    c = sub.add_parser("convert", help="run UltraSinger on every sampled song",
+                       description=f"Run UltraSinger on every sampled song without a result. When the file named by "
+                                   f"the environment variable {STOP_FILE_ENV} exists, no more songs start, and the "
+                                   f"exit code is {GO_ON_LATER} if songs are missing: the same command goes on with them.")
     c.add_argument("workdir")
     c.add_argument("--label", default="baseline")
     c.add_argument("--args", default="", help="extra UltraSinger arguments, e.g. \"--chart_style score\"")
@@ -2195,7 +2253,8 @@ def build_parser() -> argparse.ArgumentParser:
     e.add_argument("--reports-dir", help="write the reports here instead of WORKDIR/reports")
     e.set_defaults(func=cmd_evaluate)
 
-    k = sub.add_parser("compare", help="compare two evaluated labels")
+    k = sub.add_parser("compare", help="compare two evaluated labels: the medians, and the average change per song "
+                                       "of the metrics that decide on a chart change")
     k.add_argument("workdir")
     k.add_argument("label_a")
     k.add_argument("label_b")

@@ -1268,6 +1268,7 @@ class TestVideoUrlNaming(unittest.TestCase):
                              side_effect=lambda title, artist, duration=None, fallback=False, **kwargs: SongInfo(title=title, artist=artist)) \
                 as lookup, \
                 patch.object(us, "is_video_file", return_value=False), \
+                patch("modules.Audio.video_platform.download_thumbnail", return_value=""), \
                 contextlib.redirect_stdout(io.StringIO()):
             extract_info = ydl.return_value.__enter__.return_value.extract_info
             extract_info.return_value = info

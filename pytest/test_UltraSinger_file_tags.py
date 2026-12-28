@@ -442,3 +442,43 @@ class TestCover:
 
         monkeypatch.setattr(us, "save_image", save)
         assert self._cover(tmp_path, monkeypatch, None)[0] is None
+
+    @pytest.mark.parametrize("argv, pictures, expected", [
+        ((), None, "red"),
+        ((), [], "blue"),
+        ((), [b"no image"], "blue"),
+        (("--metadata_source", "musicbrainz"), None, "blue"),
+    ])
+    def test_the_picture_before_the_thumbnail_of_a_video(self, tmp_path, monkeypatch, argv, pictures, expected):
+        asked = []
+
+        def thumbnail(url, basename, folder, *args, **kwargs):
+            asked.append(kwargs["thumbnail_url"])
+            us.save_image(self.BLUE, basename, folder)
+            return "https://thumbnail"
+
+        colour, media_info = self._cover(tmp_path, monkeypatch, None, "--video_url", "https://video", *argv,
+                                         pictures=pictures, thumbnail=thumbnail, artist="Video Artist",
+                                         title="Video Title", thumbnail_url="https://thumbnail")
+        assert colour == expected
+        from_video = expected == "blue"
+        assert asked == (["https://thumbnail"] if from_video else [])
+        assert (media_info.cover_from_video, media_info.video_thumbnail_tried) == (from_video, from_video)
+        assert media_info.cover_url == ("https://thumbnail" if from_video else None)
+
+    @pytest.mark.parametrize("video_title", ["Video Artist - Video Title", "Video Artist - Video Title (Live)"])
+    def test_a_thumbnail_is_asked_for_once(self, tmp_path, monkeypatch, video_title):
+        asked = []
+        colour, media_info = self._cover(tmp_path, monkeypatch, None, "--video_url", "https://video",
+                                         pictures=[], thumbnail=lambda *a, **k: asked.append(1) or "",
+                                         artist="Video Artist", title="Video Title", video_title=video_title)
+        assert colour is None and len(asked) == 1
+        assert media_info.video_thumbnail_tried and not media_info.cover_from_video
+
+    def test_no_thumbnail_when_the_song_database_has_a_cover(self, tmp_path, monkeypatch):
+        found = SongInfo(title="Video Title", artist="Video Artist", found=True,
+                         cover_url="https://covers/1", cover_image_data=self.BLUE)
+        colour, media_info = self._cover(tmp_path, monkeypatch, found, "--video_url", "https://video",
+                                         thumbnail=lambda *a, **k: pytest.fail("asked"),
+                                         artist="Video Artist", title="Video Title")
+        assert (colour, media_info.cover_url) == ("blue", "https://covers/1")

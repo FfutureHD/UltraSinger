@@ -2839,10 +2839,10 @@ def transcribe_audio(process_data: ProcessData, settings: Settings) -> Transcrip
     return transcription_result
 
 
-def _save_file_picture(file_path: str, basename: str, song_folder: str) -> None:
+def _save_file_picture(file_path: str, basename: str, song_folder: str) -> bool:
     """The picture in the file as the cover of the song ``basename`` in
     ``song_folder``: the first that can be read, the front cover before others.
-    Without one, the song has no cover."""
+    False without one."""
     for picture in read_media_pictures(file_path):
         try:
             save_image(picture, basename, song_folder)
@@ -2854,7 +2854,8 @@ def _save_file_picture(file_path: str, basename: str, song_folder: str) -> None:
                 os.remove(os.path.join(song_folder, basename + " [CO].jpg"))
             continue
         print(f"{ULTRASINGER_HEAD} Cover taken from the picture in the file")
-        return
+        return True
+    return False
 
 
 def infos_from_audio_video_input_file(
@@ -2883,7 +2884,8 @@ def infos_from_audio_video_input_file(
     The cover of a live recording is the video's thumbnail (at
     ``thumbnail_url``, from the video's info), as for a video URL input. When
     there is neither a thumbnail nor a cover of the song database, the picture
-    in the file is the cover (not with --metadata_source musicbrainz).
+    in the file is the cover (not with --metadata_source musicbrainz), and
+    without one the thumbnail of the --video_url video.
     The lookup is that of ``song_lookup.look_up`` for the --video_url
     video (its key ``video_id``, see ``song_name_memory.video_key``): not
     made again within a day, and a name found for the video before is taken
@@ -3008,8 +3010,20 @@ def infos_from_audio_video_input_file(
             cover_url, cover_from_video = downloaded_url, True
     if song_info.cover_image_data is not None and not cover_from_video:
         save_image(song_info.cover_image_data, basename_without_ext, song_folder_output_path)
-    elif not cover_from_video and use_file_picture:
-        _save_file_picture(settings.input_file_path, basename_without_ext, song_folder_output_path)
+    elif not cover_from_video:
+        if use_file_picture and _save_file_picture(settings.input_file_path, basename_without_ext,
+                                                   song_folder_output_path):
+            cover_url = None
+        elif settings.video_url and not thumbnail_tried:
+            # As for a video URL input: without another cover, the video's thumbnail
+            from modules.Audio.video_platform import download_thumbnail
+            thumbnail_tried = True
+            downloaded_url = download_thumbnail(
+                settings.video_url, basename_without_ext, song_folder_output_path, settings.cookiefile,
+                settings.yt_po_token, thumbnail_url=thumbnail_url,
+            )
+            if downloaded_url:
+                cover_url, cover_from_video = downloaded_url, True
 
     return (
         basename_without_ext,

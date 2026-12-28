@@ -360,9 +360,10 @@ _Not all options working now!_
                             with a generic name like "video.avi".
                             --video_url provides a fallback: the audio is loaded from the
                             local file (-i), but artist/title are fetched from the video
-                            URL instead of relying on the file (the cover comes from the
-                            lookup by them, for a live recording or a cover from the video's thumbnail,
-                            else from the picture in the file, see --metadata_source).
+                            URL instead of relying on the file (the song is looked up and named by them).
+                            The cover comes from that lookup, else from the picture in the file (see
+                            --metadata_source), else from the video's thumbnail; for a live recording
+                            or a cover the thumbnail comes first.
                             The GUI uses this automatically when downloading via the
                             embedded browser (pre-downloaded audio + video platform metadata).
                             Not needed when -i is already a video URL.
@@ -388,8 +389,10 @@ _Not all options working now!_
                             and no cover from it.
                             musicbrainz: the file name is looked up and the tags are ignored, for
                             badly tagged files.
-                            A song that gets no other cover takes the picture in the file (the front
-                            cover before others), except with musicbrainz.
+                            A song without a cover from the song database takes the picture in the file
+                            (the front cover before others), except with musicbrainz; with --video_url
+                            and no picture, the video's thumbnail (which comes first for a live
+                            recording or a cover).
                             With --video_url the video names the song (the file, when the video's
                             details cannot be read), with --song_title the name given
     --yt_po_token           GVS Proof-of-Origin token for yt-dlp (web.gvs). Without it the

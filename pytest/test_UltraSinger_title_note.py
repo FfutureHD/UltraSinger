@@ -94,7 +94,7 @@ class TestVideoInput:
         from src.modules.Audio import video_platform
         found = []
 
-        def find_song(artist, title, video_title, duration=None, description="", video_id=""):
+        def find_song(artist, title, video_title, duration=None, description="", video_id="", given=None):
             found.append((artist, title))
             return SongInfo(title="Title", artist="Artist")
 

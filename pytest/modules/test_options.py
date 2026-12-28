@@ -150,6 +150,14 @@ def test_notes_without_lyrics_and_joined_holds_are_on_by_default():
     _outcome(init_settings, ["-i", "a.mp3"])  # the settings are the defaults again
 
 
+def test_a_given_name_is_on_one_line_and_an_empty_year_stays():
+    """The spaces in a name stay: it is as given. A year or genres of "" say that the song has none."""
+    _outcome(init_settings, ["-i", "a.mp3", "--song_artist", " A  B\nC ", "--song_title", " \0 ",
+                             "--song_year", "", "--song_genre", " Pop, Rock "])
+    assert (cli_settings.song_artist, cli_settings.song_title) == ("A  B C", None)
+    assert (cli_settings.song_year, cli_settings.song_genre) == ("", "Pop, Rock")
+
+
 def test_the_title_note_is_cleaned_and_empty_is_none():
     _outcome(init_settings, ["-i", "a.mp3", "--title_note", "  [live\n 1999]  "])
     assert cli_settings.title_note == "[live 1999]"
@@ -270,8 +278,7 @@ def test_help_holds_every_option_but_the_hidden_ones():
 
 
 # Options with a free text that names no path: any other needs its on_pc
-NO_PATH = {"--video_url", "--youtube_url", "--song_artist", "--song_title", "--song_year", "--song_genre",
-           "--yt_po_token", "--language", "--whisper_compute_type", "--segmentation_model_repo",
+NO_PATH = {"--video_url", "--youtube_url", "--yt_po_token", "--language", "--whisper_compute_type", "--segmentation_model_repo",
            "--segmentation_model_token", "--pitch_context_model_repo", "--hf_token", "--llm_api_base_url",
            "--llm_api_key", "--llm_model", "--remote_stt_gemini_api_key", "--remote_stt_api_base_url",
            "--remote_stt_api_key", "--remote_stt_model", *options.RETIRED_FREESTYLE_OPTIONS}
@@ -337,6 +344,8 @@ def test_retired_and_deprecated_options_stay_out_of_the_help():
     ({}, "--metadata_source", []),
     ({"title_note": "[confidence on]"}, "--title_note", ["--title_note", "[confidence on]"]),
     ({"title_note": ""}, "--title_note", []),
+    ({"song_artist": "Some Artist"}, "--song_artist", ["--song_artist", "Some Artist"]),
+    ({"song_title": ""}, "--song_title", []),
     ({}, "--title_note", []),
     ({"disable_notes_without_lyrics": True}, "--disable_notes_without_lyrics", ["--disable_notes_without_lyrics"]),
     ({"disable_notes_without_lyrics": False}, "--disable_notes_without_lyrics", []),

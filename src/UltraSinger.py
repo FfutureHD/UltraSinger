@@ -59,6 +59,7 @@ from modules.Audio.video_platform import (
 from modules.Audio.streaming_platform import download_from_streaming_link, is_streaming_link
 from modules.Audio.bpm import get_bpm_from_file
 from modules.file_song_name import is_song_name, same_name, song_tags, split_file_name, with_file_tags
+from modules.given_name import GivenName
 from modules.name_matching import is_special_version, with_cover_mark, with_live_mark
 
 from modules.console_colors import (
@@ -1211,6 +1212,10 @@ def _write_settings_info_file(
             f.write("[Input / Output]\n")
             f.write(f"  Input:                    {settings.input_file_path}\n")
             f.write(f"  Output folder:            {process_data.output_folder_path}\n")
+            if settings.song_artist:
+                f.write(f"  Artist as given:          {settings.song_artist}\n")
+            if settings.song_title:
+                f.write(f"  Title as given:           {settings.song_title}\n")
             if settings.title_note:
                 f.write(f"  Title note:               {settings.title_note}\n")
             if settings.metadata_source != "auto":
@@ -2063,6 +2068,7 @@ def InitProcessData(settings: Settings):
             limits=DownloadLimits(settings.download_rate_limit, settings.max_video_resolution,
                                   settings.max_video_fps),
             title_note=settings.title_note,
+            given=_given_name(settings),
         )
     else:
         # Audio/Video File
@@ -2864,6 +2870,12 @@ def _save_file_picture(file_path: str, basename: str, song_folder: str) -> bool:
     return False
 
 
+def _given_name(settings: Settings) -> GivenName:
+    """The name that the user gives the song (--song_artist and the others)."""
+    return GivenName(settings.song_artist, settings.song_title, settings.song_year, settings.song_genre,
+                     lookup=settings.metadata_source != "tags")
+
+
 def infos_from_audio_video_input_file(
         settings: Settings,
         artist: str | None = None,
@@ -2885,7 +2897,10 @@ def infos_from_audio_video_input_file(
     nothing at all, the song keeps such a name, with the year and genre of
     its tags, and is named by each tag of the file otherwise (see
     ``file_song_name``). The song folder and its files are named after what the
-    lookup finds. The lookup gets the length of the audio: ``duration``,
+    lookup finds. An artist or a title that is given (--song_artist,
+    --song_title) stands in the place of the file's and the video's in all of
+    this, and in the end of that found (see ``given_name``).
+    The lookup gets the length of the audio: ``duration``,
     the length of the --video_url video, or else the length of the file.
     The cover of a live recording is the video's thumbnail (at
     ``thumbnail_url``, from the video's info), as for a video URL input. When
@@ -2896,57 +2911,66 @@ def infos_from_audio_video_input_file(
     video (its key ``video_id``, see ``song_name_memory.video_key``): not
     made again within a day, and a name found for the video before is taken
     when the song database does not answer (which is then waited for a
-    minute only).
+    minute only). With a name given it is no lookup of the video.
     """
+    given = _given_name(settings)
+    if given:
+        video_id = ""  # (what is found by it is not the name of the video)
     basename = os.path.basename(settings.input_file_path)
     basename_without_ext = os.path.splitext(basename)[0]
     # The tags of the file (--metadata_source): without the video's metadata
-    # and without a name given
-    named_by_file = not title and not settings.song_title
+    named_by_file = not title
     tags = {}
     if named_by_file and settings.metadata_source != "musicbrainz":
         tags = song_tags(read_media_metadata(settings.input_file_path))
+    tagged_title = tags.get("title")
+    if given and tags:
+        # (again: the title tag "Artist - Title" of an upload goes without the artist given)
+        tag_artist, tag_title = given.instead_of(tags.get("artist"), tagged_title)
+        tags = song_tags({**tags, "artist": tag_artist, "title": tag_title})
     # The artist and the title in the file name ("Artist - Title.ext")
     file_artist, file_title = split_file_name(basename_without_ext, tags)
-    # The titles the file gives the song: the marks of a live recording or a cover and the suffixes of the
-    # song database are checked against each, or only against the file name when the song keeps it (below)
-    own_titles = list(dict.fromkeys(own for own in (file_title, tags.get("title")) if own))
     # Whether the file has a name "Artist - Title": it is looked up when nothing is found by the tags, and
     # kept when nothing is found at all. Tags that the song database does not know often name the channel
     # that uploaded the song, or the file that it was taken from. A name without an artist is not looked up
     # after the tags: a title alone could find any song
     named_by_file_name = bool(tags) and is_song_name(file_artist, file_title, tags)
+    file_titles = [file_title]
+    file_artist, file_title = given.instead_of(file_artist, file_title)
+    file_titles.append(file_title)
+    # The titles the file gives the song: the marks of a live recording or a cover and the suffixes of the
+    # song database are checked against each, or only against the file name when the song keeps it (below).
+    # (With a name given: also as the file has them, "Title - Artist (Live)" has its mark at the artist)
+    own_titles = list(dict.fromkeys(own for own in (*file_titles, tags.get("title"), tagged_title) if own))
     # Only both tags replace the file name as the search terms
     looked_up_by_tags = bool(tags.get("artist") and tags.get("title"))
     if not title:
         artist, title = (tags["artist"], tags["title"]) if looked_up_by_tags else (file_artist, file_title)
+    else:
+        artist, title = given.instead_of(artist, title)
 
-    if settings.song_title:
-        # The name as given (--song_artist and the others): no lookup, and no cover from it
-        print(f"{ULTRASINGER_HEAD} Song named as given: {blue_highlighted(settings.song_artist)} - "
-              f"{blue_highlighted(settings.song_title)}")
-        song_info = SongInfo(title=settings.song_title, artist=settings.song_artist,
-                             year=settings.song_year, genres=settings.song_genre)
-    elif named_by_file and settings.metadata_source == "tags":
+    if settings.metadata_source == "tags" and (named_by_file or given):
         # No lookup, and no cover from it
-        song_info = with_file_tags(SongInfo(title=title, artist=artist or "Unknown Artist"), tags)
+        song_info = with_file_tags(SongInfo(title=title, artist=artist or "Unknown Artist"), tags, report=not given)
     else:
         from modules.song_lookup import look_up
         length = duration or get_duration(settings.input_file_path)
         # Not looked up again for the video within a day, nor while another UltraSinger
         # looks it up; a name found for it before stands in when there is no answer
-        song_info = look_up(video_id, title, artist or None, length, search=search_musicbrainz)
+        song_info = look_up(video_id, title, artist or None, length, search=search_musicbrainz,
+                            fallback=given.is_whole)
         if (looked_up_by_tags and named_by_file_name and not song_info.found and not song_info.unanswered
                 and not same_name((file_artist, file_title), (artist, title))):
             artist, title = file_artist, file_title
             print(f"{ULTRASINGER_HEAD} Nothing found by the tags of the file - searching by its name: "
                   f"{blue_highlighted(artist)} - {blue_highlighted(title)}")
             song_info = look_up(video_id, title, artist, length, search=search_musicbrainz, again=True)
+        song_info = given.right_way_round(song_info, artist, title)
         if tags and not song_info.found and not song_info.remembered:
             if named_by_file_name:
-                artist, title, own_titles = file_artist, file_title, [file_title]
+                artist, title, own_titles = file_artist, file_title, list(dict.fromkeys(file_titles))
                 song_info = dataclasses.replace(song_info, artist=artist, title=title)
-            song_info = with_file_tags(song_info, tags, name=not named_by_file_name)
+            song_info = with_file_tags(song_info, tags, name=not named_by_file_name, report=not given)
     # As for a video URL input (-i, see find_song): the song lookup may
     # re-introduce suffixes that the video title (without a video: the file
     # name) does not have; a cover keeps the cover mark of the video title, of
@@ -2954,11 +2978,15 @@ def infos_from_audio_video_input_file(
     # marked as such (by the video, or without one by the file name)
     # (a suffix that one of the titles has stays; reported for one title only)
     checked_titles = [video_title] if video_title else own_titles
-    song_info.title = max((strip_unmatched_suffixes(song_info.title, own, verbose=len(checked_titles) == 1)
+    song_info.title = max((strip_unmatched_suffixes(song_info.title, own,
+                                                    verbose=len(checked_titles) == 1 and not given.title)
                            for own in checked_titles), key=len, default=song_info.title)
     song_info.title = with_cover_mark(song_info.title, video_title, title, *own_titles)
     for own in checked_titles:
         song_info.title = with_live_mark(song_info.title, own, description)
+    # (these marks tell below which cover the song gets: a title that is given has none)
+    marked_title = song_info.title
+    song_info = given.named(song_info)
     # Metadata titles may contain characters that are invalid in paths (e.g. "?" or "/");
     # the title note only goes into the names (song_info keeps the title for lookups)
     basename_without_ext = os_helper.song_basename(song_info.artist, song_info.title, settings.title_note)
@@ -3001,7 +3029,7 @@ def infos_from_audio_video_input_file(
     # is the video's thumbnail, the song database's only when there is no
     # thumbnail (without the video's metadata, the file name tells)
     cover_url, cover_from_video, thumbnail_tried = song_info.cover_url, False, False
-    if settings.video_url and any(is_special_version(own, song_info.title, description) for own in checked_titles):
+    if settings.video_url and any(is_special_version(own, marked_title, description) for own in checked_titles):
         from modules.Audio.video_platform import download_thumbnail
         thumbnail_tried = True
         downloaded_url = download_thumbnail(
@@ -3228,23 +3256,17 @@ def init_settings(argv: list[str]) -> Settings:
 
 def _check_song_name(settings: Settings) -> None:
     """A UsageError when the song's name is given (--song_artist and the
-    others) where it cannot be used: without both artist and title, or with
-    an input that is not a local audio or video file, --video_url or
-    --title_note (whose note a name read from a chart's #TITLE already has)."""
+    others) where it cannot be used: a year or genres without artist and
+    title, or with an UltraStar .txt, which keeps the name of its chart."""
     given = [flag for flag, value in (("--song_artist", settings.song_artist), ("--song_title", settings.song_title),
                                       ("--song_year", settings.song_year), ("--song_genre", settings.song_genre))
              if value]
     if not given:
         return
-    if not (settings.song_artist and settings.song_title):
-        problem = "needs both --song_artist and --song_title"
-    elif settings.input_file_path and (is_url(settings.input_file_path)
-                                       or settings.input_file_path.lower().endswith(".txt")):
-        problem = "is only for a local audio or video file"
-    elif settings.video_url:
-        problem = "cannot be used with --video_url, whose video names the song"
-    elif settings.title_note:
-        problem = "cannot be used with --title_note"
+    if not (settings.song_artist or settings.song_title):
+        problem = "needs --song_artist or --song_title"
+    elif settings.input_file_path and settings.input_file_path.lower().endswith(".txt"):
+        problem = "cannot be used with an UltraStar .txt, which keeps the name of its chart"
     else:
         return
     raise UsageError(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} the song's name ({', '.join(given)}) "

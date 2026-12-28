@@ -116,11 +116,16 @@ MAX_NOTE_NAME_CHARS = MAX_NAME_CHARS // 2
 _NOT_IN_A_NOTE = ("Cc", "Cs", "Zl", "Zp")
 
 
+def one_line(text: str | None) -> str:
+    """``text`` on one line, without control characters (e.g. NUL) and surrounding
+    spaces; ``""`` for none."""
+    return "".join(" " if unicodedata.category(char) in _NOT_IN_A_NOTE else char for char in (text or "")).strip()
+
+
 def clean_title_note(note: str | None) -> str:
     """The title note (``--title_note``) as it is added: on one line, without
     control characters (e.g. NUL) and surrounding or repeated spaces; ``""`` for none."""
-    text = "".join(" " if unicodedata.category(char) in _NOT_IN_A_NOTE else char for char in (note or ""))
-    return " ".join(text.split())
+    return " ".join(one_line(note).split())
 
 
 def noted_title(title: str, note: str | None) -> str:

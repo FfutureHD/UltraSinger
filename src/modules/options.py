@@ -22,7 +22,7 @@ from modules.console_colors import (
     ULTRASINGER_HEAD, blue_highlighted, gold_highlighted, red_highlighted,
 )
 from modules.errors import EarlyExit, UsageError
-from modules.os_helper import clean_title_note
+from modules.os_helper import clean_title_note, one_line
 
 # Options of the earlier freestyle detection, which had thresholds to set. They
 # are still accepted, so a saved command line keeps working, and do nothing.
@@ -238,6 +238,15 @@ def _title_note(opt: str, arg: str) -> str | None:
     return clean_title_note(arg) or None
 
 
+def _song_name(opt: str, arg: str) -> str | None:
+    return one_line(arg) or None
+
+
+def _song_detail(opt: str, arg: str) -> str:
+    # (empty stays: the song has none, whatever is found for it)
+    return one_line(arg)
+
+
 def _pitch_context(opt: str, arg: str) -> str:
     from modules.Pitcher.pitch_context import STRENGTH_CHOICES
     if arg.strip().lower() not in STRENGTH_CHOICES:
@@ -364,26 +373,29 @@ OPTIONS: tuple[Option, ...] = (
             "Not needed when -i is already a video URL.\n"
             "(--youtube_url is accepted as a deprecated alias.)"
         )),
-        Option("--song_artist", "song_artist", _or_none,
+        Option("--song_artist", "song_artist", _song_name, gui=GuiMapping("song_artist"),
                help=(
-            "The song's artist, with --song_title: the song is named as given instead of\n"
-            "being looked up in the song database (MusicBrainz): its cover is the picture in\n"
-            "the file, if there is one (see --metadata_source).\n"
-            "For a local audio or video file only, not with --video_url or --title_note.\n"
-            "The chart benchmark names a song so as the run it is compared with did"
+            "The song's artist, when the tags, the file name or the video have it wrong: it\n"
+            "stays exactly as given. The song is looked up in the song database (MusicBrainz)\n"
+            "by it, for the year, the genres and the cover. Without --song_title, the title is\n"
+            "found as usual. For a local file and a link (also with --video_url), not for an\n"
+            "UltraStar .txt, which keeps the name of its chart. No lookup at all with\n"
+            "--metadata_source tags"
         )),
-        Option("--song_title", "song_title", _or_none,
+        Option("--song_title", "song_title", _song_name, gui=GuiMapping("song_title"),
                help=(
-            "The song's title, with --song_artist (see there)"
+            "The song's title, as --song_artist: exactly as given, without the mark of a live\n"
+            "recording or a cover. Without --song_artist, the artist is found as usual"
         )),
-        Option("--song_year", "song_year", _or_none,
+        Option("--song_year", "song_year", _song_detail,
                help=(
-            "The song's year, with --song_artist and --song_title (written as #YEAR)"
+            "The song's year (written as #YEAR), with --song_artist or --song_title: it is\n"
+            "taken instead of the one found; \"\" for none"
         )),
-        Option("--song_genre", "song_genre", _or_none,
+        Option("--song_genre", "song_genre", _song_detail,
                help=(
-            "The song's genres, comma-separated, with --song_artist and --song_title\n"
-            "(written as #GENRE)"
+            "The song's genres, comma-separated (written as #GENRE), with --song_artist or\n"
+            "--song_title: they are taken instead of those found; \"\" for none"
         )),
         Option("--metadata_source", "metadata_source", _metadata_source,
                gui=GuiMapping("metadata_source", "differs", "auto"),
@@ -405,7 +417,8 @@ OPTIONS: tuple[Option, ...] = (
             "and no readable picture, the video's thumbnail (which comes first for a\n"
             "live recording or a cover).\n"
             "With --video_url the video names the song (the file, when the video's\n"
-            "details cannot be read), with --song_title the name given"
+            "details cannot be read). --song_artist and --song_title come before all of\n"
+            "these; with them, tags also means no lookup for a link"
         )),
         Option("--yt_po_token", "yt_po_token", _text,
                help=(

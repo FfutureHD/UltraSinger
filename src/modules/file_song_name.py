@@ -132,17 +132,19 @@ def is_song_name(artist: str, title: str, tags: dict) -> bool:
     return not re.fullmatch(rf"(?:.*\|)?(?:{_NUMBER})?{by}\|(?:.*\|)?(?:{_NUMBER})?{song}(?:[ |].*)?", name)
 
 
-def with_file_tags(song_info: SongInfo, tags: dict, name: bool = True) -> SongInfo:
+def with_file_tags(song_info: SongInfo, tags: dict, name: bool = True, report: bool = True) -> SongInfo:
     """The song with the tags of its file (see song_tags) that it has, each on
     its own: artist, title, year (of a date) and genre; the others stay as
     they are. Without ``name``, the artist and title stay too: they are those
     of the file name. Of a tag with several values (two artists) the reader
-    gives the first."""
+    gives the first. ``report`` says what named the song."""
     artist, title = (tags.get("artist"), tags.get("title")) if name else (None, None)
     year, genre = re.search(r"(?<!\d)\d{4}(?!\d)", tags.get("year") or ""), tags.get("genre")
     song_info = dataclasses.replace(song_info, artist=artist or song_info.artist, title=title or song_info.title,
                                     year=year.group() if year else song_info.year, genres=genre or song_info.genres)
     more = " and ".join(what for what, tag in (("year", year), ("genre", genre)) if tag)
+    if not report:
+        return song_info
     named_by = ("tags of the file" if artist or title else
                 "file name" + (f", with the {more} of its tags" if more else ""))
     print(f"{ULTRASINGER_HEAD} Named by the {named_by}: {blue_highlighted(song_info.artist)} - "

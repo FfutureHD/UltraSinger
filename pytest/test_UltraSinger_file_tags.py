@@ -102,7 +102,7 @@ class TestAuto:
         from modules import song_lookup
         calls = []
 
-        def look_up(video_id, title, artist, duration, *, search, again=False):
+        def look_up(video_id, title, artist, duration, *, search, again=False, fallback=False):
             calls.append((video_id, title, artist, duration, again))
             return SongInfo(title=title, artist=artist)
 
@@ -211,12 +211,6 @@ class TestAuto:
                                       artist="Video Artist", title="Video Title")
         assert lookups == [("Video Title", "Video Artist")]
         assert basename == "Video Artist - Video Title"
-
-    def test_not_with_a_name_given(self, tmp_path, monkeypatch):
-        basename, _, lookups = _infos(tmp_path, monkeypatch, TAGS, None,
-                                      "--song_artist", "Some Artist", "--song_title", "Some Title")
-        assert lookups == []
-        assert basename == "Some Artist - Some Title"
 
     def test_characters_of_no_path_left_out_of_the_names(self, tmp_path, monkeypatch):
         tags = {"title": "Why?", "artist": "Some/Artist", "year": None, "genre": None}

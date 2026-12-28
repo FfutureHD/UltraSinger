@@ -1268,6 +1268,7 @@ class TestVideoUrlNaming(unittest.TestCase):
                              side_effect=lambda title, artist, duration=None, fallback=False, **kwargs: SongInfo(title=title, artist=artist)) \
                 as lookup, \
                 patch.object(us, "is_video_file", return_value=False), \
+                patch("modules.Audio.video_platform.download_thumbnail", return_value=""), \
                 contextlib.redirect_stdout(io.StringIO()):
             extract_info = ydl.return_value.__enter__.return_value.extract_info
             extract_info.return_value = info
@@ -1536,7 +1537,7 @@ class TestCoverOfSpecialVersion(unittest.TestCase):
         media, download, out = self._swap(thumbnail="")
         self.assertEqual((media.cover_url, media.cover_from_video), ("https://cover.example/c.jpg", False))
         download.assert_called_once()
-        self.assertEqual(download.call_args.kwargs["without"], "the cover from the song database stays")
+        self.assertEqual(download.call_args.kwargs["without"], "the cover the song has stays")
         self.assertNotIn("a special version", out)
 
     def test_run_swaps_the_cover_before_the_chart_is_written(self):

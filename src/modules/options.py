@@ -358,14 +358,17 @@ OPTIONS: tuple[Option, ...] = (
             "GUI's browser-based download: the audio is pre-downloaded via the\n"
             "embedded browser (bypassing bot detection), so the input is a local\n"
             "file, but the video URL is still needed for artist/title (the song is\n"
-            "looked up and named by them; the cover comes from that lookup).\n"
+            "looked up and named by them). The cover comes from that lookup, else from the\n"
+            "picture in the file (see --metadata_source), else from the video's thumbnail;\n"
+            "for a live recording or a cover the thumbnail comes first.\n"
             "Not needed when -i is already a video URL.\n"
             "(--youtube_url is accepted as a deprecated alias.)"
         )),
         Option("--song_artist", "song_artist", _or_none,
                help=(
             "The song's artist, with --song_title: the song is named as given instead of\n"
-            "being looked up in the song database (MusicBrainz), and gets no cover from it.\n"
+            "being looked up in the song database (MusicBrainz): its cover is the picture in\n"
+            "the file, if there is one (see --metadata_source).\n"
             "For a local audio or video file only, not with --video_url or --title_note.\n"
             "The chart benchmark names a song so as the run it is compared with did"
         )),
@@ -397,6 +400,10 @@ OPTIONS: tuple[Option, ...] = (
             "and no cover from it.\n"
             "musicbrainz: the file name is looked up and the tags are ignored, for\n"
             "badly tagged files.\n"
+            "A song without a cover from the song database takes the picture in the file\n"
+            "(the front cover before others), except with musicbrainz; with --video_url\n"
+            "and no readable picture, the video's thumbnail (which comes first for a\n"
+            "live recording or a cover).\n"
             "With --video_url the video names the song (the file, when the video's\n"
             "details cannot be read), with --song_title the name given"
         )),

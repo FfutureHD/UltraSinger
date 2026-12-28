@@ -391,8 +391,8 @@ OPTIONS: tuple[Option, ...] = (
             "badly tagged files.\n"
             "A song without a cover from the song database takes the picture in the file\n"
             "(the front cover before others), except with musicbrainz; with --video_url\n"
-            "and no picture, the video's thumbnail (which comes first for a live\n"
-            "recording or a cover).\n"
+            "and no readable picture, the video's thumbnail (which comes first for a\n"
+            "live recording or a cover).\n"
             "With --video_url the video names the song (the file, when the video's\n"
             "details cannot be read), with --song_title the name given"
         )),

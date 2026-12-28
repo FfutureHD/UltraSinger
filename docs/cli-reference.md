@@ -391,8 +391,8 @@ _Not all options working now!_
                             badly tagged files.
                             A song without a cover from the song database takes the picture in the file
                             (the front cover before others), except with musicbrainz; with --video_url
-                            and no picture, the video's thumbnail (which comes first for a live
-                            recording or a cover).
+                            and no readable picture, the video's thumbnail (which comes first for a
+                            live recording or a cover).
                             With --video_url the video names the song (the file, when the video's
                             details cannot be read), with --song_title the name given
     --yt_po_token           GVS Proof-of-Origin token for yt-dlp (web.gvs). Without it the

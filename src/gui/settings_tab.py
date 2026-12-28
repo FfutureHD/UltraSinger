@@ -751,7 +751,7 @@ class ConversionSettingsForm(QWidget):
                      "lookup': the tags name the song (the file name what they lack), and there is no "
                      "cover from the song database. A song without a cover from the song database "
                      "takes the picture in the file, except with 'File name only'; with a video link "
-                     "and no picture, the video's thumbnail (which comes first for a live recording or "
+                     "and no readable picture, the video's thumbnail (which comes first for a live recording or "
                      "a cover). A video link names the song by its video (by the file, when the "
                      "video's details cannot be read).",
                      reset_callback=lambda: self._set_metadata_source(_DEFAULTS["metadata_source"]))

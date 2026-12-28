@@ -2850,7 +2850,7 @@ def _save_file_picture(file_path: str, basename: str, song_folder: str) -> bool:
             print(f"{ULTRASINGER_HEAD} {gold_highlighted('Warning:')} a picture in the file could not be "
                   f"read ({e!r})")
             # Not left half written: the chart would name it
-            with contextlib.suppress(FileNotFoundError):
+            with contextlib.suppress(OSError):
                 os.remove(os.path.join(song_folder, basename + " [CO].jpg"))
             continue
         print(f"{ULTRASINGER_HEAD} Cover taken from the picture in the file")

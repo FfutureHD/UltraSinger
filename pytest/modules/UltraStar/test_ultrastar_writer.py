@@ -18,6 +18,10 @@ from src.modules.Midi.MidiSegment import MidiSegment
 from src.modules.Ultrastar.ultrastar_txt import UltrastarTxtValue, UltrastarTxtTag
 from src.modules.Ultrastar.ultrastar_score_calculator import Score
 
+# Only the writer's own open is replaced: libraries that load a part of themselves or a data
+# file on first use (librosa, langcodes) would read the mock and stay broken for later tests
+_WRITER_OPEN = "src.modules.Ultrastar.ultrastar_writer.open"
+
 
 class TestCreateUltrastarTxt(unittest.TestCase):
     def test_create_ultrastar_txt_from_automation_default_values(self):
@@ -174,7 +178,7 @@ class TestCreateUltrastarTxt(unittest.TestCase):
 
     @staticmethod
     def act(bpm, default_ultrastar_class, midi_segments, ultrastar_file_output):
-        with patch("builtins.open", mock_open()) as mock_file:
+        with patch(_WRITER_OPEN, mock_open(), create=True) as mock_file:
             create_ultrastar_txt(
                 midi_segments, ultrastar_file_output,
                 default_ultrastar_class, bpm
@@ -1199,7 +1203,7 @@ class TestNoteBeats(unittest.TestCase):
 
     @staticmethod
     def _written(segments, *timing):
-        with patch("builtins.open", mock_open()) as mock_file:
+        with patch(_WRITER_OPEN, mock_open(), create=True) as mock_file:
             create_ultrastar_txt(segments, "output.txt", UltrastarTxtValue(), _BPM, *timing)
         return [c.args[0] for c in mock_file.return_value.__enter__.return_value.write.call_args_list]
 
@@ -1222,7 +1226,7 @@ class TestNoteBeats(unittest.TestCase):
 
     def test_unknown_timing_is_rejected_before_writing(self):
         segments = [_seg("one ", 0.5, 2.5, line_break_after=True), _seg("two ", 5.5, 6.5)]
-        with patch("builtins.open", mock_open()) as mock_file:
+        with patch(_WRITER_OPEN, mock_open(), create=True) as mock_file:
             with self.assertRaises(ValueError):
                 create_ultrastar_txt(segments, "output.txt", UltrastarTxtValue(), _BPM, "sometimes")
         mock_file.assert_not_called()

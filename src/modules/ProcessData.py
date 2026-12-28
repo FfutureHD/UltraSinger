@@ -24,7 +24,8 @@ class MediaInfo:
     bpm: Optional[float] = None
     year: Optional[str] = None
     genre: Optional[str] = None
-    language: Optional[str] = None
+    language: Optional[str] = None  # The one the words are aligned in: the steps after that go by it
+    chart_language: Optional[str] = None  # The one #LANGUAGE names, told by the lines of the chart (None: ``language``)
     cover_url: Optional[str] = None
     cover_from_video: bool = False  # Whether the cover is the video's thumbnail (not the song database's)
     video_thumbnail_tried: bool = False  # Whether the video's thumbnail was downloaded or tried (once per run)
@@ -73,6 +74,12 @@ class ProcessData:
     stem_pitch_tracks: dict = field(default_factory=dict)
     midi_segments: Optional[List[MidiSegment]] = field(default_factory=list)
     parsed_file: Optional[UltrastarTxtValue] = None
+    # Whether the song's language is Whisper tiny's unsure guess (under CONFIDENT_AUDIO_LANGUAGE), and
+    # such a guess that gave way to the transcription that checks the synced lyrics
+    language_is_a_guess: bool = False
+    guessed_language: Optional[str] = None
+    # The sung language, when the lyrics were aligned in another one: the one of their larger part
+    sung_language: Optional[str] = None
     synced_lyrics: Optional[str] = None  # Synced LRC lyrics from LRCLIB (for reference-first pipeline)
     plain_lyrics: Optional[str] = None  # Plain text lyrics from LRCLIB (for plain-lyrics alignment and pitch_notes overlay)
     synced_lyrics_other_language: Optional[str] = None  # Language of found synced lyrics not used: another one than the singing

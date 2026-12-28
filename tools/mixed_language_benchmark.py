@@ -24,7 +24,6 @@ import argparse
 import json
 import re
 import sys
-import unicodedata
 from collections import Counter
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field, replace
@@ -55,16 +54,14 @@ from chart_benchmark import (  # noqa: E402
 )
 from compare_ultrastar import read_chart_text  # noqa: E402
 from modules.romanization import romanize_notes  # noqa: E402
-from modules.Speech_Recognition.text_language import _FUNCTION_WORDS, _WORD_RE  # noqa: E402
+from modules.Speech_Recognition.text_language import (  # noqa: E402
+    _FUNCTION_WORDS,
+    _WORD_RE,
+    SCRIPT_LANGUAGES,
+    WITHOUT_SPACES,
+    line_script,
+)
 
-# The languages of each script (the first word of a letter's Unicode name)
-SCRIPT_LANGUAGES = {
-    "ARABIC": {"ar", "fa", "ur", "ckb", "ps"}, "HEBREW": {"he", "yi"}, "GREEK": {"el"}, "THAI": {"th"},
-    "CYRILLIC": {"ru", "uk", "bg", "sr", "be", "mk"}, "HANGUL": {"ko"}, "HIRAGANA": {"ja"}, "KATAKANA": {"ja"},
-    "CJK": {"ja", "zh", "yue"}, "DEVANAGARI": {"hi", "mr", "ne"},
-}
-# The scripts written without spaces between the words
-WITHOUT_SPACES = {"HIRAGANA", "KATAKANA", "CJK", "THAI"}
 # A line of a language without a function word profile has fewer function words of the others than this
 MIN_FUNCTION_SHARE = 0.25
 # find: a chart counts from this many lines of its second language, each with this many function words
@@ -84,12 +81,6 @@ _LABEL_RE = re.compile(r"^(\?|[a-z]{2,3}(?:\+[a-z]{2,3})*\??)(?:\s|$)")
 
 
 # --- the language of a line
-
-def line_script(text: str) -> str | None:
-    """The script most letters of ``text`` are in ("LATIN", "ARABIC", ...), None without letters."""
-    scripts = Counter(unicodedata.name(ch, "?").split()[0] for ch in text if ch.isalpha())
-    return scripts.most_common(1)[0][0] if scripts else None
-
 
 def text_words(text: str) -> set[str]:
     """The different words of a line, without the "~" of held notes."""
@@ -233,7 +224,7 @@ class Tally:
 @dataclass
 class SongScore:
     id: str
-    language: str | None  # the one the conversion took (#LANGUAGE)
+    language: str | None  # the one the conversion aligned the words in
     words_by_language: dict[str, int]
     tallies: dict[str, Tally]
     ref_fit: float | None
@@ -424,8 +415,19 @@ def heard_words(out: Path) -> list[ChartNote] | None:
     return [ChartNote(1000 * w["start"], 1000 * w["end"], 0, ":", w["word"]) for w in data["transcribed_data"]]
 
 
+_ALIGNED_RE = re.compile(r"Languages of the song: .*aligned as ([^,\r\n]+)")
+
+
+def aligned_language(log: str, txt: str | Path) -> str | None:
+    """The code of the language a conversion took: the one its log says the words are aligned in. It says so of
+    a song in more than one language, and when #LANGUAGE names another; else #LANGUAGE is that language."""
+    found = _ALIGNED_RE.findall(log)
+    return langcodes.find(found[-1]).language if found else chart_language(txt)
+
+
 # What a conversion says about the steps that go by the language
 _FACTS = (
+    ("languages", re.compile(r"Languages of the song: (.+)")),
     ("lines at their time", re.compile(r"Lyrics alignment: (\d+ of \d+) lines")),
     ("lines left out at the end", re.compile(r"left out (\d+) lines? at the end", re.IGNORECASE)),
     ("lyrics rejected, taken for", re.compile(r"in ([a-z]{2,3}), not in the sung language")),
@@ -454,10 +456,11 @@ def score_song(song: dict, run_dir: Path, labels_file: Path) -> SongScore | None
     if sung is not None and len(sung.times):
         offset, fit = fit_reference_offset([replace(n, voice=0) for line in lines for n in line.notes], sung)
         lines = shift_lines(lines, offset)
-    language = chart_language(txt)
+    log_file = run_dir / "log.txt"
+    log = log_file.read_text(encoding="utf-8") if log_file.exists() else ""
+    language = aligned_language(log, txt)
     tallies = score_lines(lines, labels, reference_lines(txt), heard_words(run_dir / "out"), language)
-    log = run_dir / "log.txt"
-    facts = facts_of_log(log.read_text(encoding="utf-8")) if log.exists() else []
+    facts = facts_of_log(log)
     if language is None:
         facts.append("no #LANGUAGE: its lines count as in another one")
     return SongScore(song["id"], language, {label: t.words for label, t in tallies.items()}, tallies, fit, facts)
@@ -495,7 +498,7 @@ def format_report(runs: dict[str, list[SongScore]]) -> str:
             everything.add(tally)
         for name, tally in [*tallies.items(), ("all", everything)]:
             out.append("| " + " | ".join([run, name, str(tally.words), *(str(tally.fates[x]) for x in FATES)]) + " |")
-    out += ["", *head(["song", "run", "#LANGUAGE", "lines in", "lines", "words", *columns])]
+    out += ["", *head(["song", "run", "aligned in", "lines in", "lines", "words", *columns])]
     by_song = sorted(((s, run) for run, scores in runs.items() for s in scores), key=lambda x: x[0].id)
     for score, run in by_song:
         out += [row([score.id, run, score.language or "-", label], tally)

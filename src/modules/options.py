@@ -415,11 +415,14 @@ OPTIONS: tuple[Option, ...] = (
                help=(
             "Language of the singing (e.g. en, de) for the transcription, the alignment\n"
             "and the hyphenation. Without it the language is detected: by the\n"
-            "transcription when it runs (this replaces any earlier guess), else quickly\n"
+            "transcription when it runs (this replaces any earlier guess; one that only\n"
+            "checks found synced lyrics replaces just a guess under 80 % confidence, and not\n"
+            "when the lyrics speak against it), else quickly\n"
             "via Whisper tiny (~2-3s). Only when found synced lyrics let the\n"
             "transcription be skipped (without remote speech-to-text of the\n"
             "OpenAI-compatible provider, which replaces the local transcription), the\n"
             "language metadata of a video URL is used instead.\n"
+            "The chart's #LANGUAGE is this one; without it, the one its words tell.\n"
             "WARNING: setting this for non-matching songs will degrade\n"
             "alignment quality (e.g. --language en for German songs)."
         )),
@@ -713,7 +716,8 @@ OPTIONS: tuple[Option, ...] = (
             "line squeezed in where none of its words is heard is left out. Not with\n"
             "--remote_stt --remote_stt_provider openai-compatible (it runs with the\n"
             "default provider gemini, which keeps the local transcription); turning it\n"
-            "off saves the time of the transcription."
+            "off saves the time of the transcription. An unsure guess of the language\n"
+            "then stays."
         )),
     ),
     *_section("freestyle detection",

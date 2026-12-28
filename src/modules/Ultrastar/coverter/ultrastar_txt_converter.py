@@ -94,7 +94,7 @@ def create_ultrastar_txt_from_automation(
     )
     if media_info.video_extension is not None:
         ultrastar_txt.video = basename + "." + media_info.video_extension
-    ultrastar_txt.language = media_info.language
+    ultrastar_txt.language = media_info.chart_language or media_info.language
     cover = basename + " [CO].jpg"
     ultrastar_txt.cover = (
         cover if os_helper.check_file_exists(os.path.join(song_folder_output_path, cover)) else None

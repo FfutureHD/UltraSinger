@@ -15,6 +15,7 @@ Date: 2026.07.05
   - With a segmentation model (or `--octave_consistency`), a held tone keeps one octave
   - The score chart refit joins a fluttering tone into one note
   - A silence inside a word no longer breaks it into two words, and merging notes no longer shortens one
+  - Songs in more than one language: an unsure guess of the language gives way to the transcription, lyrics in two languages are no longer left out as those of another version, and lyrics mostly in letters that the sung language's model does not read (a Korean song that is mostly English) are aligned in the language of these. `#LANGUAGE` names the language that is not English from a quarter of the words on, as hand-made charts do; the log and the settings info file list the languages
   - The key is detected from the whole song, without its silent parts
   - SwiftF0 pitches outside the singing range (C2 to C6) are ignored; a note left without any takes the pitch before it
 

@@ -199,14 +199,9 @@ def create_ultrastar_txt(
         file.write(f"{UltrastarTxtTag.FILE_END.value}")
 
 
-def _write_part(file, midi_segments: list[MidiSegment], gap: float, real_bpm: float,
-                multiplication: int, linebreak_timing: str, split_lines: bool = False) -> None:
-    """Writes the notes and line breaks of one part of the chart (all of it, when it is no duet)."""
-    silence_split_duration = calculate_silent_beat_length(midi_segments)
-
-    beats = note_beats(midi_segments, gap, real_bpm, multiplication)
-    seconds_per_beat = 60 / (real_bpm * multiplication)
-
+def _line_breaks(midi_segments: list[MidiSegment], beats: list[tuple[int, int]], seconds_per_beat: float,
+                 silence_split_duration: float | None, linebreak_timing: str, split_lines: bool) -> dict[int, int]:
+    """The line breaks of one part of the chart: the index of the note each is written after, and its beat."""
     def break_beat(i: int) -> int:
         # Never before the written end of the line's last note, so the
         # line stays visible until that note is sung
@@ -227,6 +222,36 @@ def _write_part(file, midi_segments: list[MidiSegment], gap: float, real_bpm: fl
     )
     _merge_short_lines(midi_segments, break_indices, break_time, split_breaks=split_breaks,
                        kept_breaks=pause_breaks)
+    return {i: break_beat(i) for i in break_indices}
+
+
+def chart_lines(midi_segments: list[MidiSegment], real_bpm: float,
+                linebreak_timing: str = DEFAULT_LINEBREAK_TIMING, split_lines: bool = False) -> list[str]:
+    """The texts of the lines that ``create_ultrastar_txt`` writes for these notes, without the "~" of held
+    ones (of a duet, the lines of part 1, then those of part 2)."""
+    multiplication = get_multiplier(real_bpm_to_ultrastar_bpm(real_bpm))
+    gap = min(ms.start for ms in midi_segments)
+    lines = []
+    for part in sorted({getattr(ms, "part", 1) for ms in midi_segments}):
+        notes = [ms for ms in midi_segments if getattr(ms, "part", 1) == part]
+        breaks = _line_breaks(notes, note_beats(notes, gap, real_bpm, multiplication),
+                              60 / (real_bpm * multiplication), _silent_beat_length(notes),
+                              linebreak_timing, split_lines)
+        first = 0
+        for last in [*sorted(breaks), len(notes) - 1]:
+            lines.append("".join(ms.word for ms in notes[first:last + 1]).replace("~", "").strip())
+            first = last + 1
+    return lines
+
+
+def _write_part(file, midi_segments: list[MidiSegment], gap: float, real_bpm: float,
+                multiplication: int, linebreak_timing: str, split_lines: bool = False) -> None:
+    """Writes the notes and line breaks of one part of the chart (all of it, when it is no duet)."""
+    silence_split_duration = calculate_silent_beat_length(midi_segments)
+
+    beats = note_beats(midi_segments, gap, real_bpm, multiplication)
+    breaks = _line_breaks(midi_segments, beats, 60 / (real_bpm * multiplication), silence_split_duration,
+                          linebreak_timing, split_lines)
 
     # Write the singing part
     for i, midi_segment in enumerate(midi_segments):
@@ -249,8 +274,8 @@ def _write_part(file, midi_segments: list[MidiSegment], gap: float, real_bpm: fl
 
         file.write(line)
 
-        if i in break_indices:
-            file.write(f"{UltrastarTxtTag.LINEBREAK.value} {break_beat(i)}\n")
+        if i in breaks:
+            file.write(f"{UltrastarTxtTag.LINEBREAK.value} {breaks[i]}\n")
 
 
 # Maximum visible characters per line before the safety net forces an extra
@@ -814,7 +839,11 @@ def calculate_silent_beat_length(
         The silence duration threshold (see :func:`silence_threshold`).
     """
     print(f"{ULTRASINGER_HEAD} Calculating silence parts for linebreaks.")
+    return _silent_beat_length(midi_segments, percentile)
 
+
+def _silent_beat_length(midi_segments: list[MidiSegment], percentile: float = 85) -> float | None:
+    """``calculate_silent_beat_length`` without its line in the log."""
     silent_parts = []
     for i, data in enumerate(midi_segments):
         if i < len(midi_segments) - 1:

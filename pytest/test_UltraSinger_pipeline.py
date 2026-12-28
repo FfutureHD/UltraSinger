@@ -5,8 +5,10 @@ lookup, alignment and pitch detection replaced by fakes."""
 import contextlib
 import io
 import os
+import sys
 import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -21,6 +23,7 @@ from modules.Speech_Recognition.reference_lyrics_aligner import (
     PlainLyricsPlacement,
     SyncedLyricsCheck,
 )
+from modules.Speech_Recognition.text_language import check_lyrics_language
 from modules.Speech_Recognition.TranscriptionResult import TranscriptionResult
 from modules.Speech_Recognition.remote_stt import RemoteTranscription
 from src.modules.Ultrastar.ultrastar_txt import FormatVersion
@@ -791,6 +794,303 @@ class TestSyncedLyricsCheckedByTranscription(unittest.TestCase):
         info = files["ultrasinger_parameter.info"]
         self.assertIn("Pipeline:                 Reference-Lyrics-First (plain)", info)
         self.assertIn("Transcription:            for the check of the synced lyrics only", info)
+
+
+class TestSongsInMoreThanOneLanguage(unittest.TestCase):
+    """The language of a song whose guess was unsure, or whose lyrics are in two languages: the one the lyrics
+    are aligned in, the one the chart names, and what the log and the info file say of it."""
+
+    _ENGLISH = ["I will be with you when the night is cold", "you and me in the rain and the sky is all we know",
+                "so take my hand and never let it go", "this is what we are and it will be all right",
+                "now I know that you are not the one for me"]
+    _KOREAN = ["나는 너를 생각해 오늘도", "밤은 춥지만 너는 여기 있어", "아침이 오면 우리는 자유로워"]
+    _JAPANESE = ["川のそばを歩いて君を思う", "夜は寒いけど君はここにいる", "朝が来たら僕らは自由になる"]
+    _FINNISH = ["Minä kävelen kotiin yöllä yksin", "ja tuuli on kylmä ja talvi on tullut",
+                "me olemme täällä ja sinä olet poissa", "en tiedä mitä sanoa kun aamu on harmaa",
+                "se on vain unta ja minä odotan", "mutta sinä et tule koskaan takaisin"]
+
+    @staticmethod
+    def _lrc(lines):
+        return "\n".join(f"[00:{n:02d}.00] {line}" for n, line in enumerate(lines))
+
+    @staticmethod
+    def _notes(lines):
+        """A note for each word, as the alignment gives them."""
+        words = [(word, k == len(line.split()) - 1) for line in lines for k, word in enumerate(line.split())]
+        return [us.MidiSegment("C4", 0.3 * n, 0.3 * n + 0.3, word + " ", line_break_after=last)
+                for n, (word, last) in enumerate(words)]
+
+    def _run_with(self, lines, heard="en", fast_language=("ja", 0.4), no_notes_in=(), plain=None, plain_no_notes_in=(),
+                  other=None, transcribe=None, platform=None, fails_in=None, duration=None, **kwargs):
+        """Runs with the lyrics ``lines`` (synced; ``plain``: the plain ones), a transcription in the language
+        ``heard``, and alignments that give no notes in some languages (``fails_in``: an exception for each).
+        Returns the process data, the log, the info file, the languages the synced and the plain lyrics were
+        aligned in, and the mocks. ``platform`` is the language of the video, ``compared_in`` of the test the
+        ones the song had when its lyrics were compared with the transcription."""
+        process_data, mocks, synced_in, plain_in = _process_data(platform), {}, [], []
+        self.compared_in = []
+
+        def checked(**kw):
+            synced_in.append(kw["language"])
+            if kw["language"] in (fails_in or {}):
+                raise fails_in[kw["language"]]
+            sung = [line.split("] ")[1] for line in kw["synced_lyrics"].splitlines()]
+            return ([] if kw["language"] in no_notes_in else self._notes(sung),
+                    SyncedLyricsCheck(lines=len(sung), checked=True, confirmed=1))
+
+        def reference(**kw):
+            return checked(**kw)[0]
+
+        def plain_align(**kw):
+            plain_in.append(kw["language"])
+            return ([] if kw["language"] in plain_no_notes_in else self._notes(kw["plain_lyrics"].splitlines()),
+                    PlainLyricsPlacement())
+
+        result = TranscriptionResult([us.TranscribedData(word="hello", start=1.0, end=1.4)], heard)
+        early = SimpleNamespace(duration=duration, synced_lyrics=self._lrc(lines) if lines else None,
+                                plain_lyrics="\n".join(plain) if plain else None)
+
+        def replaced(data, words, synced):
+            self.compared_in.append(data.media_info.language)
+            if other is not None:
+                data.synced_lyrics, data.plain_lyrics = None, "\n".join(other)
+
+        kwargs = {"check_synced_lyrics": True, "write_settings_info": True, "remote_stt": False, **kwargs}
+        with patch.object(us, "transcribe_audio", return_value=result), \
+                patch.object(us, "_lyrics_the_singing_has", side_effect=replaced), \
+                patch("modules.Speech_Recognition.reference_lyrics_aligner."
+                      "create_midi_segments_from_checked_synced_lyrics", side_effect=checked):
+            _, out, files = _run(
+                process_data, _pitch_track([(1.0, 1.4, "C4")], length=2.5),
+                transcribe or _transcription([("hello ", 1.0, 1.4)], heard), early_lyrics=early, align=reference,
+                plain_align=plain_align, fast_language=fast_language, lyrics_check=check_lyrics_language,
+                mocks=mocks, **kwargs)
+        return process_data, out, files.get("ultrasinger_parameter.info", ""), synced_in, plain_in, mocks
+
+    def _assert_language(self, process_data, aligned, named, sung=None):
+        self.assertEqual((process_data.media_info.language, process_data.media_info.chart_language,
+                          process_data.sung_language), (aligned, named, sung))
+
+    # --- an unsure guess
+
+    def test_an_unsure_guess_gives_way_to_the_transcription(self):
+        data, out, info, synced_in, _, mocks = self._run_with(self._ENGLISH)
+        self.assertEqual(synced_in, ["en"])
+        mocks["TranscribeAudio"].assert_not_called()
+        self._assert_language(data, "en", "en")
+        self.assertIn("Language corrected: ", out)
+        self.assertIn("an unsure guess gives way to the transcription", out)
+        self.assertIn("Language detection:        full transcription -> en", info)
+        self.assertIn("Language used:             en\n", info)
+        self.assertIn("Language correction:       ja -> en", info)
+        self.assertIn("Reference recovery:        not needed", info)
+        self.assertNotIn("stayed on Whisper pipeline", info)
+        self.assertNotIn("Languages of the song", out + info)
+        # before the lyrics are compared: Japanese ones, as it was guessed, are not
+        self.assertEqual(self.compared_in, ["en"])
+
+    def test_a_guess_is_unsure_under_80_percent(self):
+        for confidence, corrected in ((0.79, True), (0.8, False)):
+            with self.subTest(confidence=confidence):
+                _, out, _, _, _, _ = self._run_with(
+                    self._ENGLISH + self._JAPANESE, fast_language=("ja", confidence))
+                self.assertEqual("Language corrected" in out, corrected)
+
+    def test_the_language_of_the_video_is_no_guess(self):
+        data, out, _, synced_in, _, _ = self._run_with(self._ENGLISH, platform="de")
+        self.assertEqual(synced_in, ["de"])
+        self.assertEqual(data.media_info.language, "de")
+        self.assertNotIn("Language corrected", out)
+        self.assertNotIn("the language stays", out)
+
+    def test_a_sure_one_stays(self):
+        data, out, info, synced_in, _, _ = self._run_with(self._KOREAN, fast_language=("ko", 0.95))
+        self.assertEqual(synced_in, ["ko"])
+        self._assert_language(data, "ko", "ko")
+        self.assertNotIn("Language corrected", out)
+        self.assertNotIn("the language stays", out)
+        self.assertIn("Language detection:        Whisper tiny (fast) -> ko", info)
+
+    def test_a_guess_stays_when_the_lyrics_are_not_in_the_language_heard(self):
+        data, out, info, synced_in, _, _ = self._run_with(self._FINNISH, fast_language=("fi", 0.4))
+        self.assertEqual(synced_in, ["fi"])
+        self._assert_language(data, "fi", "fi")
+        self.assertEqual(out.count("the language stays"), 1)
+        self.assertNotIn("Language corrected", out)
+        self.assertIn("Language detection:        Whisper tiny (fast) -> fi", info)
+        self.assertNotIn("Language correction", info)
+
+    def test_a_guess_stays_without_the_check(self):
+        for settings in ({"check_synced_lyrics": False}, {"remote_stt": True}):
+            with self.subTest(**settings):
+                data, out, _, synced_in, _, _ = self._run_with(self._ENGLISH, **settings)
+                self.assertEqual(synced_in, ["ja"])
+                self.assertEqual(data.media_info.language, "ja")
+                self.assertNotIn("Language corrected", out)
+
+    def test_the_language_option_is_no_guess(self):
+        data, out, _, synced_in, _, _ = self._run_with(self._ENGLISH, language="de")
+        self.assertEqual(synced_in, [])  # English lyrics of a song given as German are left out, as before
+        self.assertEqual(data.media_info.language, "de")
+        self.assertIsNone(data.media_info.chart_language)
+        self.assertNotIn("Language corrected", out)
+
+    def test_a_corrected_language_whose_synced_lyrics_do_not_align(self):
+        """No second try in the same language; the plain lyrics are aligned in it."""
+        data, out, info, synced_in, plain_in, mocks = self._run_with(
+            self._ENGLISH, plain=self._ENGLISH, no_notes_in=("en",))
+        self.assertEqual((synced_in, plain_in), (["en"], ["en"]))
+        mocks["TranscribeAudio"].assert_not_called()
+        self.assertIn("Language correction:       ja -> en", info)
+        self.assertIn("Language detection:        full transcription -> en", info)
+        # nothing aligns: the transcription makes the notes, without another try
+        data, out, info, synced_in, plain_in, mocks = self._run_with(
+            self._ENGLISH, plain=self._ENGLISH, no_notes_in=("en",), plain_no_notes_in=("en",))
+        self.assertEqual((synced_in, plain_in), (["en"], ["en"]))
+        mocks["TranscribeAudio"].assert_called_once()
+        self._assert_language(data, "en", "en")
+        self.assertNotIn("retrying reference pipeline", out)
+        self.assertIn("Language correction:       ja -> en", info)
+        self.assertIn("Reference recovery:        no (stayed on Whisper pipeline)", info)
+
+    def test_a_guess_that_stays_is_corrected_when_nothing_aligns(self):
+        """As before: the full transcription settles the language, and the lyrics are tried again in it."""
+        data, out, info, synced_in, _, _ = self._run_with(
+            self._FINNISH, fast_language=("fi", 0.4), no_notes_in=("fi",))
+        self.assertEqual(synced_in, ["fi", "en"])
+        self.assertIn("Language corrected: ", out)
+        self.assertEqual(out.count("the language stays"), 1)
+        self.assertIn("Language correction:       fi -> en", info)
+        self.assertIn("Reference recovery:        yes", info)
+        self.assertEqual(data.media_info.language, "en")
+
+    def test_the_lyrics_that_replace_others_are_asked_too(self):
+        """Lyrics in Finnish keep the guess; the ones of the second database, which the singing has, are English."""
+        data, out, _, synced_in, plain_in, _ = self._run_with(
+            self._FINNISH, fast_language=("fi", 0.4), other=self._ENGLISH)
+        self.assertEqual((synced_in, plain_in), ([], ["en"]))
+        self.assertEqual(data.media_info.language, "en")
+        self.assertNotIn("the language stays", out)
+
+    # --- lyrics in two languages
+
+    def test_lyrics_are_aligned_in_the_language_of_their_larger_part(self):
+        lines = self._ENGLISH * 2 + self._KOREAN * 3
+        for synced, plain in ((lines, None), (None, lines)):
+            with self.subTest(synced=bool(synced)):
+                data, out, info, synced_in, plain_in, _ = self._run_with(
+                    synced, plain=plain, heard="ko", fast_language=("ko", 0.95), transcribe=self._found_plain(plain))
+                self.assertEqual((synced_in, plain_in), (["en"], []) if synced else ([], ["en"]))
+                self._assert_language(data, "en", "ko", sung="ko")
+                self.assertIn("The larger part of the lyrics is in ", out)
+                languages = "Languages of the song: English 73%, Korean 27%, aligned as English, #LANGUAGE Korean"
+                self.assertIn(languages, out)
+                self.assertIn("Languages of the song:     English 73%, Korean 27%, aligned as English, "
+                              "#LANGUAGE Korean\n", info)
+                self.assertIn("Language:                 auto-detect → ko\n", info)
+                self.assertIn(" -> ko\n", info)  # the language detection found the sung one
+                self.assertIn("Language used:             en (the larger part of the lyrics)\n", info)
+                self.assertNotIn("Language correction", info)
+
+    @staticmethod
+    def _found_plain(plain):
+        """A fake TranscribeAudio that finds the plain lyrics, as its lookup does (None: the usual fake)."""
+        def transcribe(process_data, settings):
+            process_data.transcribed_data = [_syllable("hello ", 1.0, 1.4)]
+            process_data.media_info.language = "ko"
+            process_data.plain_lyrics = "\n".join(plain)
+            return None, None
+        return transcribe if plain else None
+
+    def test_the_lines_are_told_by_the_sung_language(self):
+        """Without a letter of its own, Cyrillic is Bulgarian only in a song sung in it."""
+        data, out, _, synced_in, _, _ = self._run_with(
+            self._ENGLISH + ["нощта е студена и ти си тук", "ходя сам и мисля за теб"] * 2, heard="bg",
+            fast_language=("bg", 0.95))
+        self.assertEqual(synced_in, ["en"])
+        self._assert_language(data, "en", "bg", sung="bg")
+        self.assertIn("aligned as English, #LANGUAGE Bulgarian", out)
+
+    def test_the_larger_part_after_an_unsure_guess(self):
+        data, out, info, synced_in, _, _ = self._run_with(
+            self._ENGLISH * 2 + self._KOREAN * 3, heard="ko", fast_language=("ja", 0.4))
+        self.assertEqual(synced_in, ["en"])
+        self._assert_language(data, "en", "ko", sung="ko")
+        self.assertIn("Language correction:       ja -> ko", info)
+
+    def test_a_larger_part_that_does_not_align_leaves_the_sung_language(self):
+        data, out, info, synced_in, _, _ = self._run_with(
+            self._ENGLISH * 2 + self._KOREAN * 3, heard="ko", fast_language=("ko", 0.95), no_notes_in=("en",))
+        self.assertEqual(synced_in, ["en", "ko"])
+        self._assert_language(data, "ko", "ko")
+        self.assertIn("aligned as Korean, #LANGUAGE Korean", info)
+        self.assertIn("Language used:             ko\n", info)
+        # nor does it when nothing aligns
+        data, _, info, synced_in, _, mocks = self._run_with(
+            self._ENGLISH * 2 + self._KOREAN * 3, heard="ko", fast_language=("ko", 0.95), no_notes_in=("en", "ko"))
+        self.assertEqual(synced_in, ["en", "ko"])
+        mocks["TranscribeAudio"].assert_called_once()
+        self._assert_language(data, "ko", "ko")
+        self.assertNotIn("larger part", info)
+
+    def test_an_alignment_in_the_larger_part_that_fails(self):
+        """Its model may not load: the lyrics are aligned in the sung language."""
+        data, out, info, synced_in, _, mocks = self._run_with(
+            self._ENGLISH * 2 + self._KOREAN * 3, heard="ko", fast_language=("ko", 0.95),
+            fails_in={"en": OSError("no such model")})
+        self.assertEqual(synced_in, ["en", "ko"])
+        mocks["TranscribeAudio"].assert_not_called()
+        self._assert_language(data, "ko", "ko")
+        self.assertIn("failed (no such model): aligning them in ", out)
+        self.assertIn("alignment in the language of the larger part", info)
+
+    def test_lyrics_of_another_recording_are_found_out_in_the_larger_part(self):
+        """They are not aligned once more: their text goes the way of plain lyrics."""
+        with patch.object(us, "audio_length", return_value=391.0):
+            _, out, _, synced_in, _, _ = self._run_with(
+                self._ENGLISH * 2 + self._KOREAN * 3, heard="ko", fast_language=("ko", 0.95), duration=236.0,
+                fails_in={"en": LyricsOfOtherRecording(7, 62)})
+        self.assertEqual(synced_in, ["en"])
+        self.assertIn("the found synced lyrics are of another recording", out)
+        self.assertNotIn("failed (", out)
+
+    def test_the_options_for_the_alignment_keep_its_language(self):
+        lines = self._ENGLISH * 2 + self._KOREAN * 3
+        for settings in ({"language": "ko"}, {"whisper_align_model": "somebody/model"}):
+            with self.subTest(**settings):
+                data, out, _, synced_in, _, _ = self._run_with(
+                    lines, heard="ko", fast_language=("ko", 0.95), **settings)
+                self.assertEqual(synced_in, ["ko"])
+                self.assertEqual((data.media_info.language, data.sung_language), ("ko", None))
+                self.assertIn("aligned as Korean, #LANGUAGE Korean", out)
+
+    # --- the language the chart names
+
+    def test_the_language_option_is_the_one_the_chart_names(self):
+        data, out, _, _, _, _ = self._run_with(self._ENGLISH + self._KOREAN * 2, language="en")
+        self.assertIsNone(data.media_info.chart_language)
+        self.assertIn("aligned as English, #LANGUAGE English", out)
+
+    def test_a_mixed_song_names_the_language_that_is_not_english(self):
+        data, out, _, synced_in, _, _ = self._run_with(self._ENGLISH + self._KOREAN * 2, fast_language=("en", 0.95))
+        self.assertEqual(synced_in, ["en"])
+        self._assert_language(data, "en", "ko")
+        self.assertIn("aligned as English, #LANGUAGE Korean", out)
+
+    def test_a_repitch_keeps_the_language_of_its_chart(self):
+        data = _process_data("en")
+        with patch.object(us, "create_repitched_midi_segments_from_ultrastar_txt",
+                          return_value=self._notes(self._KOREAN * 3)):
+            _, out, _ = _run(data, _pitch_track([(1.0, 1.4, "C4")]), _transcription([], "en"), ignore_audio=True)
+        self.assertIsNone(data.media_info.chart_language)
+        self.assertNotIn("Languages of the song", out)
+
+    def test_the_benchmark_reads_the_language_of_the_alignment(self):
+        _, out, _, _, _, _ = self._run_with(
+            self._ENGLISH * 2 + self._KOREAN * 3, heard="ko", fast_language=("ko", 0.95))
+        with patch.object(sys, "path", [str(Path(us.__file__).parents[1] / "tools"), *sys.path]):
+            from mixed_language_benchmark import aligned_language
+        self.assertEqual(aligned_language(out, "no chart is read"), "en")
 
 
 class TestSyncedLyricsOfAnotherRecording(unittest.TestCase):

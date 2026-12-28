@@ -108,7 +108,7 @@ def _seen(folder: Path) -> dict:
 class TestWholeJob:
     def test_a_file_comes_back_as_a_song_folder(self, pc, tmp_path, monkeypatch, capsys):
         monkeypatch.setenv("LLM_API_KEY", "secret-key")
-        song = tmp_path / "Björk - Jóga 'live' 日本.mp3"
+        song = tmp_path / "Zoë Quillfeather - Paper Lantern 'live' 日本.mp3"
         song.write_bytes(b"x" * 700_000)
         song.with_suffix(".lrc").write_text("[00:01.00]one\n[00:02.00]two\n", encoding="utf-8")
         output = tmp_path / "my songs"
@@ -195,6 +195,18 @@ class TestWholeJob:
         remote._remove_left_copies(str(tmp_path / "output"))
         assert kept.is_dir()
 
+    @pytest.mark.parametrize("sent", [signal.SIGINT, signal.SIGTERM])
+    def test_a_cancel_while_the_song_is_moved_costs_no_song(self, pc, tmp_path, monkeypatch, sent):
+        (tmp_path / "a.mp3").write_bytes(b"x")
+        rename = os.rename
+
+        def cancelled(source, target):
+            signal.raise_signal(sent)
+            rename(source, target)
+        monkeypatch.setattr(remote.os, "rename", cancelled)
+        _convert("-i", str(tmp_path / "a.mp3"))
+        assert [entry.name for entry in (tmp_path / "output").iterdir()] == ["a"]
+
     def test_a_marker_that_is_held_costs_no_song(self, pc, tmp_path, monkeypatch):
         (tmp_path / "a.mp3").write_bytes(b"x")
         unlink = Path.unlink
@@ -217,13 +229,17 @@ class TestWholeJob:
         remote._remove_left_copies(str(tmp_path))
         assert not old.exists() and new.exists()
 
-    @pytest.mark.parametrize("sent", [signal.SIGTERM, signal.SIGKILL])
-    def test_a_killed_laptop_leaves_nothing_on_the_pc(self, pc, tmp_path, sent):
-        """Only the laptop's process is killed: the PC sees nothing but the end of its stdin."""
+    @pytest.mark.parametrize("sent, to_group", [(signal.SIGTERM, False), (signal.SIGKILL, False),
+                                                (signal.SIGINT, False), (signal.SIGINT, True)])
+    def test_a_killed_laptop_leaves_nothing_on_the_pc(self, pc, tmp_path, sent, to_group):
+        """Only the laptop's process is killed: the PC sees nothing but the end of its stdin.
+        Ctrl+C in a terminal reaches ssh too (``to_group``)."""
         (tmp_path / "a.mp3").write_bytes(b"x")
         note = tmp_path / "running"
-        code = ("import sys; sys.path[:0] = [{src!r}]\n"
+        code = ("import signal, sys; sys.path[:0] = [{src!r}]\n"
+                "signal.signal(signal.SIGINT, signal.default_int_handler)\n"  # (ignored in a background job)
                 "import modules.remote_conversion as remote\n"
+                "from modules.errors import UltraSingerError\n"
                 "class S:\n"
                 "    input_file_path, output_folder_path = {song!r}, {out!r}\n"
                 "    remote_host, remote_folder, lyrics_sources_dir = 'pc', '~/Ultra Singer', 'none'\n"
@@ -233,17 +249,27 @@ class TestWholeJob:
                 "def hanging(*args):\n"
                 "    job = prepare(*args); job.arguments += ['--hang', {note!r}]; return job\n"
                 "remote.prepare_job = hanging\n"
-                "remote.convert_on_pc([], S, False)\n").format(
+                "try:\n"
+                "    remote.convert_on_pc([], S, False)\n"
+                "except UltraSingerError as error:\n"
+                "    print(error.message); sys.exit(error.exit_code)\n").format(
             src=str(SRC), song=str(tmp_path / "a.mp3"), out=str(tmp_path / "out"), note=str(note),
             version=_version())
-        laptop = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.DEVNULL)
+        laptop = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                  start_new_session=True)
         try:
             _wait(lambda: note.exists() and len(note.read_text().split()) == 3)
             child, conversion, folder = note.read_text().split()
             assert Path(folder).is_dir()
             assert list((tmp_path / "out").iterdir()) == []  # nor on the laptop, however it ends
-            laptop.send_signal(sent)
-            laptop.wait(timeout=10)
+            if to_group:
+                os.killpg(laptop.pid, sent)
+            else:
+                laptop.send_signal(sent)
+            out, err = (text.decode("utf-8", "replace") for text in laptop.communicate(timeout=10))
+            if sent == signal.SIGINT:
+                assert laptop.returncode == 130 and "Cancelled: the PC stops" in out
+                assert "Traceback" not in out + err and "ended before" not in out
             _wait(lambda: not Path(folder).exists())
             _wait(lambda: not _runs(int(child)) and not _runs(int(conversion)))
         finally:

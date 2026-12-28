@@ -261,9 +261,13 @@ def main() -> None:
         _convert()
         return
 
+    signals = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
+
     def stop(*_):
+        for number in signals:
+            signal.signal(number, signal.SIG_IGN)  # a second one would cut the end of the job short
         raise SystemExit(1)  # through the finally that ends the job
-    for number in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+    for number in signals:
         signal.signal(number, stop)
     # The frames alone go to stdout: anything printed here goes to stderr
     out = os.fdopen(os.dup(sys.stdout.fileno()), "wb")

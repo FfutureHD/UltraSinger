@@ -55,8 +55,8 @@ awake.
   the message names.
 
 Everything of a job lies in a folder of its own on the PC (`~/.cache/ultrasinger/remote`) and is removed at its end.
-When you cancel, or the connection is gone for a minute, the PC stops the conversion and removes the folder. Such a
-song has to be started again.
+When you cancel (in a terminal: Ctrl+C), or the connection is gone for a minute, the PC stops the conversion and
+removes the folder. Such a song has to be started again.
 
 ## When it does not work
 

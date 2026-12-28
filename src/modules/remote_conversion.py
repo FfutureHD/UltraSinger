@@ -592,18 +592,33 @@ def _signal_name(number: int) -> str:
 
 
 @contextlib.contextmanager
-def _cleaning_up_when_ended() -> Iterator[None]:
-    """SIGTERM, with which the GUI cancels, ends the run through its ``finally``."""
-    def end(*_):
-        raise SystemExit(1)
+def _handling(number: int, handler) -> Iterator[None]:
+    """The signal ``number`` goes to ``handler`` meanwhile."""
     if threading.current_thread() is not threading.main_thread():
         yield  # only the main thread may set it
         return
-    before = signal.signal(signal.SIGTERM, end)
+    before = signal.signal(number, handler)
     try:
         yield
     finally:
-        signal.signal(signal.SIGTERM, before)
+        signal.signal(number, before)
+
+
+def _cleaning_up_when_ended() -> contextlib.AbstractContextManager[None]:
+    """SIGTERM, with which the GUI cancels, ends the run through its ``finally``."""
+    def end(*_):
+        raise SystemExit(1)
+    return _handling(signal.SIGTERM, end)
+
+
+@contextlib.contextmanager
+def _cancelled_by_ctrl_c() -> Iterator[None]:
+    """Ctrl+C ends the run with a line instead of a traceback; the end of the connection stops the PC."""
+    try:
+        yield
+    except KeyboardInterrupt:
+        raise UltraSingerError(f"\n{ULTRASINGER_HEAD} Cancelled: the PC stops the conversion and removes what it "
+                               "has of the song", exit_code=130) from None
 
 
 def convert_on_pc(argv: list[str], settings, input_is_link: bool) -> None:
@@ -622,7 +637,8 @@ def convert_on_pc(argv: list[str], settings, input_is_link: bool) -> None:
     output_folder = os.path.abspath(settings.output_folder_path)
 
     _print(f"{ULTRASINGER_HEAD} Converting on {blue_highlighted(host)}\n")
-    with _cleaning_up_when_ended(), PcConnection(host, settings.remote_folder) as pc:
+    # (in this order: the connection is closed before the line says the run is cancelled)
+    with _cancelled_by_ctrl_c(), _cleaning_up_when_ended(), PcConnection(host, settings.remote_folder) as pc:
         check_pc(pc.hello, host, settings.APP_VERSION,
                  needs_gpu=not (settings.force_cpu or settings.remote_ignore_gpu_use))
         received, complete = None, False
@@ -647,7 +663,9 @@ def convert_on_pc(argv: list[str], settings, input_is_link: bool) -> None:
             if exit_code:
                 raise UltraSingerError(exit_code=exit_code)
             complete = True
-            _put_in_place(received, output_folder)
+            # A cancel now would leave the finished song in the hidden folder: the move is quickly done
+            with _handling(signal.SIGINT, signal.SIG_IGN), _handling(signal.SIGTERM, signal.SIG_IGN):
+                _put_in_place(received, output_folder)
         except OSError as error:
             raise _error(f"the song could not be converted on {blue_highlighted(host)}: {error}") from error
         finally:

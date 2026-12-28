@@ -9,8 +9,8 @@ of the owner's library.
 
 ## Comparing a branch
 
-Run the branch on the GPU PC under a label of its own, against the label of the
-newest baseline of the set: the full set, or for a small change the CPU set:
+Run the branch on the GPU PC under a label of its own, on the full set, or for
+a small change on the CPU set, against the label of that set's newest baseline:
 
 ```commandline
 python tools/remote_benchmark.py run agent/my-step --label my-step --baseline main-b3d2742
@@ -35,8 +35,9 @@ owner decides (the rule is the owner's decision, 2026-12-28).
 reports (`reports/<label>.json`), over the songs that have the number in both.
 Once there is a newer baseline, the branch is evaluated a second time for the
 comparison with the starting run, on that run's pitch tracks (`evaluate
---pitch-from main-b3d2742`, into another `--reports-dir`). The starting run is
-of the full set only: a small change that was run on the CPU set alone has the
+--pitch-from main-b3d2742`, into another `--reports-dir`), and the report made
+there is compared with the starting run's in `reports/`. The starting run is of
+the full set only: a small change that was run on the CPU set alone has the
 first limit only, and the next run on the full set shows what it added.
 
 The CPU set runs on the PC in CPU mode (`--force_cpu`, as its baseline did):

@@ -794,12 +794,13 @@ class TestNamesFrom:
         work = self._work(tmp_path)
         assert cb.song_name_args(work / "runs" / "base" / "song_001") == [
             "--song_artist", "Some Artist", "--song_title", "Some Title", "--song_year", "1999",
-            "--song_genre", "Pop, Rock"]
+            "--song_genre", "Pop, Rock", "--metadata_source", "tags"]
 
     def test_without_year_and_genres(self, tmp_path):
         work = self._work(tmp_path, headers=("#TITLE:Some Title", "#ARTIST:A - B"))
         assert cb.song_name_args(work / "runs" / "base" / "song_001") == [
-            "--song_artist", "A - B", "--song_title", "Some Title"]
+            "--song_artist", "A - B", "--song_title", "Some Title", "--song_year", "", "--song_genre", "",
+            "--metadata_source", "tags"]
 
     def test_no_chart_no_name(self, tmp_path):
         work = self._work(tmp_path)
@@ -810,7 +811,8 @@ class TestNamesFrom:
     def test_convert_hands_the_name_over(self, tmp_path, monkeypatch):
         seen = self._convert(monkeypatch, self._work(tmp_path), "--names-from", "base")
         assert seen == [([], "base", ["--song_artist", "Some Artist", "--song_title", "Some Title",
-                                      "--song_year", "1999", "--song_genre", "Pop, Rock"])]
+                                      "--song_year", "1999", "--song_genre", "Pop, Rock",
+                                      "--metadata_source", "tags"])]
 
     def test_songs_without_a_chart_are_looked_up_and_counted(self, tmp_path, monkeypatch, capsys):
         work = self._work(tmp_path)

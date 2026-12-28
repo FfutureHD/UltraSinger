@@ -9,10 +9,14 @@ not the video's: it is not remembered for the video, and a name remembered for
 it does not take its place (see ``song_name_memory``)."""
 
 import dataclasses
+import re
 
 from modules.console_colors import ULTRASINGER_HEAD, blue_highlighted
 from modules.musicbrainz_client import SongInfo
 from modules.name_matching import MIN_MATCH_SIMILARITY, similarity, strip_title_additions
+
+# Between the artist and the title of a name, as in file_song_name
+_DASH_RE = re.compile(r"\s+[-–—]\s+")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -72,6 +76,17 @@ class GivenName:
         print(f"{ULTRASINGER_HEAD} Song named as given: {blue_highlighted(song.artist)} - "
               f"{blue_highlighted(song.title)}")
         return song
+
+    def in_name(self, name: str) -> str:
+        """How a list shows a song that it knew as ``name`` (a video title, a
+        file name): "Artist - Title" with what is given; of one alone, with the
+        rest of a name "Artist - Title". A title alone, for a name without an
+        artist, has the name after it."""
+        if not self:
+            return name
+        artist, *rest = _DASH_RE.split(name, maxsplit=1)
+        artist, title = self.instead_of(artist if rest else "", rest[0] if rest else name)
+        return f"{artist} - {title}" if artist else f"{title} ({name})"
 
 
 def _same(name: str, other: str) -> bool:

@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QPushButton,
     QRadioButton,
+    QSizePolicy,
     QSpinBox,
     QVBoxLayout,
     QWidget,
@@ -233,6 +234,22 @@ class _MaxCharsValidator(QValidator):
         return QValidator.State.Acceptable, text, pos
 
 
+class _PathLabel(QLabel):
+    """A path that can be selected. Where there is no room for all of it, its middle is
+    left out: a long path does not make the form wider than its window."""
+
+    def __init__(self, path: str, parent=None):
+        super().__init__(path, parent)
+        self._path = path
+        self.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.setText(self.fontMetrics().elidedText(
+            self._path, Qt.TextElideMode.ElideMiddle, self.contentsRect().width()))
+
+
 class ConversionSettingsForm(QWidget):
     """Reusable conversion settings form.
 
@@ -249,17 +266,22 @@ class ConversionSettingsForm(QWidget):
     # i.e. on the Settings page, not in per-song dialogs.
     training_requested = Signal(str)
 
-    def __init__(self, config: dict, parent=None, *, allow_training: bool = False, per_song: bool = False):
+    def __init__(self, config: dict, parent=None, *, allow_training: bool = False, per_song: bool = False,
+                 keeps_chart_name: bool = False):
         super().__init__(parent)
         self._config = config
         self._allow_training = allow_training
         # In the settings of one song: with the field for its own lyrics
         self._per_song = per_song
+        # That song is an UltraStar txt (see QueueItem.keeps_chart_name)
+        self._keeps_chart_name = keeps_chart_name
 
         self._main_layout = QVBoxLayout(self)
         self._main_layout.setContentsMargins(0, 0, 0, 0)
         self._main_layout.setSpacing(4)
 
+        self._song_artist: QLineEdit | None = None
+        self._song_title: QLineEdit | None = None
         self._title_note: QLineEdit | None = None
         if self._per_song:
             self._build_song_section()
@@ -273,11 +295,38 @@ class ConversionSettingsForm(QWidget):
 
     # ─── This song (only in the settings of one song) ─────────────────────
 
-    # The longest title note (queue_file allows no longer one in an imported file)
+    # The longest title note, artist and title (queue_file allows no longer ones in an imported file)
     TITLE_NOTE_MAX = 120
+    SONG_NAME_MAX = 200
+
+    def _song_name_field(self, key: str) -> QLineEdit:
+        """The field of the song's artist or title, switched off for an UltraStar txt."""
+        field = QLineEdit("" if self._keeps_chart_name else clean_title_note(self._config.get(key)))
+        field.setValidator(_MaxCharsValidator(self.SONG_NAME_MAX, field))
+        field.setPlaceholderText("The chart keeps its own" if self._keeps_chart_name else "Empty: found as usual")
+        field.setEnabled(not self._keeps_chart_name)
+        return field
 
     def _build_song_section(self):
         card = SettingsCard("This Song")
+        for_a_chart = ("Not for an UltraStar txt: the new chart keeps the artist and the title of the "
+                       "chart it is made from. Correct them in that file.")
+        self._song_artist = self._song_name_field("song_artist")
+        card.add_row("Artist", self._song_artist, for_a_chart if self._keeps_chart_name else (
+            "The artist of this song, for when the tags or the name of the file or the title of the "
+            "video have it wrong. It stays exactly as typed: in the chart (#ARTIST), the song folder and "
+            "the file names. The lyrics are searched by it, and the song is looked up by it in the song "
+            "database (MusicBrainz) for the year, the genres and the cover (no lookup with \"Tags only, "
+            "no lookup\" under Song Name From). Empty: the artist is found as usual, also when only the "
+            "title is typed."),
+                     reset_callback=lambda: self._song_artist.setText(_DEFAULTS["song_artist"]))
+        self._song_title = self._song_name_field("song_title")
+        card.add_row("Title", self._song_title, for_a_chart if self._keeps_chart_name else (
+            "The title of this song, as the artist above: it stays exactly as typed (#TITLE), without a "
+            "\"(Live)\" or the mark of a cover added to it, and the song and its lyrics are looked up by "
+            "it. The Title Note below is still put after it. Empty: the title is found as usual, also when "
+            "only the artist is typed."),
+                     reset_callback=lambda: self._song_title.setText(_DEFAULTS["song_title"]))
         tooltip = (
             "Text added after the title of this song, with one space between: in the name of "
             "its song folder, the names of the files in it and the chart's #TITLE. So the same "
@@ -815,9 +864,8 @@ class ConversionSettingsForm(QWidget):
             "is used in the place of the one of the repository. "
             "Not asked while Lyrics Lookup is off."
         )
-        sources_folder = QLabel(str(lyrics_sources_folder()))
-        sources_folder.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        sources_folder.setToolTip(sources_tooltip)
+        sources_folder = _PathLabel(str(lyrics_sources_folder()))
+        sources_folder.setToolTip(f"{lyrics_sources_folder()}\n{sources_tooltip}")
         sources_open = QPushButton("Open Folder")
         sources_open.setToolTip("Open the folder of your lyrics sources (it is made when it is missing).")
         sources_open.clicked.connect(self._open_lyrics_sources_folder)
@@ -2309,7 +2357,11 @@ class ConversionSettingsForm(QWidget):
             # (the lyrics of one song: only its own settings have the field)
             "lyrics_text": (self._lyrics_text.toPlainText().strip() if self._lyrics_text is not None
                             else self._config.get("lyrics_text") or ""),
-            # (the note after the title of one song: only its own settings have the field)
+            # (artist, title and the note after it of one song: only its own settings have the fields)
+            "song_artist": (clean_title_note(self._song_artist.text()) if self._song_artist is not None
+                            else self._config.get("song_artist") or ""),
+            "song_title": (clean_title_note(self._song_title.text()) if self._song_title is not None
+                           else self._config.get("song_title") or ""),
             "title_note": (clean_title_note(self._title_note.text()) if self._title_note is not None
                            else self._config.get("title_note") or ""),
             "whisper_model": self._whisper_model.currentText(),

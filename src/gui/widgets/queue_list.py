@@ -63,7 +63,9 @@ class QueueItemWidget(QWidget):
         super().__init__(parent)
         self._item_id = item.id
         self._output_folder = ""
-        # Two-line tooltip: full title on line 1, source URL/path on line 2
+        # Two-line tooltip: full title on line 1, source URL/path on line 2 (before them
+        # the name of a song whose artist or title is typed)
+        self._shown_title = item.shown_title
         self._tooltip_title = item.title
         self._tooltip_source = item.input_source
         self._update_item_tooltip()
@@ -87,7 +89,7 @@ class QueueItemWidget(QWidget):
 
         # Title — must shrink so gear+remove buttons stay visible
         self._full_title = item.title
-        self._title = _ElidingLabel(item.title)
+        self._title = _ElidingLabel(self._shown_title)
         self._title.setStyleSheet(
             "font-size: 12px; color: #f0dfc0; background: transparent;"
         )
@@ -250,11 +252,19 @@ class QueueItemWidget(QWidget):
         return self._item_id
 
     def _update_item_tooltip(self):
-        """Build a two-line tooltip: full title + source URL/path."""
-        lines = [self._tooltip_title]
+        """Build a two-line tooltip: full title + source URL/path (a line more with a
+        typed name)."""
+        lines = [self._shown_title] if self._shown_title != self._tooltip_title else []
+        lines.append(self._tooltip_title)
         if self._tooltip_source and self._tooltip_source != self._tooltip_title:
             lines.append(self._tooltip_source)
         self.setToolTip("\n".join(lines))
+
+    def set_shown_title(self, title: str):
+        """Show the song under ``title`` (see QueueItem.shown_title)."""
+        self._shown_title = title
+        self._title.set_full_text(title)
+        self._update_item_tooltip()
 
     def update_status(self, status: str):
         """Update the visual status of this item."""
@@ -430,6 +440,7 @@ class _ElidingLabel(QLabel):
 
     def set_full_text(self, text: str):
         self._full_text = text
+        self.setText(text)
         self.update()
 
     def paintEvent(self, event):
@@ -547,6 +558,12 @@ class QueueListWidget(QWidget):
         widget = self._item_widgets.get(item_id)
         if widget:
             widget.set_has_overrides(has_overrides)
+
+    def set_shown_title(self, item_id: str, title: str):
+        """Show a queue item under ``title`` (see QueueItem.shown_title)."""
+        widget = self._item_widgets.get(item_id)
+        if widget:
+            widget.set_shown_title(title)
 
     def set_result_info(self, item_id: str, info: dict):
         """Show conversion result info on a completed queue item."""

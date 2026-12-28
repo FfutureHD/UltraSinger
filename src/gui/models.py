@@ -5,6 +5,10 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass, field
 
+from modules.given_name import GivenName
+
+from .config import clean_title_note
+
 
 @dataclass
 class LLMProvider:
@@ -68,3 +72,18 @@ class QueueItem:
     #   failures: int          — how many steps failed while the conversion went on
     #   failure_lines: list    — one "step: error -> used instead" line each
     #   output_folder: str     — path to the song output folder
+
+    @property
+    def keeps_chart_name(self) -> bool:
+        """Whether the song is an UltraStar txt: it keeps the artist and title of
+        its chart, so the typed ones (``song_artist``, ``song_title``) do not apply."""
+        return self.input_source.lower().endswith(".txt")
+
+    @property
+    def shown_title(self) -> str:
+        """The name of the song in the queue list: its title, or with the artist
+        and title that are typed in its settings."""
+        if self.keeps_chart_name:
+            return self.title
+        return GivenName(clean_title_note(self.settings_overrides.get("song_artist")),
+                         clean_title_note(self.settings_overrides.get("song_title"))).in_name(self.title)

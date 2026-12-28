@@ -744,6 +744,7 @@ class MainWindow(QMainWindow):
                 resolved_config=resolved,
                 llm_providers=providers,
                 title=item.title,
+                keeps_chart_name=item.keeps_chart_name,
                 parent=self,
             ).exec()
             return
@@ -756,6 +757,7 @@ class MainWindow(QMainWindow):
             overrides=item.settings_overrides,
             llm_providers=providers,
             title=item.title,
+            keeps_chart_name=item.keeps_chart_name,
             parent=self,
         )
 
@@ -765,6 +767,8 @@ class MainWindow(QMainWindow):
             # Visual indicator: mark items with overrides
             has_overrides = bool(item.settings_overrides)
             self._sidebar.queue_list.set_has_overrides(item_id, has_overrides)
+            # Artist and title as typed: the list shows them at once
+            self._sidebar.queue_list.set_shown_title(item_id, item.shown_title)
             logger.info(
                 "Per-song overrides for '%s': %d keys",
                 item.title, len(item.settings_overrides),

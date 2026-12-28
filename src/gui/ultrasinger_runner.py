@@ -557,6 +557,9 @@ class UltraSingerRunner(QObject):
                 logger.warning("Own lyrics not written: %s", exc)
                 lyrics_path = own_lyrics_path(lyrics_text)
             args.extend(["--lyrics_file", str(lyrics_path)])
+        # The song's artist and title as typed (per-song settings)
+        for key in ("song_artist", "song_title"):
+            args.extend(gui_args({key: clean_title_note(config.get(key))}, f"--{key}"))
         # The note after the song's title (per-song setting): folder name and #TITLE only
         args.extend(gui_args({"title_note": clean_title_note(config.get("title_note"))}, "--title_note"))
         for flag in ("--disable_reference_lyrics", "--disable_synced_lyrics_check"):

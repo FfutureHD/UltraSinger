@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 
 from modules.given_name import GivenName
 
-from .config import clean_title_note
+from .config import clean_song_name
 
 
 @dataclass
@@ -85,5 +85,5 @@ class QueueItem:
         and title that are typed in its settings."""
         if self.keeps_chart_name:
             return self.title
-        return GivenName(clean_title_note(self.settings_overrides.get("song_artist")),
-                         clean_title_note(self.settings_overrides.get("song_title"))).in_name(self.title)
+        return GivenName(clean_song_name(self.settings_overrides.get("song_artist")),
+                         clean_song_name(self.settings_overrides.get("song_title"))).in_name(self.title)

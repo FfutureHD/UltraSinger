@@ -10,8 +10,9 @@ from __future__ import annotations
 import logging
 
 from PySide6.QtCore import QLocale, Qt, QUrl, Signal
-from PySide6.QtGui import QDesktopServices, QDoubleValidator, QIntValidator, QValidator
+from PySide6.QtGui import QDesktopServices, QDoubleValidator, QIntValidator, QKeySequence, QValidator
 from PySide6.QtWidgets import (
+    QApplication,
     QButtonGroup,
     QComboBox,
     QDoubleSpinBox,
@@ -19,6 +20,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMenu,
     QPlainTextEdit,
     QPushButton,
     QRadioButton,
@@ -32,7 +34,7 @@ import importlib.metadata
 from pathlib import Path
 
 from .config import (
-    _DEFAULTS, clean_title_note, limit_setting, octave_consistency_choice, remote_stt_provider_choice,
+    _DEFAULTS, clean_song_name, clean_title_note, limit_setting, octave_consistency_choice, remote_stt_provider_choice,
 )
 from .models import LLMProvider
 from .own_lyrics import lyrics_sources_folder, read_lyrics_text
@@ -235,8 +237,8 @@ class _MaxCharsValidator(QValidator):
 
 
 class _PathLabel(QLabel):
-    """A path that can be selected. Where there is no room for all of it, its middle is
-    left out: a long path does not make the form wider than its window."""
+    """A path that can be copied. Where there is no room for all of it, its middle is left
+    out: a long path does not make the form wider than its window. It is copied whole."""
 
     def __init__(self, path: str, parent=None):
         super().__init__(path, parent)
@@ -248,6 +250,21 @@ class _PathLabel(QLabel):
         super().resizeEvent(event)
         self.setText(self.fontMetrics().elidedText(
             self._path, Qt.TextElideMode.ElideMiddle, self.contentsRect().width()))
+
+    def _copy(self):
+        whole = self.text() == self._path
+        QApplication.clipboard().setText(self.selectedText() if whole and self.hasSelectedText() else self._path)
+
+    def keyPressEvent(self, event):
+        if event.matches(QKeySequence.StandardKey.Copy):
+            self._copy()
+        else:
+            super().keyPressEvent(event)
+
+    def contextMenuEvent(self, event):
+        menu = QMenu(self)
+        menu.addAction("Copy", self._copy)
+        menu.exec(event.globalPos())
 
 
 class ConversionSettingsForm(QWidget):
@@ -301,7 +318,7 @@ class ConversionSettingsForm(QWidget):
 
     def _song_name_field(self, key: str) -> QLineEdit:
         """The field of the song's artist or title, switched off for an UltraStar txt."""
-        field = QLineEdit("" if self._keeps_chart_name else clean_title_note(self._config.get(key)))
+        field = QLineEdit("" if self._keeps_chart_name else clean_song_name(self._config.get(key)))
         field.setValidator(_MaxCharsValidator(self.SONG_NAME_MAX, field))
         field.setPlaceholderText("The chart keeps its own" if self._keeps_chart_name else "Empty: found as usual")
         field.setEnabled(not self._keeps_chart_name)
@@ -314,8 +331,8 @@ class ConversionSettingsForm(QWidget):
         self._song_artist = self._song_name_field("song_artist")
         card.add_row("Artist", self._song_artist, for_a_chart if self._keeps_chart_name else (
             "The artist of this song, for when the tags or the name of the file or the title of the "
-            "video have it wrong. It stays exactly as typed: in the chart (#ARTIST), the song folder and "
-            "the file names. The lyrics are searched by it, and the song is looked up by it in the song "
+            "video have it wrong. It stays exactly as typed in the chart (#ARTIST); the song folder and "
+            "the file names have it as far as a file name can hold it. The lyrics are searched by it, and the song is looked up by it in the song "
             "database (MusicBrainz) for the year, the genres and the cover (no lookup with \"Tags only, "
             "no lookup\" under Song Name From). Empty: the artist is found as usual, also when only the "
             "title is typed."),
@@ -802,7 +819,8 @@ class ConversionSettingsForm(QWidget):
                      "takes the picture in the file, except with 'File name only'; with a video link "
                      "and no readable picture, the video's thumbnail (which comes first for a live recording or "
                      "a cover). A video link names the song by its video (by the file, when the "
-                     "video's details cannot be read).",
+                     "video's details cannot be read). An artist or a title typed in the settings of a song "
+                     "comes before all of these; with one, 'Tags only' also means no lookup for a video link.",
                      reset_callback=lambda: self._set_metadata_source(_DEFAULTS["metadata_source"]))
 
         # Lyrics lookup
@@ -2358,9 +2376,9 @@ class ConversionSettingsForm(QWidget):
             "lyrics_text": (self._lyrics_text.toPlainText().strip() if self._lyrics_text is not None
                             else self._config.get("lyrics_text") or ""),
             # (artist, title and the note after it of one song: only its own settings have the fields)
-            "song_artist": (clean_title_note(self._song_artist.text()) if self._song_artist is not None
+            "song_artist": (clean_song_name(self._song_artist.text()) if self._song_artist is not None
                             else self._config.get("song_artist") or ""),
-            "song_title": (clean_title_note(self._song_title.text()) if self._song_title is not None
+            "song_title": (clean_song_name(self._song_title.text()) if self._song_title is not None
                            else self._config.get("song_title") or ""),
             "title_note": (clean_title_note(self._title_note.text()) if self._title_note is not None
                            else self._config.get("title_note") or ""),

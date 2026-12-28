@@ -15,11 +15,12 @@ from PIL import Image
 
 import src.UltraSinger as us
 from modules import song_name_memory
-from modules.Audio import streaming_platform, video_platform
+from modules.Audio import video_platform
+from modules.Audio.video_platform import video_title_from_info
 from modules.errors import UsageError
 from modules.given_name import GivenName
 from modules.musicbrainz_client import SongInfo
-from modules.ProcessData import MediaInfo
+from modules.ProcessData import MediaInfo, ProcessData
 
 ARTIST, TITLE = ["--song_artist", "Some Artist"], ["--song_title", "Some Title"]
 NAME = [*ARTIST, *TITLE]
@@ -112,16 +113,15 @@ class _Lookups(list):
     """The searches of the song database (title, artist), which knows ``found`` for every search or by
     (title, artist). A busy one is waited for as usual, for the year, the genres and the cover."""
 
-    def __init__(self, monkeypatch, found, in_deezer=False):
+    def __init__(self, monkeypatch, found):
         super().__init__()
 
         def search(title, artist, fallback=False, **kwargs):
-            assert not fallback or in_deezer
+            assert not fallback
             self.append((title, artist))
             song = found.get((title, artist)) if isinstance(found, dict) else found
             return song if song is not None else SongInfo(title=title, artist=artist or "Unknown Artist")
-        for module in (us, video_platform):
-            monkeypatch.setattr(module, "search_musicbrainz", search)
+        monkeypatch.setattr(us, "search_musicbrainz", search)
 
 
 class _FileInput:
@@ -220,6 +220,26 @@ class TestLocalFile(_FileInput):
         assert lookups == []
         assert self.basename == "Some Artist - Some Title"
 
+    @pytest.mark.parametrize("source", ["auto", "tags"])
+    @pytest.mark.parametrize("argv", [ARTIST, TITLE])
+    def test_a_file_name_with_a_long_dash(self, tmp_path, monkeypatch, argv, source):
+        self._infos(tmp_path, monkeypatch, {}, None, *argv, "--metadata_source", source,
+                    name="Some Artist \u2013 Some Title.mp3")
+        assert self.basename == "Some Artist - Some Title"
+
+    def test_another_song_found(self, tmp_path, monkeypatch):
+        """The song of the tags the other way round: as nothing found, so the file name is asked for."""
+        crossed = SongInfo(title="Some Artist", artist="Tag Title", year="1999", cover_url="https://covers/1", found=True)
+        media_info, lookups = self._infos(tmp_path / "1", monkeypatch, TAGS, crossed, *ARTIST, name="some_file.mp3")
+        assert self._name(media_info) == ("Some Artist", "Tag Title", "2013", "Rock")
+        assert media_info.cover_url is None and self.cover.exists()  # (the picture in the file)
+        _, lookups = self._infos(tmp_path / "2", monkeypatch, TAGS, {("Tag Title", "Some Artist"): crossed}, *ARTIST)
+        assert lookups == [("Tag Title", "Some Artist"), ("File Title", "Some Artist")]
+        # (a title alone, of which the song database finds a part)
+        part = SongInfo(title="Some", artist="Title", year="1999", found=True)
+        media_info, _ = self._infos(tmp_path / "3", monkeypatch, {}, part, *TITLE, name="Track 07.mp3")
+        assert self._name(media_info) == ("Unknown Artist", "Some Title", None, None)
+
     def test_the_marks_of_the_file(self, tmp_path, monkeypatch):
         """A title that is given has none; one that is found has them, also from a name the wrong way round."""
         name = "Some Title - Some Artist (Live).mp3"
@@ -259,15 +279,19 @@ class TestTheNameOfTheBenchmark(_FileInput):
 class TestFileOfAVideo(_FileInput):
     """--video_url: the file that the GUI's browser downloaded."""
 
-    VIDEO = {"artist": "Some Channel", "title": "Some Title", "video_title": "Some Title", "video_id": "Site:abc"}
+    def _infos(self, tmp_path, monkeypatch, tags, found, *argv, video_title="Some Title", **infos):
+        given = us._given_name(us.init_settings(["-i", "test.mp3", *argv]))
+        artist, title, _, _ = video_title_from_info({"title": video_title, "channel": "Some Channel"}, given=given)
+        return super()._infos(tmp_path, monkeypatch, tags, found, *argv, "--video_url", LINK, artist=artist, title=title,
+                              video_title=video_title, video_id="Site:abc", **infos)
 
     def test_the_other_one_from_the_video(self, tmp_path, monkeypatch):
-        media_info, lookups = self._infos(tmp_path / "1", monkeypatch, TAGS, None, *ARTIST, "--video_url", LINK, **self.VIDEO)
+        media_info, lookups = self._infos(tmp_path / "1", monkeypatch, TAGS, None, *ARTIST)
         assert lookups == [("Some Title", "Some Artist")]
         assert self._name(media_info) == ("Some Artist", "Some Title", None, None)  # (the tags are not read)
         for source, looked_up in (("musicbrainz", [("Some Title", "Some Artist")]), ("tags", [])):
-            _, lookups = self._infos(tmp_path / source, monkeypatch, TAGS, FOUND, *ARTIST, "--video_url", LINK,
-                                     "--metadata_source", source, **self.VIDEO)
+            _, lookups = self._infos(tmp_path / source, monkeypatch, TAGS, FOUND, *ARTIST,
+                                     "--metadata_source", source)
             assert lookups == looked_up
 
     def test_the_names_of_the_video_are_left_alone(self, tmp_path, monkeypatch):
@@ -275,10 +299,25 @@ class TestFileOfAVideo(_FileInput):
         song_name_memory.remember("Site:abc", SongInfo(title="Remembered", artist="Somebody", found=True))
         silent = SongInfo(title="Some Title", artist="Some Artist", unanswered=True)
         for number, found in enumerate((silent, FOUND, None)):
-            self._infos(tmp_path / str(number), monkeypatch, TAGS, found, *NAME, "--video_url", LINK, **self.VIDEO)
+            self._infos(tmp_path / str(number), monkeypatch, TAGS, found, *NAME)
             assert self.basename == "Some Artist - Some Title"
         assert song_name_memory.remembered("Site:abc").title == "Remembered"
         assert song_name_memory._entries("Site:abc")[1] is None
+
+    def test_another_song_found(self, tmp_path, monkeypatch):
+        crossed = SongInfo(title="Some Artist", artist="Some Title", year="1999", cover_url="https://covers/1", found=True)
+        media_info, _ = self._infos(tmp_path, monkeypatch, TAGS, crossed, *ARTIST)
+        assert self._name(media_info) == ("Some Artist", "Some Title", None, None) and media_info.cover_url is None
+
+    def test_the_conversion_splits_the_title_of_the_video(self, tmp_path, monkeypatch):
+        (source := tmp_path / "test.mp3").write_bytes(b"ID3")
+        us.init_settings(["-i", str(source), "--video_url", LINK, *TITLE])
+        monkeypatch.setattr(video_platform, "get_video_info",
+                            lambda *args: {"title": "Some Artist \u2013 Some Title (Official Video)", "channel": "Some Channel"})
+        infos = MagicMock(return_value=("b", "f", "a", MediaInfo(title="Title", artist="Artist")))
+        monkeypatch.setattr(us, "infos_from_audio_video_input_file", infos)
+        us.InitProcessData(us.settings)
+        assert infos.call_args.args[1:3] == ("Some Artist", "Some Title")
 
     @pytest.mark.parametrize("video_title, expected", [
         ("Some Channel - Some Title", "database"),
@@ -289,62 +328,12 @@ class TestFileOfAVideo(_FileInput):
         monkeypatch.setattr("modules.Audio.video_platform.download_thumbnail", lambda *args, **kwargs: "https://thumbnail")
         found = SongInfo(title="Some Title", artist="Some Artist", found=True, cover_url="https://covers/1",
                          cover_image_data=_image("blue"))
-        media_info, _ = self._infos(tmp_path, monkeypatch, {}, found, *NAME, "--video_url", LINK, artist="Some Channel",
-                                    title="Some Title", video_title=video_title)
+        media_info, _ = self._infos(tmp_path, monkeypatch, {}, found, *NAME, video_title=video_title)
         assert self.basename == "Some Artist - Some Title"  # (without the mark)
         assert media_info.cover_url == {"database": "https://covers/1", "thumbnail": "https://thumbnail"}[expected]
 
 
 class TestLink:
-    INFO = {"title": "Some Title - Some Artist (Live)", "channel": "Some Channel", "id": "abc", "extractor_key": "Site",
-            "duration": 180, "thumbnail": "https://thumbnail"}
-
-    def _download(self, tmp_path, monkeypatch, found, given, info=None):
-        lookups = _Lookups(monkeypatch, found)
-
-        def download(url, basename, folder, *args):
-            path = Path(folder, f"{basename}.mp4")
-            path.write_bytes(b"")
-            return str(path)
-        monkeypatch.setattr(video_platform, "get_video_info", lambda *args: dict(info or self.INFO))
-        monkeypatch.setattr(video_platform, "__download_video_with_audio", download)
-        monkeypatch.setattr(video_platform, "separate_audio_video", lambda *args, **kwargs: ("a.mp3", "v.mp4", "mp3", "mp4"))
-        monkeypatch.setattr(video_platform, "__download_thumbnail", lambda *args, **kwargs: "https://thumbnail")
-        monkeypatch.setattr(video_platform, "save_image", lambda *args: None)
-        tmp_path.mkdir(parents=True, exist_ok=True)
-        basename, _, _, media_info = video_platform.download_from_video_platform(LINK, str(tmp_path), given=given)
-        return basename, media_info, lookups
-
-    def test_looked_up_and_named_as_given(self, tmp_path, monkeypatch):
-        song_name_memory.remember("Site:abc", SongInfo(title="Remembered", artist="Somebody", found=True))
-        found = SongInfo(title="Paper Boats", artist="Mira Quill", year="2001", genres="Pop", found=True,
-                         cover_url="https://covers/1", cover_image_data=b"image")
-        given = GivenName("Mira Quil", "paper boats")
-        basename, media_info, lookups = self._download(tmp_path, monkeypatch, found, given)
-        assert lookups == [("paper boats", "Mira Quil")]
-        assert basename == "Mira Quil - paper boats"
-        assert (media_info.year, media_info.genre) == ("2001", "Pop")
-        assert media_info.cover_url == "https://thumbnail"  # (a live recording, by the video's own title)
-        _, media_info, _ = self._download(tmp_path, monkeypatch, found, given, {**self.INFO, "title": "Mira Quill - Paper Boats"})
-        assert media_info.cover_url == "https://covers/1"
-        assert song_name_memory.remembered("Site:abc").title == "Remembered"
-
-    def test_one_alone(self, tmp_path, monkeypatch):
-        """A video title "Title - Artist", put right by the one that is given; the title that is not given
-        has the marks of the video."""
-        for number, (given, name) in enumerate(((GivenName(artist="Some Artist"), "Some Artist - Some Title (Live)"),
-                                                (GivenName(title="Some Title"), "Some Artist - Some Title"))):
-            basename, _, lookups = self._download(tmp_path / str(number), monkeypatch, None, given)
-            assert len(lookups) == 1
-            assert basename == name
-
-    def test_no_lookup_with_the_tags_only(self, tmp_path, monkeypatch):
-        basename, media_info, lookups = self._download(
-            tmp_path, monkeypatch, FOUND, GivenName(artist="Some Artist", lookup=False))
-        assert lookups == []
-        assert basename == "Some Artist - Some Title (Live)"
-        assert media_info.cover_url == "https://thumbnail"
-
     @pytest.mark.parametrize("link, function", [(LINK, "download_from_video_platform"),
                                                 ("https://www.deezer.com/track/9", "download_from_streaming_link")])
     def test_the_conversion_hands_it_over(self, monkeypatch, link, function):
@@ -355,38 +344,12 @@ class TestLink:
         assert download.call_args.kwargs["given"] == GivenName("Some Artist", "Some Title", "1999")
 
 
-class TestDeezerTrack:
-    """The link names the song, and so its video, year and cover; what is given only names the chart."""
-
-    TRACK = streaming_platform.DeezerTrack(id=9, title="Paper Boats (2011 Remaster)", title_short="Paper Boats",
-                                           artist="Mira Quill", duration=180.0, isrc="XX1234567890",
-                                           release_date="2011-01-01", cover_url="")
-
-    def _song(self, monkeypatch, given):
-        asked = []
-        monkeypatch.setattr(streaming_platform, "song_info_by_isrc", lambda isrc, length: asked.append(isrc))
-        lookups = _Lookups(monkeypatch, SongInfo(title="Found", artist="Found", year="1999", found=True),
-                           in_deezer=True)
-        song = streaming_platform.song_of_track(self.TRACK, given)
-        return (song.artist, song.title, song.year), asked, lookups
-
-    def test_named_as_given(self, monkeypatch):
-        assert self._song(monkeypatch, GivenName(title="Paper Boats (Acoustic)")) == (
-            ("Mira Quill", "Paper Boats (Acoustic)", "1999"), ["XX1234567890"], [("Paper Boats (Acoustic)", "Mira Quill")])
-        assert self._song(monkeypatch, GivenName())[0] == ("Mira Quill", "Paper Boats", "1999")
-
-    def test_no_lookup_with_the_tags_only(self, monkeypatch):
-        assert self._song(monkeypatch, GivenName(artist="M. Quill", lookup=False)) == (
-            ("M. Quill", "Paper Boats", "2011"), [], [])
-
-    def test_the_video_is_that_of_the_track(self, monkeypatch):
-        seen = []
-        monkeypatch.setattr(streaming_platform, "get_deezer_track", lambda track_id: self.TRACK)
-        monkeypatch.setattr(streaming_platform, "song_of_track", lambda track, given: SongInfo(title="T", artist=given.artist))
-        monkeypatch.setattr(streaming_platform, "matching_videos",
-                            lambda track, *args: seen.append(track) or iter([(LINK, {})]))
-        monkeypatch.setattr(streaming_platform, "download_from_video_platform",
-                            lambda *args, **kwargs: kwargs["song_info"].artist)
-        assert streaming_platform.download_from_streaming_link(
-            "https://www.deezer.com/track/9", "out", given=GivenName("M. Quill")) == "M. Quill"
-        assert seen == [self.TRACK]
+class TestInfoFile:
+    def test_the_name_as_given_is_in_the_info_file(self, tmp_path):
+        def info(*argv):
+            settings = us.init_settings(["-i", "test.mp3", *argv])
+            us._write_settings_info_file(ProcessData(output_folder_path=str(tmp_path)), settings, None, None)
+            return (tmp_path / "ultrasinger_parameter.info").read_text(encoding="utf-8")
+        assert "Artist as given:          Some Artist" in (text := info(*ARTIST)) and "Title as given" not in text
+        assert "Title as given:           Some Title" in info(*TITLE)
+        assert "as given" not in info()

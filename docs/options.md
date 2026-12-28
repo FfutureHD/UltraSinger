@@ -61,14 +61,14 @@ Links with or without `www.` and a language (`deezer.com/en/track/<id>`) and sho
 
 When the tags and the file name are both wrong (swapped, a channel as the artist), or a video names its song in its own way, give the right artist and title. They work for a local file, a video link, a Deezer track link and a file with `--video_url`.
 
-- **They stay exactly as given**, a typing mistake too: in the song folder, the file names, `#ARTIST` and `#TITLE`, and the lyrics are searched by them. No `(Live)` and no cover mark is added to a title that is given; a [title note](#title-note) still is.
-- **The song is looked up by them** in the song database, for the year, the genres and the cover. When nothing is found, a local file has the year and genre of its tags and the picture in it. For a live recording or a cover, by the title of its video, the video's thumbnail still comes first. A Deezer link keeps the year and the cover of its track.
-- **One of the two is enough:** the other one is found as usual, by a lookup with the one given and what the tags, the file name or the video have for the other. When they have the two the wrong way round (`Title - Artist`), the one given puts that right.
+- **They stay exactly as given**, a typing mistake too: in the chart (`#ARTIST` and `#TITLE`), and the lyrics are searched by them. The song folder and the file names have them as far as a file name can hold them (`AC/DX` becomes `AC-DX`, and a long name is shortened). No `(Live)` and no cover mark is added to a title that is given; a [title note](#title-note) still is.
+- **The song is looked up by them** in the song database, for the year, the genres and the cover. When nothing is found, a local file has the year and genre of its tags and the picture in it (not with `--metadata_source musicbrainz` or `--video_url`, which leave the tags out). For a live recording or a cover, by the title of its video, the video's thumbnail still comes first. A Deezer link keeps the cover of its track and the video that matches it; its year and genres are those of the recording (by its ISRC), and only what is missing there is looked up by the name given.
+- **One of the two is enough:** the other one is found as usual, by a lookup with the one given and what the tags, the file name or the video have for the other. When they have the two the wrong way round (`Title - Artist`), the one given puts that right. For a song called like its artist, give both when its tags name a channel as the artist: they look the same as swapped ones.
 - `--song_year` and `--song_genre` are taken instead of the year and the genres found; `""` says that the song has none. They need an artist or a title given.
 - With `--metadata_source tags` there is no lookup, also not for a link.
 - An UltraStar txt keeps the name of its chart: with one as the input, these options end the conversion with an error.
 
-**In the GUI:** the settings of a song in the queue (the gear on its row) have the fields **Artist** and **Title** at the top; empty means as usual. The queue list shows the typed name at once, and the old one when you hover over the song. The two belong to that song only, and a saved queue file keeps them. For an UltraStar txt they are switched off.
+**In the GUI:** the settings of a song in the queue (the gear on its row) have the fields **Artist** and **Title** at the top; empty means as usual. The queue list shows the typed name at once, and the old one when you hover over the song. The two belong to that song only, and a saved queue file keeps them. For an UltraStar txt they are switched off. The settings info file has the lines `Artist as given:` and `Title as given:`.
 
 ### UltraStar (re-pitch)
 

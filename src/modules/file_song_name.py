@@ -57,23 +57,35 @@ def _tagged(tags: dict) -> tuple[str, str]:
     return _said(_without_additions(tags.get("artist") or "")), _said(_without_additions(tags.get("title") or ""))
 
 
+def title_without_artist(title: str, artist: str) -> str:
+    """A title that says the ``artist`` again ("Artist - Title", "Title -
+    Artist") without it. Only when nothing but a release is left of it
+    (_RELEASE_RE: "Artist - 2015 Remaster") it is a song called like its
+    artist, and keeps the name."""
+    said, parts = _said(artist), _DASH_RE.split(title)
+    again = [part for part in parts if said and _said(strip_title_additions(part)) == said]
+    if not again:
+        return title
+    others = [part for part in parts if part not in again]
+    return " - ".join(again[:1] + others if all(_RELEASE_RE.match(_UPLOAD_END_RE.sub("", part)) for part in others) else others)
+
+
+def is_after_title(part: str) -> bool:
+    """Whether the ``part`` of a name after a dash goes on with the title
+    before it ("Part 2", "Live at Some Place", "2015 Remaster"): then it is no
+    title itself (as "1979" and "Radio" are)."""
+    return bool(_RELEASE_RE.match(part)) or title_without_part(f"x {part}") == "x" and not part.strip().isdigit()
+
+
 def song_tags(tags: dict) -> dict:
     """The tags of a file (``read_media_metadata``) that are not blank, on one
     line and without control characters, as a title note: they go into names
     and the chart. The title that a CD ripper gives a track it does not know
-    ("Track 13") is none, and one that says the artist again ("Artist -
-    Title", "Title - Artist") goes without. Only when nothing but a release
-    is left of it (_RELEASE_RE: "Artist - 2015 Remaster") it is a song called
-    like its artist, and keeps the name."""
+    ("Track 13") is none, and one that says the artist again goes without
+    (see title_without_artist)."""
     tags = {key: clean_title_note(value) for key, value in tags.items()}
-    title, artist = tags.get("title", ""), _said(tags.get("artist", ""))
-    parts = _DASH_RE.split(title)
-    again = [part for part in parts if artist and _said(strip_title_additions(part)) == artist]
-    others = [part for part in parts if part not in again]
-    if _RIPPED_RE.fullmatch(title):
-        tags["title"] = ""
-    elif again:
-        tags["title"] = " - ".join(again[:1] + others if all(_RELEASE_RE.match(_UPLOAD_END_RE.sub("", part)) for part in others) else others)
+    title = tags.get("title", "")
+    tags["title"] = "" if _RIPPED_RE.fullmatch(title) else title_without_artist(title, tags.get("artist", ""))
     return {key: value for key, value in tags.items() if value}
 
 

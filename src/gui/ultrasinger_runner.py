@@ -12,7 +12,7 @@ from PySide6.QtCore import QObject, QThread, Signal
 from modules.options import gui_args
 
 from .config import (
-    LIMIT_SETTINGS, clean_title_note, limit_setting, octave_consistency_choice, remote_stt_provider_choice,
+    LIMIT_SETTINGS, clean_song_name, clean_title_note, limit_setting, octave_consistency_choice, remote_stt_provider_choice,
 )
 from .cookie_file import copy_cookie_file, remove_cookie_file
 from .own_lyrics import own_lyrics_path, write_own_lyrics
@@ -559,7 +559,7 @@ class UltraSingerRunner(QObject):
             args.extend(["--lyrics_file", str(lyrics_path)])
         # The song's artist and title as typed (per-song settings)
         for key in ("song_artist", "song_title"):
-            args.extend(gui_args({key: clean_title_note(config.get(key))}, f"--{key}"))
+            args.extend(gui_args({key: clean_song_name(config.get(key))}, f"--{key}"))
         # The note after the song's title (per-song setting): folder name and #TITLE only
         args.extend(gui_args({"title_note": clean_title_note(config.get("title_note"))}, "--title_note"))
         for flag in ("--disable_reference_lyrics", "--disable_synced_lyrics_check"):

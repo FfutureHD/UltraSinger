@@ -32,22 +32,60 @@ def test_a_year_alone_is_no_name():
     (TITLE, ("Paper Boats", "Mira Quill (Live)"), ("Mira Quill", "Paper Boats")),
     # (a song called like its artist is not)
     (ARTIST, ("Mira Quill", "Mira Quill"), ("Mira Quill", "Mira Quill")),
+    # The title of an upload says both: the channel is not the artist
+    (ARTIST, ("Some Records", "Mira Quill \u2013 Paper Boats"), ("Mira Quill", "Paper Boats")),
+    (TITLE, ("Some Records", "Mira Quill - Paper Boats (Official Video)"), ("Mira Quill", "Paper Boats")),
+    (TITLE, ("Mira Quill", "03 - Paper Boats"), ("Mira Quill", "Paper Boats")),
+    (TITLE, ("Mira Quill", "Paper Boats - Part 2"), ("Mira Quill", "Paper Boats")),
 ])
 def test_in_the_place_of_the_source(given, source, expected):
     assert given.instead_of(*source) == expected
 
 
-def test_a_song_found_the_other_way_round():
-    """A lookup by "Mira Quill" and the title "Lantern" also finds the song "Mira Quill" of "Lantern"."""
-    crossed = SongInfo(title="Mira Quill", artist="Lantern", year="1999", found=True)
-    song = ARTIST.right_way_round(crossed, "Mira Quill", "Lantern")
-    assert (song.artist, song.title, song.year) == ("Mira Quill", "Lantern", "1999")
+def test_a_source_that_cannot_have_them_the_wrong_way_round():
+    """The artist is the channel: a title like the artist is that of a song called like its artist."""
+    assert ARTIST.instead_of("Some Records", "Mira Quill", crossed=False) == ("Mira Quill", "Mira Quill")
+    assert TITLE.instead_of("Paper Boats", "Lantern", crossed=False) == ("Paper Boats", "Paper Boats")
+
+
+@pytest.mark.parametrize("name, by_artist, by_title", [
+    ("Mira Quill \u2013 Paper Boats", ("Mira Quill", "Paper Boats"), ("Mira Quill", "Paper Boats")),
+    ("Paper Boats", ("", "Paper Boats"), ("", "Paper Boats")),
+    # A dash without spaces is only one between the two when what is given is before or after it
+    ("Mira Quill-Paper Boats", ("Mira Quill", "Paper Boats"), ("Mira Quill", "Paper Boats")),
+    ("Semi-Final", ("", "Semi-Final"), ("", "Semi-Final")),
+    ("Jay-Q - Lantern", ("Jay-Q", "Lantern"), ("Jay-Q", "Lantern")),
+    # A track number, or a song called like one
+    ("03 - Paper Boats", ("", "Paper Boats"), ("", "Paper Boats")),
+    ("03 - Mira Quill - Paper Boats", ("Mira Quill", "Paper Boats"), ("Mira Quill", "Paper Boats")),
+    ("1999 - Mira Quill", ("1999", "Mira Quill"), ("", "Mira Quill")),
+    ("Mira Quill - 1999", ("Mira Quill", "1999"), ("Mira Quill", "1999")),
+    # What goes on with the title is no title and no artist
+    ("Paper Boats - Live at Some Place", ("", "Paper Boats - Live at Some Place"), ("", "Paper Boats - Live at Some Place")),
+    ("Paper Boats - Acoustic", ("Paper Boats", "Acoustic"), ("", "Paper Boats - Acoustic")),
+    ("Mira Quill - ", ("", "Mira Quill - "), ("", "Mira Quill - ")),
+])
+def test_the_name_of_a_file_or_a_video(name, by_artist, by_title):
+    assert (ARTIST.split(name), TITLE.split(name)) == (by_artist, by_title)
+
+
+def test_another_song_found(capsys):
+    """Its year and cover are not those of the song."""
+    # A lookup by "Mira Quill" and the title "Lantern" also finds the song "Mira Quill" of "Lantern"
+    crossed = SongInfo(title="Mira Quill", artist="Lantern", year="1999", cover_url="https://covers/1", found=True)
+    assert ARTIST.asked_for(crossed, "Mira Quill", "Lantern") == SongInfo(title="Lantern", artist="Mira Quill")
+    assert "another song" in capsys.readouterr().out
     found = SongInfo(title="Lantern (Remastered)", artist="Mira Quill & Friends", found=True)
-    assert ARTIST.right_way_round(found, "Mira Quill", "Lantern") is found
-    # Not without a name given (a video title can be "Title - Artist"), with both, or without an artist
-    assert NOTHING.right_way_round(crossed, "Mira Quill", "Lantern") is crossed
-    assert BOTH.right_way_round(crossed, "Mira Quill", "Lantern") is crossed
-    assert TITLE.right_way_round(crossed, None, "Paper Boats") is crossed
+    assert ARTIST.asked_for(found, "Mira Quill", "Lantern") is found
+    # A title without an artist finds what is only contained in it ("Paper" of "Boats")
+    part = SongInfo(title="Paper", artist="Boats", year="1999", found=True)
+    assert TITLE.asked_for(part, None, "Paper Boats") == SongInfo(title="Paper Boats", artist="Unknown Artist")
+    found = SongInfo(title="Paper Boats (Remastered)", artist="Mira Quill", found=True)
+    assert TITLE.asked_for(found, None, "Paper Boats") is found
+    # Without a name given all is as ever (a video title can be "Title - Artist"), and no answer stays none
+    assert NOTHING.asked_for(crossed, "Mira Quill", "Lantern") is crossed
+    silent = SongInfo(title="Lantern", artist="Mira Quill", unanswered=True)
+    assert ARTIST.asked_for(silent, "Mira Quill", "Lantern") is silent
 
 
 def test_named(capsys):

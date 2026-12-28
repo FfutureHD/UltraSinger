@@ -371,7 +371,8 @@ def get_video_title(url: str, cookiefile: str | None = None,
     return video_title_from_info(get_video_info(url, cookiefile, po_token))
 
 
-def video_title_from_info(info: dict, verbose: bool = True) -> tuple[str, str, str, str]:
+def video_title_from_info(info: dict, verbose: bool = True,
+                          given: GivenName = GivenName()) -> tuple[str, str, str, str]:
     """The title and language of a video from its yt-dlp info (the GUI's
     lyrics badge has that info already).
 
@@ -388,14 +389,23 @@ def video_title_from_info(info: dict, verbose: bool = True) -> tuple[str, str, s
     - Artist" on the artist's own channel, see ``ordered_by_channel``): the
     song database and the name of a song that it does not find both depend
     on it.
+
+    An artist or a title that the user has ``given`` takes the place of the
+    video's, and tells where its title is to be split (see ``given_name``).
     """
     video_title = (info.get("title") or "").strip()
     artist = (info.get("artist") or "").strip()
     track = (info.get("track") or "").strip()
     language = (info.get("language") or "").strip()
     if artist and track:
-        return artist, strip_unmatched_suffixes(track, video_title, verbose), video_title, language
+        track = strip_unmatched_suffixes(track, video_title, verbose)
+        return *given.instead_of(artist, track, crossed=False), video_title, language
     channel = (info.get("channel") or "").strip()
+    if given:
+        artist, title = given.split(video_title)
+        if artist:
+            return *given.instead_of(*ordered_by_channel(artist, title, channel)), video_title, language
+        return *given.instead_of(artist_from_channel(channel), title, crossed=False), video_title, language
     if "-" in video_title:
         parts = video_title.split("-", 1)
         artist, title = ordered_by_channel(parts[0].strip(), parts[1].strip(), channel)
@@ -477,13 +487,12 @@ def find_song(artist: str, title: str, video_title: str,
     as here, ``stop`` and ``fallback``, that the caller has a name for the
     song already: see ``search_musicbrainz``).
 
-    An artist or a title that the user has ``given`` takes the place of the
-    video's in the search, whose answer is then not that of the video (see
+    An artist or a title that the user has ``given`` is in the ``artist`` and
+    ``title`` already: the answer is then not that of the video (see
     ``given_name``). The song is still named as found, with the marks of the
     video: ``GivenName.named`` puts in what is given."""
     if given:
         video_id = ""
-        artist, title = given.instead_of(artist, title)
     named = None
     if on_name is not None:
         def named(song):
@@ -493,7 +502,7 @@ def find_song(artist: str, title: str, video_title: str,
     else:
         song_info = look_up(video_id, title, artist, duration, quiet=quiet, images=images, on_name=named,
                             stop=stop, search=search_musicbrainz, fallback=fallback)
-    song_info = given.right_way_round(song_info, artist, title)
+    song_info = given.asked_for(song_info, artist, title)
     return named_song(song_info, video_title, title, description, verbose=not quiet)
 
 
@@ -773,7 +782,7 @@ def download_from_video_platform(input_url: str, output_folder_path: str, cookie
     names the song that is looked up (see ``find_song``)."""
     if info is None:
         info = get_video_info(input_url, cookiefile, po_token)
-    (artist, title, video_title, yt_language) = video_title_from_info(info)
+    (artist, title, video_title, yt_language) = video_title_from_info(info, given=given)
     description = info.get("description") or ""
 
     # Get additional data for song, with the length of the video (see search_musicbrainz)

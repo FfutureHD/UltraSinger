@@ -398,14 +398,20 @@ def octave_consistency_choice(value) -> str:
 _NOT_IN_A_NOTE = ("Cc", "Cs", "Zl", "Zp")
 
 
-def clean_title_note(value) -> str:
-    """The title note of a song as the conversion gets it (as
-    modules.os_helper.clean_title_note): on one line, without control characters
-    (e.g. NUL, which no command line can hold) and surrounding or repeated spaces."""
+def clean_song_name(value) -> str:
+    """The typed artist or title of a song as the conversion gets it (as
+    modules.os_helper.one_line): on one line, without control characters (e.g. NUL,
+    which no command line can hold) and surrounding spaces, and else as typed."""
     if not isinstance(value, str):
         return ""
-    text = "".join(" " if unicodedata.category(char) in _NOT_IN_A_NOTE else char for char in value)
-    return " ".join(text.split())
+    return "".join(" " if unicodedata.category(char) in _NOT_IN_A_NOTE else char for char in value).strip()
+
+
+def clean_title_note(value) -> str:
+    """The title note of a song as the conversion gets it (as
+    modules.os_helper.clean_title_note): as clean_song_name, and without repeated
+    spaces."""
+    return " ".join(clean_song_name(value).split())
 
 
 # The remote speech-to-text providers (as modules.Speech_Recognition.remote_stt.PROVIDERS)

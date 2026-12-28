@@ -2087,7 +2087,8 @@ def InitProcessData(settings: Settings):
                 from modules.Audio.video_platform import get_video_info, video_title_from_info
                 # The title and the length of the video, from one extraction
                 info = get_video_info(settings.video_url, settings.cookiefile, settings.yt_po_token)
-                yt_artist, yt_title, yt_video_title, yt_language = video_title_from_info(info)
+                yt_artist, yt_title, yt_video_title, yt_language = video_title_from_info(
+                    info, given=_given_name(settings))
                 yt_duration = info.get("duration") or None
                 video_description = info.get("description") or ""
                 video_thumbnail_url = info.get("thumbnail") or None
@@ -2898,8 +2899,9 @@ def infos_from_audio_video_input_file(
     its tags, and is named by each tag of the file otherwise (see
     ``file_song_name``). The song folder and its files are named after what the
     lookup finds. An artist or a title that is given (--song_artist,
-    --song_title) stands in the place of the file's and the video's in all of
-    this, and in the end of that found (see ``given_name``).
+    --song_title) stands in the place of the file's in all of this (in that of
+    the video's already, see ``video_title_from_info``), and in the end of
+    that found (see ``given_name``).
     The lookup gets the length of the audio: ``duration``,
     the length of the --video_url video, or else the length of the file.
     The cover of a live recording is the video's thumbnail (at
@@ -2929,7 +2931,8 @@ def infos_from_audio_video_input_file(
         tag_artist, tag_title = given.instead_of(tags.get("artist"), tagged_title)
         tags = song_tags({**tags, "artist": tag_artist, "title": tag_title})
     # The artist and the title in the file name ("Artist - Title.ext")
-    file_artist, file_title = split_file_name(basename_without_ext, tags)
+    file_artist, file_title = (given.split(basename_without_ext) if given and not tags
+                               else split_file_name(basename_without_ext, tags))
     # Whether the file has a name "Artist - Title": it is looked up when nothing is found by the tags, and
     # kept when nothing is found at all. Tags that the song database does not know often name the channel
     # that uploaded the song, or the file that it was taken from. A name without an artist is not looked up
@@ -2946,8 +2949,6 @@ def infos_from_audio_video_input_file(
     looked_up_by_tags = bool(tags.get("artist") and tags.get("title"))
     if not title:
         artist, title = (tags["artist"], tags["title"]) if looked_up_by_tags else (file_artist, file_title)
-    else:
-        artist, title = given.instead_of(artist, title)
 
     if settings.metadata_source == "tags" and (named_by_file or given):
         # No lookup, and no cover from it
@@ -2958,13 +2959,14 @@ def infos_from_audio_video_input_file(
         # Not looked up again for the video within a day, nor while another UltraSinger
         # looks it up; a name found for it before stands in when there is no answer
         song_info = look_up(video_id, title, artist or None, length, search=search_musicbrainz)
+        song_info = given.asked_for(song_info, artist, title)
         if (looked_up_by_tags and named_by_file_name and not song_info.found and not song_info.unanswered
                 and not same_name((file_artist, file_title), (artist, title))):
             artist, title = file_artist, file_title
             print(f"{ULTRASINGER_HEAD} Nothing found by the tags of the file - searching by its name: "
                   f"{blue_highlighted(artist)} - {blue_highlighted(title)}")
             song_info = look_up(video_id, title, artist, length, search=search_musicbrainz, again=True)
-        song_info = given.right_way_round(song_info, artist, title)
+            song_info = given.asked_for(song_info, artist, title)
         if tags and not song_info.found and not song_info.remembered:
             if named_by_file_name:
                 artist, title, own_titles = file_artist, file_title, list(dict.fromkeys(file_titles))

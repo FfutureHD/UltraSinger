@@ -3,6 +3,7 @@ top of the song's settings, passed to the conversion as --song_artist and
 --song_title only when set, and shown in the queue list at once."""
 
 import os
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
@@ -11,6 +12,8 @@ pytest.importorskip("PySide6.QtWidgets", exc_type=ImportError)
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QPushButton, QScrollArea
 
 from src.gui import queue_file, settings_tab
@@ -74,7 +77,7 @@ class TestTheFields:
         assert [field.text() for field in _fields(dialog._form)] == ["", ""]
         assert _names(dialog.get_overrides()) == {}
         dialog._form._song_artist.setText("  Mira   Quill\n")
-        assert _names(dialog.get_overrides()) == {"song_artist": "Mira Quill"}
+        assert _names(dialog.get_overrides()) == {"song_artist": "Mira   Quill"}  # (as typed)
         again = PerSongSettingsDialog(dict(_DEFAULTS), NAME, [])
         assert again._form._song_title.text() == "Paper Boats"
 
@@ -106,10 +109,15 @@ class TestTheWidthOfTheDialog:
         lambda: PerSongSettingsDialog(dict(_DEFAULTS), {}, []),
         lambda: ReadOnlySettingsDialog(dict(_DEFAULTS), []),
     ])
-    def test_wide_enough_whatever_the_lyrics_folder(self, make, monkeypatch, tmp_path):
+    @pytest.mark.parametrize("styled", [False, True])
+    def test_wide_enough_whatever_the_lyrics_folder(self, make, styled, request, monkeypatch, tmp_path):
         folder = tmp_path / ("a long folder name " * 12)
         monkeypatch.setattr(settings_tab, "lyrics_sources_folder", lambda: folder)
+        if styled:  # (as in the app, where the fields are wider than the plain ones)
+            request.addfinalizer(lambda: _app.setStyleSheet(""))
+            _app.setStyleSheet((Path(settings_tab.__file__).parent / "resources" / "styles.qss").read_text(encoding="utf-8"))
         dialog = make()
+        request.addfinalizer(dialog.close)
         dialog.show()
         _app.processEvents()
         form, scroll = dialog.findChild(ConversionSettingsForm), dialog.findChild(QScrollArea)
@@ -119,7 +127,9 @@ class TestTheWidthOfTheDialog:
         assert form.width() <= scroll.viewport().width()
         label = form.findChild(settings_tab._PathLabel)
         assert "\u2026" in label.text() and str(folder) in label.toolTip()
-        dialog.close()
+        label.setSelection(0, 5)
+        QTest.keyClick(label, Qt.Key.Key_C, Qt.KeyboardModifier.ControlModifier)
+        assert QApplication.clipboard().text() == str(folder)  # (all of it)
 
 
 class TestTheConversion:
@@ -128,8 +138,8 @@ class TestTheConversion:
         for config in ({}, {"song_artist": "  ", "song_title": ""}, {"song_artist": None}):
             args = runner.build_args(config, "test.mp3")
             assert "--song_artist" not in args and "--song_title" not in args
-        args = runner.build_args({"song_artist": "-Mira\0Quill-"}, "test.mp3")
-        assert args[args.index("--song_artist") + 1] == "-Mira Quill-" and "--song_title" not in args
+        args = runner.build_args({"song_artist": "-Mira\0 Quill-"}, "test.mp3")
+        assert args[args.index("--song_artist") + 1] == "-Mira  Quill-" and "--song_title" not in args
         settings = init_settings((args := runner.build_args(NAME, "test.mp3"))[args.index("-i"):])
         assert (settings.song_artist, settings.song_title) == ("Mira Quill", "Paper Boats")
 
@@ -164,6 +174,7 @@ class TestTheQueueList:
         ("Mira Quill \u2013 Song", {"song_title": "Paper Boats"}, "Mira Quill - Paper Boats"),
         ("Paper Boats - Mira Quill", {"song_title": "Paper Boats"}, "Mira Quill - Paper Boats"),
         ("Track 13", {"song_title": "Paper Boats"}, "Paper Boats (Track 13)"),
+        ("Paper boats", {"song_title": "Paper Boats"}, "Paper Boats"),
         ("Song", {"song_artist": " \n", "song_title": None}, "Song"),
     ])
     def test_the_typed_name(self, title, typed, shown):

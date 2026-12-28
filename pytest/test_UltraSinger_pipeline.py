@@ -1536,7 +1536,7 @@ class TestCoverOfSpecialVersion(unittest.TestCase):
         media, download, out = self._swap(thumbnail="")
         self.assertEqual((media.cover_url, media.cover_from_video), ("https://cover.example/c.jpg", False))
         download.assert_called_once()
-        self.assertEqual(download.call_args.kwargs["without"], "the cover from the song database stays")
+        self.assertEqual(download.call_args.kwargs["without"], "the cover the song has stays")
         self.assertNotIn("a special version", out)
 
     def test_run_swaps_the_cover_before_the_chart_is_written(self):

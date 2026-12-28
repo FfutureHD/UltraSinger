@@ -1,5 +1,6 @@
 """UltraSinger uses AI to automatically create UltraStar song files"""
 
+import contextlib
 import copy
 import dataclasses
 import importlib.util
@@ -36,7 +37,7 @@ from modules import os_helper
 # as upstream's code and the tests have them)
 from modules.init_interactive_mode import init_settings_interactive
 from modules.Audio.denoise import denoise_vocal_audio
-from modules.Audio.metadata_reader import read_media_metadata
+from modules.Audio.metadata_reader import read_media_metadata, read_media_pictures
 from modules.Audio.separation import (
     AudioSeparatorModel,
     DemucsModel,
@@ -953,9 +954,9 @@ def _cover_of_special_version(process_data: ProcessData, settings: Settings) -> 
     their text was used without their times (taken for another recording's).
 
     Only with a video (its URL), and once per run: not when the thumbnail
-    was taken or tried already. The cover from the song database stays when
-    the thumbnail cannot be had. With the thumbnail's URL from the video's
-    info, only the image is requested.
+    was taken or tried already. The cover the song has (of the song database,
+    or the picture in the file) stays when the thumbnail cannot be had. With
+    the thumbnail's URL from the video's info, only the image is requested.
     """
     from modules.lrclib_client import other_recording
     media = process_data.media_info
@@ -971,7 +972,7 @@ def _cover_of_special_version(process_data: ProcessData, settings: Settings) -> 
     media.video_thumbnail_tried = True
     thumbnail_url = download_thumbnail(
         media.video_url, process_data.basename, process_data.output_folder_path, settings.cookiefile,
-        settings.yt_po_token, without="the cover from the song database stays",
+        settings.yt_po_token, without="the cover the song has stays",
         thumbnail_url=media.video_thumbnail_url,
     )
     if not thumbnail_url:
@@ -2838,6 +2839,24 @@ def transcribe_audio(process_data: ProcessData, settings: Settings) -> Transcrip
     return transcription_result
 
 
+def _save_file_picture(file_path: str, basename: str, song_folder: str) -> None:
+    """The picture in the file as the cover of the song ``basename`` in
+    ``song_folder``: the first that can be read, the front cover before others.
+    Without one, the song has no cover."""
+    for picture in read_media_pictures(file_path):
+        try:
+            save_image(picture, basename, song_folder)
+        except Exception as e:  # noqa: BLE001 - a picture must never cost the song
+            print(f"{ULTRASINGER_HEAD} {gold_highlighted('Warning:')} a picture in the file could not be "
+                  f"read ({e!r})")
+            # Not left half written: the chart would name it
+            with contextlib.suppress(FileNotFoundError):
+                os.remove(os.path.join(song_folder, basename + " [CO].jpg"))
+            continue
+        print(f"{ULTRASINGER_HEAD} Cover taken from the picture in the file")
+        return
+
+
 def infos_from_audio_video_input_file(
         settings: Settings,
         artist: str | None = None,
@@ -2862,7 +2881,9 @@ def infos_from_audio_video_input_file(
     lookup finds. The lookup gets the length of the audio: ``duration``,
     the length of the --video_url video, or else the length of the file.
     The cover of a live recording is the video's thumbnail (at
-    ``thumbnail_url``, from the video's info), as for a video URL input.
+    ``thumbnail_url``, from the video's info), as for a video URL input. When
+    there is neither a thumbnail nor a cover of the song database, the picture
+    in the file is the cover (not with --metadata_source musicbrainz).
     The lookup is that of ``song_lookup.look_up`` for the --video_url
     video (its key ``video_id``, see ``song_name_memory.video_key``): not
     made again within a day, and a name found for the video before is taken
@@ -2893,13 +2914,13 @@ def infos_from_audio_video_input_file(
         artist, title = (tags["artist"], tags["title"]) if looked_up_by_tags else (file_artist, file_title)
 
     if settings.song_title:
-        # The name as given (--song_artist and the others): no lookup, and no cover
+        # The name as given (--song_artist and the others): no lookup, and no cover from it
         print(f"{ULTRASINGER_HEAD} Song named as given: {blue_highlighted(settings.song_artist)} - "
               f"{blue_highlighted(settings.song_title)}")
         song_info = SongInfo(title=settings.song_title, artist=settings.song_artist,
                              year=settings.song_year, genres=settings.song_genre)
     elif named_by_file and settings.metadata_source == "tags":
-        # No lookup, and no cover
+        # No lookup, and no cover from it
         song_info = with_file_tags(SongInfo(title=title, artist=artist or "Unknown Artist"), tags)
     else:
         from modules.song_lookup import look_up
@@ -2969,6 +2990,8 @@ def infos_from_audio_video_input_file(
     # As for a video URL input: the cover of a live recording or of a cover
     # is the video's thumbnail, the song database's only when there is no
     # thumbnail (without the video's metadata, the file name tells)
+    # "File name only" ignores the picture in the file with its tags
+    use_file_picture = settings.metadata_source != "musicbrainz"
     cover_url, cover_from_video, thumbnail_tried = song_info.cover_url, False, False
     if settings.video_url and any(is_special_version(own, song_info.title, description) for own in checked_titles):
         from modules.Audio.video_platform import download_thumbnail
@@ -2977,6 +3000,7 @@ def infos_from_audio_video_input_file(
             settings.video_url, basename_without_ext, song_folder_output_path, settings.cookiefile,
             settings.yt_po_token,
             without="the cover from the song database is taken instead" if song_info.cover_image_data is not None
+            else "the picture in the file is taken instead, if it has one" if use_file_picture
             else "the song gets no cover",
             thumbnail_url=thumbnail_url,
         )
@@ -2984,6 +3008,8 @@ def infos_from_audio_video_input_file(
             cover_url, cover_from_video = downloaded_url, True
     if song_info.cover_image_data is not None and not cover_from_video:
         save_image(song_info.cover_image_data, basename_without_ext, song_folder_output_path)
+    elif not cover_from_video and use_file_picture:
+        _save_file_picture(settings.input_file_path, basename_without_ext, song_folder_output_path)
 
     return (
         basename_without_ext,

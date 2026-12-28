@@ -5,9 +5,12 @@ keeps such a name, and is named by each tag of the file otherwise."""
 
 from __future__ import annotations
 
+import io
 import re
+from pathlib import Path
 
 import pytest
+from PIL import Image
 
 import src.UltraSinger as us
 from modules.ProcessData import ProcessData
@@ -364,3 +367,78 @@ class TestInfoFile:
     def test_no_line_for_the_default(self, tmp_path):
         us._write_settings_info_file(ProcessData(output_folder_path=str(tmp_path)), us.settings, None, None)
         assert "Metadata source" not in (tmp_path / "ultrasinger_parameter.info").read_text(encoding="utf-8")
+
+
+def _image(color):
+    buffer = io.BytesIO()
+    Image.new("RGB", (8, 8), color).save(buffer, "PNG")
+    return buffer.getvalue()
+
+
+class TestCover:
+    """The picture in the file is the cover when there is no other."""
+
+    RED, BLUE = _image("red"), _image("blue")
+
+    def _cover(self, tmp_path, monkeypatch, found, *argv, pictures=None, thumbnail=None, **infos):
+        """The colour of the saved cover (None without one) and the media info."""
+        tmp_path.mkdir(parents=True, exist_ok=True)
+        source = tmp_path / "File Artist - File Title.mp3"
+        source.write_bytes(b"ID3")
+        us.init_settings(["-i", str(source), "-o", str(tmp_path / "out"), *argv])
+        monkeypatch.setattr(us, "read_media_metadata", lambda path: {})
+        monkeypatch.setattr(us, "read_media_pictures",
+                            lambda path: [self.RED] if pictures is None else list(pictures))
+        monkeypatch.setattr(us, "search_musicbrainz",
+                            lambda title, artist, **kwargs: found or SongInfo(title=title, artist=artist))
+        monkeypatch.setattr(us, "get_duration", lambda path: 180.0)
+        monkeypatch.setattr(us, "is_video_file", lambda path: False)
+        if thumbnail is not None:
+            monkeypatch.setattr("modules.Audio.video_platform.download_thumbnail", thumbnail)
+        basename, folder, _, media_info = us.infos_from_audio_video_input_file(us.settings, **infos)
+        cover = Path(folder, basename + " [CO].jpg")
+        if not cover.exists():
+            return None, media_info
+        with Image.open(cover) as image:
+            red, _, blue = image.convert("RGB").getpixel((0, 0))
+        return "red" if red > blue else "blue", media_info
+
+    @pytest.mark.parametrize("argv", [(), ("--metadata_source", "tags"),
+                                      ("--song_artist", "Some Artist", "--song_title", "Some Title")])
+    def test_the_picture_when_there_is_no_other(self, tmp_path, monkeypatch, argv):
+        colour, media_info = self._cover(tmp_path, monkeypatch, None, *argv)
+        assert colour == "red"
+        assert media_info.cover_url is None
+
+    def test_the_song_database_first(self, tmp_path, monkeypatch):
+        found = SongInfo(title="File Title", artist="File Artist", found=True,
+                         cover_url="https://covers/1", cover_image_data=self.BLUE)
+        assert self._cover(tmp_path, monkeypatch, found)[0] == "blue"
+
+    @pytest.mark.parametrize("argv", [(), ("--song_artist", "Some Artist", "--song_title", "Some Title")])
+    def test_not_with_the_file_name_only(self, tmp_path, monkeypatch, argv):
+        monkeypatch.setattr(us, "read_media_pictures", None)
+        assert self._cover(tmp_path, monkeypatch, None, "--metadata_source", "musicbrainz", *argv)[0] is None
+
+    def test_the_thumbnail_of_a_live_recording_first(self, tmp_path, monkeypatch):
+        def thumbnail(url, basename, folder, *args, **kwargs):
+            us.save_image(self.BLUE, basename, folder)
+            return "https://thumbnail"
+
+        for name, download, expected in (("had", thumbnail, "blue"), ("not had", lambda *a, **k: "", "red")):
+            colour, _ = self._cover(tmp_path / name, monkeypatch, None, "--video_url", "https://video",
+                                    thumbnail=download, artist="Video Artist", title="Video Title",
+                                    video_title="Video Artist - Video Title (Live)")
+            assert colour == expected
+
+    def test_a_picture_that_cannot_be_read(self, tmp_path, monkeypatch):
+        assert self._cover(tmp_path / "1", monkeypatch, None, pictures=[b"no image"])[0] is None
+        assert self._cover(tmp_path / "2", monkeypatch, None, pictures=[b"no image", self.RED])[0] == "red"
+
+    def test_a_cover_half_written_is_removed(self, tmp_path, monkeypatch):
+        def save(data, basename, folder):
+            Path(folder, basename + " [CO].jpg").write_bytes(b"half")
+            raise OSError("disk full")
+
+        monkeypatch.setattr(us, "save_image", save)
+        assert self._cover(tmp_path, monkeypatch, None)[0] is None

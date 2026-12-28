@@ -749,8 +749,10 @@ class ConversionSettingsForm(QWidget):
                      "other file is named by its tags. 'File name only': the song is looked up by "
                      "the file name and the tags are ignored, for badly tagged files. 'Tags only, no "
                      "lookup': the tags name the song (the file name what they lack), and there is no "
-                     "cover from the song database. A video link names the song by its video (by the "
-                     "file, when the video's details cannot be read).",
+                     "cover from the song database. A song without a cover from the song database or "
+                     "the video takes the picture in the file, except with 'File name only'. A video "
+                     "link names the song by its video (by the file, when the video's details cannot "
+                     "be read).",
                      reset_callback=lambda: self._set_metadata_source(_DEFAULTS["metadata_source"]))
 
         # Lyrics lookup

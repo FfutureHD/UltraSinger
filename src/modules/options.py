@@ -354,7 +354,8 @@ OPTIONS: tuple[Option, ...] = (
         Option("--song_artist", "song_artist", _or_none,
                help=(
             "The song's artist, with --song_title: the song is named as given instead of\n"
-            "being looked up in the song database (MusicBrainz), and gets no cover from it.\n"
+            "being looked up in the song database (MusicBrainz): its cover is the picture in\n"
+            "the file, if there is one (see --metadata_source).\n"
             "For a local audio or video file only, not with --video_url or --title_note.\n"
             "The chart benchmark names a song so as the run it is compared with did"
         )),
@@ -386,6 +387,8 @@ OPTIONS: tuple[Option, ...] = (
             "and no cover from it.\n"
             "musicbrainz: the file name is looked up and the tags are ignored, for\n"
             "badly tagged files.\n"
+            "A song that gets no other cover takes the picture in the file (the front\n"
+            "cover before others), except with musicbrainz.\n"
             "With --video_url the video names the song (the file, when the video's\n"
             "details cannot be read), with --song_title the name given"
         )),

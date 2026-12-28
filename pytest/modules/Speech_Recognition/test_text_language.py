@@ -6,8 +6,14 @@ All texts are invented for the test; no real song lyrics are used.
 import pytest
 
 from modules.Speech_Recognition.text_language import (
+    can_be_told,
     check_lyrics_language,
     detect_text_language,
+    guess_gives_way,
+    language_of_larger_part,
+    language_shares,
+    language_to_name,
+    line_script,
     lyrics_language_mismatch,
 )
 
@@ -79,3 +85,195 @@ class TestCheckLyricsLanguage:
 
     def test_unclear_lyrics_change_nothing(self):
         assert check_lyrics_language("la la la", "en", language_is_confident=False) == (True, None)
+
+    def test_lyrics_in_two_languages_stay_from_a_fifth_of_the_sung_one(self):
+        mostly_english = _lyrics(EN_LINES * 3, DE_LINES)  # 26 % German
+        assert check_lyrics_language(mostly_english, "de", language_is_confident=True) == (True, None)
+        less = _lyrics(EN_LINES * 6, DE_LINES)  # 15 %
+        assert check_lyrics_language(less, "de", language_is_confident=True) == (False, "en")
+
+    def test_a_song_partly_in_a_language_known_by_its_script(self):
+        assert check_lyrics_language(_lyrics(EN_LINES * 2, KO_LINES * 2), "ko", True) == (True, None)
+        assert check_lyrics_language(_lyrics(EN_LINES), "ko", True) == (False, "en")
+
+
+EN_LINES = ["I walk along the river and I think of you", "the night is cold but you are still with me",
+            "and when the morning comes we will be free", "it is all for you and me my love",
+            "take my hand and never let it go"]
+DE_LINES = ["ich gehe durch die Stadt und denke an dich", "die Nacht ist kalt doch du bist bei mir",
+            "und wenn der Morgen kommt sind wir frei", "das ist alles nur für dich und mich",
+            "nimm meine Hand und lass mich nicht los"]
+FR_LINES = ["je marche dans la ville et je pense à toi", "la nuit est froide mais tu es avec moi",
+            "et quand le matin vient nous sommes libres", "tout est pour toi et pour moi mon amour",
+            "prends ma main et ne me laisse pas"]
+KO_LINES = ["나는 너를 생각해 오늘도", "밤은 춥지만 너는 여기 있어", "아침이 오면 우리는 자유로워"]
+JA_LINES = ["川のそばを歩いて君を思う", "夜は寒いけど君はここにいる", "朝が来たら僕らは自由になる"]
+FI_LINES = ["Minä kävelen kotiin yöllä yksin", "ja tuuli on kylmä ja talvi on tullut",
+            "me olemme täällä ja sinä olet poissa", "en tiedä mitä sanoa kun aamu on harmaa",
+            "se on vain unta ja minä odotan", "mutta sinä et tule koskaan takaisin",
+            "anna minun mennä pois täältä", "kaikki on ohi nyt ja minä tiedän sen"]
+
+
+def _lyrics(*parts):
+    """Synced lyrics of these lines."""
+    return "\n".join(f"[00:{n:02d}.00] {line}" for n, line in enumerate(sum(parts, [])))
+
+
+def _percent(shares):
+    return {language: round(100 * share) for language, share in shares.items()}
+
+
+class TestLanguageShares:
+    def test_two_languages_told_by_their_function_words(self):
+        shares = language_shares(EN_LINES + DE_LINES, "de")
+        assert set(shares) == {"en", "de"} and sum(shares.values()) == pytest.approx(1)
+        assert shares == language_shares(EN_LINES + DE_LINES, "en")
+
+    def test_a_song_in_one_language(self):
+        assert language_shares(EN_LINES, "en") == {"en": 1.0}
+        assert language_shares(EN_LINES, None) == {"en": 1.0}
+
+    def test_no_lines_no_shares(self):
+        assert language_shares([], "en") == {}
+        assert language_shares(["...", "~"], "en") == {}
+
+    def test_lines_without_a_function_word_count_in_the_total_only(self):
+        assert _percent(language_shares(["take my hand and go", "la la la la la"], "en")) == {"en": 50, None: 50}
+
+    def test_a_few_lines_that_read_as_another_language_are_none(self):
+        # "no" and "me" are Spanish too, "oh" is a sound: not enough words to be clearly Spanish
+        assert "es" not in language_shares(EN_LINES + ["no me", "oh no no"], "en")
+
+    def test_sounds_are_in_no_language(self):
+        assert "en" not in language_shares(DE_LINES + ["oh", "oh oh yeah", "la la la"] * 10, "de")
+
+    @pytest.mark.parametrize("song, lines", [("ko", KO_LINES), ("ja", JA_LINES), ("zh", ["你好世界今天天气很好"]),
+                                             ("yue", ["你好世界今天天气很好"]), ("sr", ["ноћ је хладна"]),
+                                             ("uk", ["ніч холодна"]), ("bg", ["нощта е студена"]),
+                                             ("el", ["η νύχτα είναι κρύα"]), ("th", ["คืนนี้หนาว"]),
+                                             ("he", ["הלילה קר"]), ("fa", ["شب سرد است"]), ("ar", ["الليل بارد"])])
+    def test_the_script_of_the_songs_language(self, song, lines):
+        assert set(language_shares(EN_LINES + lines, song)) == {"en", song}
+
+    @pytest.mark.parametrize("line, language", [
+        # (Russian by "ы э ё")
+        ("ночь холодна, но ты со мной", "ru"), ("ніч холодна, та ти зі мною", "uk"), ("ноћ је хладна", "sr"),
+        ("ноч халодная, але ў сэрцы", "be"), ("нощта ъгъл", "bg"), ("شب سرد است و تو پیش منی", "fa"),
+        ("الليل بارد وأنت في المدينة", "ar"), ("나는 너를 생각해", "ko"), ("川のそばを歩いて", "ja"),
+        ("η νύχτα είναι κρύα", "el"), ("คืนนี้หนาว", "th"), ("הלילה קר", "he"),
+        # no letter of its own: not told
+        ("нощта е студена", None)])
+    def test_a_script_the_songs_language_is_not_written_in(self, line, language):
+        assert set(language_shares(EN_LINES + [line], "en")) == {"en", language}
+
+    def test_characters_count_two_as_a_word(self):
+        # 46 words of English, 92 characters
+        shares = language_shares([*EN_LINES, *["你好世界"] * 23], "zh")
+        assert _percent(shares) == {"en": 50, "zh": 50}
+
+    def test_japanese_lines_in_kanji_only_are_japanese(self):
+        assert set(language_shares(JA_LINES + ["東京夜空"], "en")) == {"ja"}
+
+    def test_a_language_without_function_words_here_keeps_its_unclear_lines(self):
+        shares = language_shares(FI_LINES + EN_LINES, "fi")
+        assert set(shares) == {"fi", "en"} and shares["fi"] > 0.4
+        # Finnish alone is no other language ("me" and "on" are English words, "ja" and "se" of others)
+        assert language_shares(FI_LINES, "fi") == {"fi": 1.0}
+
+    def test_a_region_is_no_other_language(self):
+        assert language_shares(DE_LINES, "de-AT") == {"de": 1.0}
+
+
+class TestGuessGivesWay:
+    def test_to_the_language_of_the_lyrics(self):
+        assert guess_gives_way(_lyrics(EN_LINES), "ja", "en")
+
+    def test_not_when_the_lyrics_are_in_the_language_of_the_guess(self):
+        assert not guess_gives_way(_lyrics(DE_LINES), "de", "en")
+        assert not guess_gives_way(_lyrics(JA_LINES), "ja", "en")
+
+    def test_not_to_a_language_the_lyrics_do_not_have(self):
+        # Finnish has no function words here: the lyrics only say that they are not English
+        assert not guess_gives_way(_lyrics(FI_LINES), "fi", "en")
+
+    def test_finnish_lyrics_with_an_english_part(self):
+        # 40 English words beside 47 Finnish ones: a fifth of the lyrics is in either
+        assert guess_gives_way(_lyrics(FI_LINES, EN_LINES[:4]), "fi", "en")
+
+    def test_from_a_fifth_of_the_words_on(self):
+        assert guess_gives_way(_lyrics(DE_LINES * 2, EN_LINES), "ja", "en")
+        assert not guess_gives_way(_lyrics(DE_LINES * 6, EN_LINES), "ja", "en")
+
+    def test_to_a_language_that_cannot_be_told(self):
+        assert guess_gives_way(_lyrics(FI_LINES), "et", "fi")
+
+    def test_not_to_a_close_language_in_the_same_script(self):
+        assert not guess_gives_way("[00:01.00] ніч холодна, та ти зі мною", "uk", "ru")
+        assert guess_gives_way("[00:01.00] ночь холодна, ты со мной", "uk", "ru")
+
+
+class TestLanguageOfLargerPart:
+    def test_a_korean_song_that_is_mostly_english(self):
+        assert language_of_larger_part(_lyrics(EN_LINES * 2, KO_LINES * 2), "ko") == "en"
+
+    def test_an_english_song_that_is_mostly_japanese(self):
+        assert language_of_larger_part(_lyrics(JA_LINES * 3, EN_LINES[:2]), "en") == "ja"
+
+    def test_not_for_the_smaller_part(self):
+        assert language_of_larger_part(_lyrics(EN_LINES[:1], KO_LINES * 2), "ko") is None
+
+    def test_not_in_the_same_script(self):
+        assert language_of_larger_part(_lyrics(EN_LINES * 2, DE_LINES), "de") is None
+
+    def test_not_for_lyrics_in_one_language(self):
+        assert language_of_larger_part(_lyrics(EN_LINES), "ko") is None
+        assert language_of_larger_part(_lyrics(KO_LINES), "ko") is None
+        assert language_of_larger_part("", "ko") is None
+
+    def test_not_when_the_language_of_the_part_is_not_told(self):
+        # Japanese in Latin letters beside a line in its own script
+        romaji = ["hitori de machi wo aruite", "yoru wa samui kedo", "asa ga kitara bokura wa"] * 2
+        assert language_of_larger_part(_lyrics(romaji, JA_LINES[:2]), "ja") is None
+
+
+class TestLanguageToName:
+    def test_the_language_that_is_not_english_from_a_quarter_on(self):
+        assert language_to_name({"en": 0.7, "ko": 0.25, None: 0.05}, "en") == "ko"
+        assert language_to_name({"en": 0.7, "ko": 0.24, None: 0.06}, "en") == "en"
+
+    def test_the_larger_of_two_that_are_not_english(self):
+        assert language_to_name({"en": 0.4, "fr": 0.32, "es": 0.28}, "en") == "fr"
+
+    def test_else_the_one_with_the_most_words(self):
+        assert language_to_name({"fr": 0.2, "en": 0.1, None: 0.7}, "en") == "fr"
+        assert language_to_name({"en": 0.9, "de": 0.1}, "de") == "en"
+
+    def test_the_language_stays_when_nothing_is_told(self):
+        assert language_to_name({}, "en") == "en"
+        assert language_to_name({None: 1.0}, "de") == "de"
+
+    def test_the_language_stays_as_it_was_written(self):
+        assert language_to_name({"pt": 1.0}, "pt-BR") == "pt-BR"
+        assert language_to_name({"es": 1.0}, "pt") == "pt"
+        assert language_to_name({"zh": 1.0}, "yue") == "yue"
+
+    def test_a_language_that_cannot_be_told_from_the_chart_stays(self):
+        # Finnish has no function words here; Japanese in Latin letters none of its own
+        assert language_to_name({"en": 0.3, None: 0.7}, "fi") == "fi"
+        assert language_to_name({"en": 1.0}, "ja") == "ja"
+
+    def test_with_the_shares_of_a_chart(self):
+        for song, lines in (("fi", FI_LINES), ("de", DE_LINES), ("ko", KO_LINES)):
+            assert language_to_name(language_shares(lines, song), song) == song
+        assert language_to_name(language_shares(EN_LINES + FR_LINES, "en"), "en") == "fr"
+        assert language_to_name(language_shares(EN_LINES * 2 + KO_LINES * 3, "en"), "en") == "ko"
+
+
+def test_which_languages_can_be_told():
+    assert all(can_be_told(language) for language in ("en", "pt-BR", "ko", "ja", "fa", "th", "el", "he", "bg"))
+    assert not any(can_be_told(language) for language in ("fi", "hu", "hr", "", None))
+
+
+def test_the_script_of_a_line():
+    assert [line_script(text) for text in ("you and me", "привет you", "사랑해", "川", "...", "")] \
+        == ["LATIN", "CYRILLIC", "HANGUL", "CJK", None, None]

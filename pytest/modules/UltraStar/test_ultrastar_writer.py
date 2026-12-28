@@ -12,7 +12,7 @@ from src.modules.Ultrastar.ultrastar_writer import (
     format_separated_string, add_score_to_ultrastar_txt,
     add_game_score_to_ultrastar_txt,
     _compute_linebreak_indices, _enforce_max_line_length, _merge_short_lines, note_beats,
-    linebreak_beat, _split_lines_at_pauses,
+    linebreak_beat, _split_lines_at_pauses, chart_lines,
 )
 from src.modules.Midi.MidiSegment import MidiSegment
 from src.modules.Ultrastar.ultrastar_txt import UltrastarTxtValue, UltrastarTxtTag
@@ -1481,6 +1481,51 @@ class TestDuetCharts(unittest.TestCase):
         self.assertFalse([line for line in first if line.startswith("-")])
         self.assertEqual([line.split()[0] for line in second if line.startswith((":", "F", "-"))],
                          [":", "-", "F", "F", "-", ":"])
+
+
+class TestChartLines(unittest.TestCase):
+    """``chart_lines`` gives the texts of the lines that the chart is written with."""
+
+    def _assert_as_written(self, segments: list[MidiSegment], bpm: float, **options) -> list[str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            output = os.path.join(tmp, "song.txt")
+            create_ultrastar_txt(segments, output, UltrastarTxtValue(), bpm, **options)
+            with open(output, "r", encoding="utf-8") as f:
+                rows = f.read().splitlines()
+        written = [""]
+        for row in rows:
+            if row.startswith((":", "F ", "*")):
+                written[-1] += row.split(" ", 4)[4]
+            elif row.startswith("-") or row == "P2":
+                written.append("")
+        lines = chart_lines(segments, bpm, **options)
+        self.assertEqual(lines, [text.replace("~", "").strip() for text in written])
+        return lines
+
+    def test_lines_of_the_lyrics(self):
+        segments = [MidiSegment("C4", 0.0, 0.4, "hel"), MidiSegment("D4", 0.4, 0.8, "lo "),
+                    MidiSegment("D4", 0.8, 1.2, "~ ", line_break_after=True), MidiSegment("E4", 3.0, 3.6, "world ")]
+        self.assertEqual(self._assert_as_written(segments, 120.0), ["hello", "world"])
+
+    def test_lines_split_at_the_pauses(self):
+        for bpm in (61.0, 120.0, 187.5):
+            for timing in ("yass", "usdx", "after_last_note"):
+                with self.subTest(bpm=bpm, timing=timing):
+                    segments = [MidiSegment("C4", 0.9 + 0.5 * k + 0.4 * (k // 5), 1.3 + 0.5 * k + 0.4 * (k // 5),
+                                            f"word{k} ", line_break_after=k == 13) for k in range(24)]
+                    lines = self._assert_as_written(segments, bpm, linebreak_timing=timing, split_lines=True)
+                    self.assertGreater(len(lines), 4)
+
+    def test_the_parts_of_a_duet_have_lines_of_their_own(self):
+        segments = [MidiSegment("C4", 0.5 * k, 0.5 * k + 0.5, f"a{k} ", part=1) for k in range(8)] \
+            + [MidiSegment("D4", 0.25 + 0.5 * k, 0.75 + 0.5 * k, f"b{k} ", part=2) for k in range(5)]
+        self.assertEqual(self._assert_as_written(segments, 120.0, split_lines=True),
+                         ["a0 a1 a2 a3", "a4 a5 a6 a7", "b0 b1 b2 b3 b4"])
+
+    def test_the_log_says_nothing_more(self):
+        with patch("builtins.print") as fake:
+            chart_lines([MidiSegment("C4", 0.0, 0.5, "a "), MidiSegment("D4", 0.5, 1.0, "b")], 120.0)
+        fake.assert_not_called()
 
 
 if __name__ == "__main__":

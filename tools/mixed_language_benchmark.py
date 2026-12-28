@@ -24,7 +24,6 @@ import argparse
 import json
 import re
 import sys
-import unicodedata
 from collections import Counter
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field, replace
@@ -55,16 +54,14 @@ from chart_benchmark import (  # noqa: E402
 )
 from compare_ultrastar import read_chart_text  # noqa: E402
 from modules.romanization import romanize_notes  # noqa: E402
-from modules.Speech_Recognition.text_language import _FUNCTION_WORDS, _WORD_RE  # noqa: E402
+from modules.Speech_Recognition.text_language import (  # noqa: E402
+    _FUNCTION_WORDS,
+    _WORD_RE,
+    SCRIPT_LANGUAGES,
+    WITHOUT_SPACES,
+    line_script,
+)
 
-# The languages of each script (the first word of a letter's Unicode name)
-SCRIPT_LANGUAGES = {
-    "ARABIC": {"ar", "fa", "ur", "ckb", "ps"}, "HEBREW": {"he", "yi"}, "GREEK": {"el"}, "THAI": {"th"},
-    "CYRILLIC": {"ru", "uk", "bg", "sr", "be", "mk"}, "HANGUL": {"ko"}, "HIRAGANA": {"ja"}, "KATAKANA": {"ja"},
-    "CJK": {"ja", "zh", "yue"}, "DEVANAGARI": {"hi", "mr", "ne"},
-}
-# The scripts written without spaces between the words
-WITHOUT_SPACES = {"HIRAGANA", "KATAKANA", "CJK", "THAI"}
 # A line of a language without a function word profile has fewer function words of the others than this
 MIN_FUNCTION_SHARE = 0.25
 # find: a chart counts from this many lines of its second language, each with this many function words
@@ -84,12 +81,6 @@ _LABEL_RE = re.compile(r"^(\?|[a-z]{2,3}(?:\+[a-z]{2,3})*\??)(?:\s|$)")
 
 
 # --- the language of a line
-
-def line_script(text: str) -> str | None:
-    """The script most letters of ``text`` are in ("LATIN", "ARABIC", ...), None without letters."""
-    scripts = Counter(unicodedata.name(ch, "?").split()[0] for ch in text if ch.isalpha())
-    return scripts.most_common(1)[0][0] if scripts else None
-
 
 def text_words(text: str) -> set[str]:
     """The different words of a line, without the "~" of held notes."""

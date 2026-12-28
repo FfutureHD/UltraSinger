@@ -191,8 +191,8 @@ def check_lyrics_language(lyrics: str, language: str | None,
 # transcriptions and lyrics in one language, whose charts must not change)
 
 # Lyrics that seem to be in another language than the sung one stay when this share of their words is in lines
-# of the sung one: the song is in both. Of 87 songs, the lyrics of each taken for those of a song in another
-# language had less (at most 15 %), but for an English one with Spanish lines (21 %).
+# of the sung one: the song is in both. With the charts of 56 songs, each taken for the lyrics of a song in
+# another language, only those of three songs that do have lines in a second one had any words in it (16 to 23 %).
 SUNG_SHARE = 0.2
 # A chart names the language that is not English from this share of its words on
 NAMED_SHARE = 0.25
@@ -214,6 +214,13 @@ _TOLD_BY = {
     "ARABIC": (("ur", "ٹڈڑںے"), ("fa", "پچژگ"), ("ar", "ةىإ")),
 }
 _UNSPACED_RE = re.compile(r"[\u0e00-\u0e7f\u3040-\u30ff\u4e00-\u9fff]")
+# Lines are in a language only when they have this many different function words of it with three letters or more
+# that the languages found before it do not have. The short ones are words of many languages: "me" and "on" are
+# Finnish too, "a" and "is" Hungarian, "ho" (Italian) and "do da" (Portuguese) are sung in English songs. Lines
+# taken for a language they were not in had one such word at most (36 texts and 54 songs, each in 12 languages),
+# the second languages of ten mixed songs two and more.
+_LONG_WORD = 3
+_DIFFERENT_WORDS = 2
 # Sounds tell no language: a line of nothing else ("la la la"), and "oh" in any line
 _SOUNDS = frozenset("oh ooh oooh uh uhh ah aah aha ha hey ey eh ay ayy yeah yea ya la na da doo du mm mmm hmm "
                     "woah whoa wow".split())
@@ -245,8 +252,10 @@ def _script_of(line: str) -> str | None:
 
 
 def _code(language: str) -> str:
-    """The language without its region ("pt" of "pt-BR", as a video platform names it)."""
-    return re.split(r"[-_]", language.lower())[0]
+    """The language without its region ("pt" of "pt-BR", as a video platform names it), by its newer code; both
+    written forms of Norwegian are "no"."""
+    code = re.split(r"[-_]", language.lower())[0]
+    return {"iw": "he", "nb": "no", "nn": "no"}.get(code, code)
 
 
 def _word_count(line: str) -> float:
@@ -261,6 +270,19 @@ def _function_word_hits(line: str) -> dict[str, int]:
     if all(w in _SOUNDS for w in words):
         words = []
     return {language: sum(1 for w in words if w in vocab and w != "oh") for language, vocab in _FUNCTION_WORDS.items()}
+
+
+def _drop_siblings(hits_of_lines: list[dict[str, int]], song: str | None) -> None:
+    """Leave one language of those that share most of their function words (``_GROUPS``): ``song``, else the one
+    with the most hits in all the lines. Danish lines would else have as many Norwegian ones, and be unclear."""
+    for group in _GROUPS:
+        siblings = sorted(group & _FUNCTION_WORDS.keys())
+        if siblings:
+            kept = song if song in siblings else max(siblings, key=lambda x: sum(hits[x] for hits in hits_of_lines))
+            for hits in hits_of_lines:
+                for language in siblings:
+                    if language != kept:
+                        del hits[language]
 
 
 def _most(hits: dict[str, int]) -> str | None:
@@ -292,21 +314,25 @@ def _of_script(script: str, lines: list[str], song: str | None) -> list[str | No
                   if not letters or any(ch in text for ch in letters)), None)] * len(lines)
 
 
-def _tell_lines(texts: Iterable[str], song: str | None, song_is_sure: bool = True) -> list[_Line]:
+def _tell_lines(texts: Iterable[str], song: str | None, song_is_sure: bool = True,
+                guess: str | None = None) -> list[_Line]:
     """The lines with words of a song in the language ``song``, each with its language.
 
     A line is in the language of its script, else in the one it has the most
     function words of; without any, or with as many of two, it is unclear. It
-    takes more for another language than ``song`` (or for this one, while it is
-    not sure) to count by its function words: all its lines together must be
-    clearly in it (``detect_text_language``). Beside a language that has no
-    function words here, only English counts by them: Croatian would read as
-    Polish, Catalan as Spanish. Where the lines of that language are in Latin
-    letters as well, a line is English from two function words on that are a
-    quarter of it ("me" and "on" are Finnish too), and unclear ones are in the
-    language of the song, unless it has a script of its own.
+    takes more for another language than ``song`` to count by its function
+    words: all its lines together must have different ones of it
+    (``_DIFFERENT_WORDS``) and be clearly in it (``detect_text_language``).
+    The first holds for ``song`` too while it is not sure that the lines are
+    in it. Beside a language that has no function words here (``song``, or
+    ``guess``, which the lines may be in as well), only English and the other
+    of the two count by them: Croatian would read as Polish, Catalan as
+    Spanish. Where the lines of that language may be in Latin letters as well,
+    an English line needs two function words that are a quarter of it, and
+    unclear ones are in the language of the song, unless it has a script of
+    its own.
     """
-    song = _code(song) if song else None
+    song, guess = _code(song) if song else None, _code(guess) if guess else None
     lines = [(text, words) for text in texts if (words := _word_count(text))]
     scripts = [_script_of(text) for text, _ in lines]
     languages: list[str | None] = [None] * len(lines)
@@ -317,12 +343,14 @@ def _tell_lines(texts: Iterable[str], song: str | None, song_is_sure: bool = Tru
                 languages[k] = language
 
     latin = {k: _function_word_hits(lines[k][0]) for k, script in enumerate(scripts) if script == "LATIN"}
-    known = song is None or song in _FUNCTION_WORDS
-    beside_own = not known and song not in languages  # the Latin lines may be in the language of the song
+    _drop_siblings(list(latin.values()), song)
+    unknown = [language for language in (song, guess) if language and language not in _FUNCTION_WORDS]
+    # The Latin lines may be in one of these
+    beside_own = any(language not in languages for language in unknown)
 
     def told(k: int, hits: dict[str, int]) -> str | None:
         language = _most(hits)
-        sure = not beside_own or language is None or hits[language] >= max(2.0, 0.25 * lines[k][1])
+        sure = not (beside_own and language == "en") or hits["en"] >= max(2.0, 0.25 * lines[k][1])
         return language if sure else None
 
     lines_of: dict[str, list[int]] = {}  # the lines that have the most function words of a language
@@ -331,8 +359,14 @@ def _tell_lines(texts: Iterable[str], song: str | None, song_is_sure: bool = Tru
             lines_of.setdefault(language, []).append(k)
     candidates = [song] if song in _FUNCTION_WORDS and song_is_sure else []
     for language in sorted(lines_of, key=lambda x: -sum(lines[k][1] for k in lines_of[x])):
-        if (not any(_same_language(language, other) for other in candidates) and (known or language == "en")
-                and detect_text_language("\n".join(lines[k][0] for k in lines_of[language])) == language):
+        if language in candidates or unknown and language not in ("en", song, guess):
+            continue
+        text = "\n".join(lines[k][0] for k in lines_of[language])
+        shared = frozenset[str]().union(*(_FUNCTION_WORDS[other] for other in candidates))
+        different = {w for w in map(str.lower, _WORD_RE.findall(text))
+                     if len(w) >= _LONG_WORD and w in _FUNCTION_WORDS[language] - shared}
+        clear = detect_text_language(text)
+        if len(different) >= _DIFFERENT_WORDS and (language == song or clear and _same_language(clear, language)):
             candidates.append(language)
     unclear = song if beside_own and not can_be_told(song) else None
     for k, hits in latin.items():
@@ -348,8 +382,10 @@ def _shares(lines: list[_Line]) -> dict[str | None, float]:
     return {language: n / total for language, n in words.most_common()}
 
 
-def _share_of(language: str, texts: Iterable[str], song_is_sure: bool = True) -> float:
-    return _shares(_tell_lines(texts, language, song_is_sure)).get(_code(language), 0.0)
+def _share_of(language: str, lyrics: list[str], guess: str | None = None) -> float:
+    """The share of the words of found ``lyrics`` in lines of ``language``, which they may have none of (they may
+    be in the language ``guess`` instead)."""
+    return _shares(_tell_lines(lyrics, language, song_is_sure=False, guess=guess)).get(_code(language), 0.0)
 
 
 def _lyric_lines(lyrics: str) -> list[str]:
@@ -377,23 +413,25 @@ def guess_gives_way(lyrics: str, guess: str, heard: str) -> bool:
     other language can be told and has less than ``SUNG_SHARE`` of the words
     in its lines.
     """
+    if _code(guess) == _code(heard):
+        return True  # one language by two names: the transcription tells better which
     lines = _lyric_lines(lyrics)
     text = "\n".join(lines)
     script = _script_of(text)
     if script is None or script == "LATIN":
         lyrics_language = detect_text_language(text)
     else:
-        lyrics_language = _of_script(script, [line for line in lines if _script_of(line) == script], None)[0]
-    if lyrics_language == _code(guess):
+        lyrics_language = _of_script(script, [line for line in lines if _script_of(line) == script] or lines, None)[0]
+    if lyrics_language == _code(guess) and _share_of(guess, lines, heard) >= SUNG_SHARE:
         return False
-    return not can_be_told(heard) or _share_of(heard, lines, song_is_sure=False) >= SUNG_SHARE
+    return not can_be_told(heard) or _share_of(heard, lines, guess) >= SUNG_SHARE
 
 
 def language_of_larger_part(lyrics: str, sung: str) -> str | None:
     """The language to align ``lyrics`` in two languages in when it is not ``sung``: that of their larger part,
     when it is in letters that a model of the sung language does not read (a Korean song that is mostly
     English, say). None when they are not in both languages, or the one of that part cannot be told."""
-    lines = _tell_lines(_lyric_lines(lyrics), sung)
+    lines = _tell_lines(_lyric_lines(lyrics), sung, song_is_sure=False)
     if _shares(lines).get(_code(sung), 0.0) < SUNG_SHARE:
         return None
 

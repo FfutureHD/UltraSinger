@@ -46,7 +46,9 @@ _Not all options working now!_
                             (e.g. --whisper_align_model gigant/romanian-wav2vec2)
     --language              Language of the singing (e.g. en, de) for the transcription, the alignment
                             and the hyphenation. Without it the language is detected: by the
-                            transcription when it runs (this replaces any earlier guess), else quickly
+                            transcription when it runs (this replaces any earlier guess; one that only
+                            checks found synced lyrics replaces just a guess under 80 % confidence, and not
+                            when the lyrics speak against it), else quickly
                             via Whisper tiny (~2-3s). Only when found synced lyrics let the
                             transcription be skipped (without remote speech-to-text of the
                             OpenAI-compatible provider, which replaces the local transcription), the
@@ -163,7 +165,8 @@ _Not all options working now!_
                             line squeezed in where none of its words is heard is left out. Not with
                             --remote_stt --remote_stt_provider openai-compatible (it runs with the
                             default provider gemini, which keeps the local transcription); turning it
-                            off saves the time of the transcription.
+                            off saves the time of the transcription. An unsure guess of the language
+                            then stays.
 
     [freestyle detection]
     --disable_freestyle_detection   Chart every note with a pitch. Enabled by default: notes that are sung

@@ -2153,7 +2153,9 @@ def InitProcessData(settings: Settings):
 
 def _align_synced_lyrics(process_data, settings: Settings, language: str, allowed_notes) -> list:
     """The notes of the synced lyrics aligned in ``language`` (none when they
-    could not be aligned).
+    could not be aligned), unless that was a guess that gives way to the
+    transcription's (see ``_settle_guess``), or the lyrics are aligned in the
+    language of their larger part (see ``_align_in_larger_part``).
 
     Synced lyrics of a recording much longer or shorter than the audio may be
     of another recording (see ``other_recording``): when their lines then
@@ -2179,6 +2181,7 @@ def _align_synced_lyrics(process_data, settings: Settings, language: str, allowe
     # transcription (lyrics of another recording go their own way: below)
     heard_words = None if of_other_recording else _words_to_check_synced_lyrics(process_data, settings)
     if heard_words:
+        # (first: the lyrics are not compared in a language written without spaces, which a wrong guess may be)
         _settle_guess(process_data)
         _lyrics_the_singing_has(process_data, heard_words, synced=True)
         # (lyrics that replaced them may speak otherwise)
@@ -2242,7 +2245,7 @@ def _settle_guess(process_data, last: bool = False) -> None:
         process_data.guessed_language = guess
     elif last:
         print(f"{ULTRASINGER_HEAD} {gold_highlighted('Note:')} the transcription is in {blue_highlighted(heard)}, "
-              f"but the lyrics are not: the language stays {blue_highlighted(guess)}, an unsure guess; if the "
+              f"but the lyrics speak against it: the language stays {blue_highlighted(guess)}, an unsure guess; if the "
               f"result is poor, set the language with --language")
 
 
@@ -2252,7 +2255,9 @@ def _align_in_larger_part(process_data, settings: Settings, lyrics: str, languag
     that the model of the sung one does not read (see
     ``language_of_larger_part``; not with ``--language`` or
     ``--whisper_align_model``). When that gives notes, it is the language the
-    next steps go by, else the lyrics are aligned in the sung one."""
+    next steps go by, else (also when it fails) the lyrics are aligned in the
+    sung one."""
+    from modules.Speech_Recognition.reference_lyrics_aligner import LyricsOfOtherRecording
     larger = None
     if settings.language is None and not settings.whisper_align_model and process_data.media_info.language:
         larger = language_of_larger_part(lyrics or "", language)
@@ -2260,7 +2265,14 @@ def _align_in_larger_part(process_data, settings: Settings, lyrics: str, languag
         print(f"{ULTRASINGER_HEAD} The larger part of the lyrics is in {blue_highlighted(larger)}, in letters that "
               f"the alignment model of the sung language ({blue_highlighted(language)}) does not read: aligning "
               f"them in {blue_highlighted(larger)}")
-        segments = align(larger)
+        try:
+            segments = align(larger)
+        except LyricsOfOtherRecording:
+            raise
+        except Exception as e:
+            print(f"{ULTRASINGER_HEAD} {gold_highlighted('Warning:')} aligning the lyrics in "
+                  f"{blue_highlighted(larger)} failed ({e}): aligning them in {blue_highlighted(language)}")
+            segments = []
         if segments:
             process_data.media_info.language = larger
             process_data.sung_language = language
@@ -2380,8 +2392,9 @@ def _lyrics_the_singing_has(process_data, heard_words: list, synced: bool) -> No
 
 
 def _align_plain_lyrics(process_data, settings: Settings, language: str, allowed_notes, remote_transcription):
-    """The notes of the plain lyrics aligned in ``language``, how their lines
-    were placed, and whether the words of remote speech-to-text placed them:
+    """The notes of the plain lyrics aligned in ``language`` (or in that of
+    their larger part, see ``_align_in_larger_part``), how their lines were
+    placed, and whether the words of remote speech-to-text placed them:
     the words of the transcription, else those of the remote answer, give
     the lines their times. Plain lyrics of LRCLIB that the singing does not
     have are replaced by the lyrics of the second lyrics database when these

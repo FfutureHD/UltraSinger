@@ -88,10 +88,16 @@ class TestCheckLyricsLanguage:
         assert check_lyrics_language("la la la", "en", language_is_confident=False) == (True, None)
 
     def test_lyrics_in_two_languages_stay_from_a_fifth_of_the_sung_one(self):
-        mostly_english = _lyrics(EN_LINES * 3, DE_LINES)  # 26 % German
+        mostly_english = _lyrics(EN_LINES * 3, DE_LINES)  # 23 % German
         assert check_lyrics_language(mostly_english, "de", language_is_confident=True) == (True, None)
-        less = _lyrics(EN_LINES * 6, DE_LINES)  # 15 %
+        less = _lyrics(EN_LINES * 4, DE_LINES)  # 18 %
         assert check_lyrics_language(less, "de", language_is_confident=True) == (False, "en")
+
+    @pytest.mark.parametrize("sung", ["en", "de", "nl", "es", "it"])
+    def test_danish_and_norwegian_lyrics_of_another_version_are_left_out(self, sung):
+        # both languages have nearly the same function words, and "i", "for" and "en" are words of others too
+        for lines, language in ((DA_LINES, "da"), (NO_LINES, "no")):
+            assert check_lyrics_language(_lyrics(lines), sung, language_is_confident=True) == (False, language)
 
     def test_a_song_partly_in_a_language_known_by_its_script(self):
         assert check_lyrics_language(_lyrics(EN_LINES * 2, KO_LINES * 2), "ko", True) == (True, None)
@@ -113,6 +119,18 @@ FI_LINES = ["Minä kävelen kotiin yöllä yksin", "ja tuuli on kylmä ja talvi 
             "me olemme täällä ja sinä olet poissa", "en tiedä mitä sanoa kun aamu on harmaa",
             "se on vain unta ja minä odotan", "mutta sinä et tule koskaan takaisin",
             "anna minun mennä pois täältä", "kaikki on ohi nyt ja minä tiedän sen"]
+# Ordinary lines full of words that are English too ("me", "on", "a", "is")
+FI_LIKE_ENGLISH = ["me on kuljettu tämä tie", "me on nähty meren jää", "se on niin kuin uni vain", "joka on jo unohdettu",
+                   "me on odotettu kevättä", "me on laulettu sateessa", "se on niin kuin uni vain", "joka on jo unohdettu"]
+HU_LIKE_ENGLISH = ["a tenger is kék, a homok is meleg", "a hajó is elment, a madár is alszik", "a szívem is nehéz",
+                   "a házban is csend van, a kertben is", "a tegnap is elmúlt, a holnap is messze",
+                   "a kapu is zárva, a lámpa is kialudt"]
+DA_LINES = ["jeg går en tur i byen og tænker på dig", "det er koldt i nat men du er her hos mig",
+            "og når solen står op er vi fri", "alt er for dig og ikke for mig",
+            "vi sidder på en bænk ved havnen", "hvad skal jeg sige til dig nu"]
+NO_LINES = ["jeg går en tur i byen og tenker på deg", "det er kaldt i natt men du er her hos meg",
+            "og når solen står opp er vi fri", "alt er for deg og ikke for meg",
+            "vi sitter på en benk ved havnen", "hva skal jeg si til deg nå"]
 
 
 def _lyrics(*parts):
@@ -181,8 +199,25 @@ class TestLanguageShares:
         # Finnish alone is no other language ("me" and "on" are English words, "ja" and "se" of others)
         assert language_shares(FI_LINES, "fi") == {"fi": 1.0}
 
-    def test_a_region_is_no_other_language(self):
+    @pytest.mark.parametrize("hook", ["ho ho ho, ho ho ho", "do do do, da da da", "ra ta ta ta", "dum di dum di dum",
+                                      "po po po po", "ne ne ne ne", "hey ho, hey ho"])
+    def test_a_hook_of_sounds_is_no_other_language(self, hook):
+        # ("ho" is Italian, "do" and "da" Portuguese, "ta" French, "po" Polish, "ne" Turkish)
+        shares = language_shares(EN_LINES + [hook] * 12, "en")
+        assert set(shares) <= {"en", None} and language_to_name(shares, "en") == "en"
+
+    def test_other_languages_with_english_words_are_not_english(self):
+        assert language_shares(FI_LIKE_ENGLISH, "fi") == {"fi": 1.0}
+        assert language_shares(HU_LIKE_ENGLISH, "hu") == {"hu": 1.0}
+
+    def test_a_song_half_in_norwegian(self):
+        assert set(language_shares(EN_LINES + NO_LINES, "en")) == {"en", "no"}
+        assert set(language_shares(EN_LINES + NO_LINES, "da")) == {"en", "da"}  # as good as the same here
+
+    def test_a_region_or_an_older_code_is_no_other_language(self):
         assert language_shares(DE_LINES, "de-AT") == {"de": 1.0}
+        assert language_shares(["הלילה קר"], "iw") == {"he": 1.0}
+        assert language_shares(NO_LINES, "nn") == {"no": 1.0}
 
 
 class TestGuessGivesWay:
@@ -196,9 +231,18 @@ class TestGuessGivesWay:
     def test_not_to_a_language_the_lyrics_do_not_have(self):
         # Finnish has no function words here: the lyrics only say that they are not English
         assert not guess_gives_way(_lyrics(FI_LINES), "fi", "en")
+        assert not guess_gives_way(_lyrics(FI_LIKE_ENGLISH), "fi", "en")
+        assert not guess_gives_way(_lyrics(HU_LIKE_ENGLISH), "hu", "en")
+
+    def test_from_english_that_the_lyrics_only_look_like(self):
+        assert guess_gives_way(_lyrics(HU_LIKE_ENGLISH), "en", "hu")
+
+    def test_to_norwegian(self):
+        for guess in ("en", "ja", "cy", "nn"):
+            assert guess_gives_way(_lyrics(NO_LINES), guess, "no")
 
     def test_finnish_lyrics_with_an_english_part(self):
-        # 40 English words beside 47 Finnish ones: a fifth of the lyrics is in either
+        # each has more than a fifth of the words
         assert guess_gives_way(_lyrics(FI_LINES, EN_LINES[:4]), "fi", "en")
 
     def test_from_a_fifth_of_the_words_on(self):
@@ -211,6 +255,10 @@ class TestGuessGivesWay:
     def test_not_to_a_close_language_in_the_same_script(self):
         assert not guess_gives_way("[00:01.00] ніч холодна, та ти зі мною", "uk", "ru")
         assert guess_gives_way("[00:01.00] ночь холодна, ты со мной", "uk", "ru")
+
+    def test_lines_in_three_scripts(self):
+        # (most letters are Chinese, but no line is mostly in them)
+        assert not guess_gives_way("[00:01.00] love愛愛 사랑해요\n[00:02.00] 愛愛愛愛 사랑해요", "ja", "en")
 
 
 class TestLanguageOfLargerPart:

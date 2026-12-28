@@ -482,3 +482,23 @@ class TestCover:
                                          thumbnail=lambda *a, **k: pytest.fail("asked"),
                                          artist="Video Artist", title="Video Title")
         assert (colour, media_info.cover_url) == ("blue", "https://covers/1")
+
+    @pytest.mark.parametrize("pictures, video, expected", [
+        (None, False, "red"),
+        ([], False, None),
+        ([], True, "blue"),
+    ])
+    def test_a_cover_of_the_song_database_that_cannot_be_read(self, tmp_path, monkeypatch, pictures, video,
+                                                              expected):
+        def thumbnail(url, basename, folder, *args, **kwargs):
+            us.save_image(self.BLUE, basename, folder)
+            return "https://thumbnail"
+
+        found = SongInfo(title="Video Title", artist="Video Artist", found=True,
+                         cover_url="https://covers/1", cover_image_data=b"no image")
+        argv, infos = ((), {}) if not video else (("--video_url", "https://video"),
+                                                  {"artist": "Video Artist", "title": "Video Title"})
+        colour, media_info = self._cover(tmp_path, monkeypatch, found, *argv, pictures=pictures,
+                                         thumbnail=thumbnail, **infos)
+        assert colour == expected
+        assert media_info.cover_url == ("https://thumbnail" if video else None)

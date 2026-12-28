@@ -2839,22 +2839,28 @@ def transcribe_audio(process_data: ProcessData, settings: Settings) -> Transcrip
     return transcription_result
 
 
+def _save_cover(picture: bytes, basename: str, song_folder: str, source: str) -> bool:
+    """``picture`` (of ``source``, for the warning) as the cover of the song
+    ``basename`` in ``song_folder``; False when it cannot be saved."""
+    try:
+        save_image(picture, basename, song_folder)
+        return True
+    except Exception as e:  # noqa: BLE001 - a cover must never cost the song
+        print(f"{ULTRASINGER_HEAD} {gold_highlighted('Warning:')} {source} could not be saved ({e!r})")
+        # Not left half written: the chart would name it
+        with contextlib.suppress(OSError):
+            os.remove(os.path.join(song_folder, basename + " [CO].jpg"))
+        return False
+
+
 def _save_file_picture(file_path: str, basename: str, song_folder: str) -> bool:
     """The picture in the file as the cover of the song ``basename`` in
-    ``song_folder``: the first that can be read, the front cover before others.
+    ``song_folder``: the first that can be saved, the front cover before others.
     False without one."""
     for picture in read_media_pictures(file_path):
-        try:
-            save_image(picture, basename, song_folder)
-        except Exception as e:  # noqa: BLE001 - a picture must never cost the song
-            print(f"{ULTRASINGER_HEAD} {gold_highlighted('Warning:')} a picture in the file could not be "
-                  f"read ({e!r})")
-            # Not left half written: the chart would name it
-            with contextlib.suppress(OSError):
-                os.remove(os.path.join(song_folder, basename + " [CO].jpg"))
-            continue
-        print(f"{ULTRASINGER_HEAD} Cover taken from the picture in the file")
-        return True
+        if _save_cover(picture, basename, song_folder, "a picture in the file"):
+            print(f"{ULTRASINGER_HEAD} Cover taken from the picture in the file")
+            return True
     return False
 
 
@@ -3008,9 +3014,13 @@ def infos_from_audio_video_input_file(
         )
         if downloaded_url:
             cover_url, cover_from_video = downloaded_url, True
+    database_cover_saved = False
     if song_info.cover_image_data is not None and not cover_from_video:
-        save_image(song_info.cover_image_data, basename_without_ext, song_folder_output_path)
-    elif not cover_from_video:
+        database_cover_saved = _save_cover(song_info.cover_image_data, basename_without_ext,
+                                           song_folder_output_path, "the cover from the song database")
+        if not database_cover_saved:
+            cover_url = None
+    if not database_cover_saved and not cover_from_video:
         if use_file_picture and _save_file_picture(settings.input_file_path, basename_without_ext,
                                                    song_folder_output_path):
             cover_url = None

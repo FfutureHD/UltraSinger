@@ -143,5 +143,6 @@ The pages below hold the details of every option; the command line help lists th
 - [Experimental features](docs/experimental-features.md) — benchmark and review tools, segmentation, pitch context and chart confidence models, LLM lyric correction, remote speech-to-text, golden notes, romanized chart, duets and more.
 - [Ultrastar score calculation](docs/score.md)
 - [Use the GPU](docs/gpu.md) — CUDA, and what to do about low VRAM.
+- [Convert on another PC](docs/remote-conversion.md) — from a laptop, on a PC with a good GPU, over SSH.
 - [Containerized (Docker or Podman)](docs/container.md)
 - [Run the GUI](docs/gui.md) — dependencies, shortcut, features, full-quality video downloads.

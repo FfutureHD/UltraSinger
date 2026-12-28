@@ -46,6 +46,6 @@ class TestDocsLinks(unittest.TestCase):
     def test_readme_points_to_every_page(self):
         readme = (REPO / "README.md").read_text(encoding="utf-8")
         for name in ("cli-reference", "options", "lyrics", "experimental-features",
-                     "score", "gpu", "container", "gui"):
+                     "score", "gpu", "remote-conversion", "container", "gui"):
             self.assertTrue((REPO / "docs" / f"{name}.md").exists())
             self.assertIn(f"docs/{name}.md", readme)

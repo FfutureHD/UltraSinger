@@ -258,6 +258,7 @@ class _Run:
         self.transcriber = None  # of --transcriber: it wins over the one --whisper alone selects
         self.given = set()  # the flags given
         self.late = []  # (option, value) set at the end
+        self.recorded: list | None = None  # a list: the options are only noted in it (see given_options)
 
 
 def _use_whisper(run: _Run, option: "Option", value) -> None:
@@ -291,6 +292,12 @@ def _note_retired(run: _Run, option: "Option", value) -> None:
 
 # --- the table
 
+# What becomes of an option on the PC that converts for this computer (Option.on_pc)
+ON_PC_UPLOADED = "uploaded"  # the file or folder it names goes there
+ON_PC_REPLACED = "replaced"  # the conversion there gets another value, or none
+ON_PC_ITS_OWN = "its own"  # left out: a program or folder of the PC is used
+
+
 @dataclass(frozen=True)
 class GuiMapping:
     """How the GUI's configuration sends an option. ``when``: "set" sends it
@@ -320,6 +327,10 @@ class Option:
     help: str = ""
     state: str | None = None  # "deprecated" or "retired": still accepted, not in the help text
     gui: GuiMapping | None = None
+    # With --remote_host (modules/remote_conversion.py), for an option whose value is
+    # of this computer: ON_PC_UPLOADED, ON_PC_REPLACED or ON_PC_ITS_OWN. Every option
+    # that names a path has one (pytest/modules/test_options.py)
+    on_pc: str | None = None
 
     @property
     def takes_value(self) -> bool:
@@ -439,7 +450,7 @@ OPTIONS: tuple[Option, ...] = (
             "English-only model > tiny.en|base.en|small.en|medium.en\n"
             "Choosing a Whisper model chooses Whisper, unless --transcriber is given too."
         )),
-        Option("--whisper_align_model", "whisper_align_model", _text, gui=GuiMapping("whisper_align_model"),
+        Option("--whisper_align_model", "whisper_align_model", _text, gui=GuiMapping("whisper_align_model"), on_pc=ON_PC_UPLOADED,
                help=(
             "Custom wav2vec2 forced-alignment model from HuggingFace.\n"
             "Useful for languages where the default model performs poorly.\n"
@@ -600,7 +611,7 @@ OPTIONS: tuple[Option, ...] = (
             "split at word boundaries. When lyrics lookup is active, reference lyrics fill remaining\n"
             "placeholder notes. Whisper lyrics are overlaid by time alignment."
         )),
-        Option("--segmentation_model", "segmentation_model", _text, gui=GuiMapping("segmentation_model"),
+        Option("--segmentation_model", "segmentation_model", _text, gui=GuiMapping("segmentation_model"), on_pc=ON_PC_UPLOADED,
                help=(
             "Path to a trained note segmentation model (.pt). The model predicts note starts,\n"
             "note lengths and which passages are charted at all directly from the separated vocal;\n"
@@ -665,7 +676,7 @@ OPTIONS: tuple[Option, ...] = (
             "are never touched. Without a usable model file the conversion says so and goes on\n"
             "without it."
         )),
-        Option("--pitch_context_model", "pitch_context_model", _or_none,
+        Option("--pitch_context_model", "pitch_context_model", _or_none, on_pc=ON_PC_UPLOADED,
                help=(
             "Path to a trained pitch context model (.npz). Train your own on your UltraStar library\n"
             "with tools/train_pitch_context.py (see docs/pitch-context-model.md). No model is shipped.\n"
@@ -691,7 +702,7 @@ OPTIONS: tuple[Option, ...] = (
         )),
         # A missing file is not fatal: the step says so and the chart is not rated
         # (e.g. a stale path in a saved GUI config)
-        Option("--chart_confidence_model", "chart_confidence_model", _or_none,
+        Option("--chart_confidence_model", "chart_confidence_model", _or_none, on_pc=ON_PC_UPLOADED,
                help=(
             "Path to a trained chart confidence model (.npz), made with\n"
             "tools/train_chart_confidence.py (see docs/chart-confidence.md). No model is shipped.\n"
@@ -706,7 +717,7 @@ OPTIONS: tuple[Option, ...] = (
             "with few of the transcribed words, the lyrics database of music.163.com is asked\n"
             "too. A lyrics file of your own (--lyrics_file) is used all the same."
         )),
-        Option("--lyrics_file", "lyrics_file", _or_none,
+        Option("--lyrics_file", "lyrics_file", _or_none, on_pc=ON_PC_UPLOADED,
                help=(
             "Your own lyrics of the song: a text file with plain lines, or LRC lines with\n"
             "times (\"[01:23.45] line\"). They are used instead of a lookup - for a song no\n"
@@ -715,7 +726,7 @@ OPTIONS: tuple[Option, ...] = (
             "Song.txt when it looks like lyrics: at least four lines, none longer than 300\n"
             "characters, no UltraStar chart), if there is one."
         )),
-        Option("--lyrics_sources_dir", "lyrics_sources_dir", _or_none,
+        Option("--lyrics_sources_dir", "lyrics_sources_dir", _or_none, on_pc=ON_PC_UPLOADED,
                help=(
             "Folder of lyrics sources of your own: Python files with a function\n"
             "find_lyrics(artist, title, duration) that returns the lyrics as text (plain or\n"
@@ -1096,7 +1107,7 @@ OPTIONS: tuple[Option, ...] = (
                help=(
             "Keep the cache folder (intermediate files) in the song folder. Removed by default."
         )),
-        Option("--cache_folder", "cache_folder", _or_none,
+        Option("--cache_folder", "cache_folder", _or_none, on_pc=ON_PC_REPLACED,
                help=(
             "Folder for the cache folders of the conversions, never the song folder\n"
             ">> ((default) is %LOCALAPPDATA%\\UltraSinger\\cache, on Linux/macOS ~/.cache/ultrasinger/cache)"
@@ -1129,7 +1140,7 @@ OPTIONS: tuple[Option, ...] = (
         )),
     ),
     *_section("yt-dlp",
-        Option("--cookiefile", "cookiefile", _text,
+        Option("--cookiefile", "cookiefile", _text, on_pc=ON_PC_UPLOADED,
                help=(
             "File name where cookies should be read from and dumped to."
         )),
@@ -1154,11 +1165,11 @@ OPTIONS: tuple[Option, ...] = (
         )),
     ),
     *_section("paths",
-        Option("--musescore_path", "musescore_path", _text, gui=GuiMapping("musescore_path"),
+        Option("--musescore_path", "musescore_path", _text, gui=GuiMapping("musescore_path"), on_pc=ON_PC_ITS_OWN,
                help=(
             "Path to MuseScore executable"
         )),
-        Option("--ffmpeg", "user_ffmpeg_path", _text, gui=GuiMapping("ffmpeg_path"),
+        Option("--ffmpeg", "user_ffmpeg_path", _text, gui=GuiMapping("ffmpeg_path"), on_pc=ON_PC_ITS_OWN,
                help=(
             "Path to ffmpeg and ffprobe executable"
         )),
@@ -1174,12 +1185,32 @@ OPTIONS: tuple[Option, ...] = (
             "Qwen3-ASR needs the GPU)."
         )),
     ),
+    *_section("another PC",
+        Option("--remote_host", "remote_host", _or_none, on_pc=ON_PC_REPLACED,
+               help=(
+            "Convert on another PC, reached over SSH (user@host, or a name of the SSH\n"
+            "configuration), and bring only the finished song folder back: for a computer\n"
+            "without a capable GPU. UltraSinger of the same version has to be installed\n"
+            "there, on Linux, and the login has to work without a password (a key).\n"
+            "Local files are uploaded, a link is downloaded by the PC. Not with --interactive\n"
+            "(see docs/remote-conversion.md)"
+        )),
+        Option("--remote_folder", "remote_folder", _text, on_pc=ON_PC_REPLACED,
+               help=(
+            "The folder of UltraSinger on that PC, in quotes when it starts with ~\n"
+            ">> ((default) is ~/UltraSinger)"
+        )),
+        Option("--remote_ignore_gpu_use", "remote_ignore_gpu_use", on_pc=ON_PC_REPLACED,
+               help=(
+            "Convert there also while most of the memory of its GPU is in use"
+        )),
+    ),
     # Not in the help text: the options of the modes and the input (explained
     # in its head), the ones of earlier versions, and the short ones that
     # getopt accepted (-a does nothing, -m is --midi, -v is --vad_onset)
     *_section(None,
-        Option("--ifile", "input_file_path", _text, aliases=("-i",)),
-        Option("--ofile", "output_folder_path", _text, aliases=("-o",)),
+        Option("--ifile", "input_file_path", _text, aliases=("-i",), on_pc=ON_PC_REPLACED),
+        Option("--ofile", "output_folder_path", _text, aliases=("-o",), on_pc=ON_PC_REPLACED),
         Option("--interactive", "interactive_mode"),
         Option("--midi", "create_midi", aliases=("-m",)),
         Option("--detect_freestyle", "freestyle_detection"),  # on by default now; the option of when it was not stays accepted
@@ -1214,6 +1245,9 @@ class _Action(argparse.Action):
 
     def __call__(self, parser, run: _Run, values, option_string=None):
         option = self.option
+        if run.recorded is not None:
+            run.recorded.append((option, values if option.takes_value else None))
+            return
         run.given.add(option.flag)
         value = option.convert(option_string, values) if option.takes_value else option.const
         if option.late:
@@ -1297,6 +1331,15 @@ def parse_options(argv: list[str], settings, print_help) -> _Run:
     for option, value in run.late:
         _apply(run, option, value)
     return run
+
+
+def given_options(argv: list[str]) -> list[tuple[Option, str | None]]:
+    """The options of a command line that ``parse_options`` has accepted, in
+    their order, each with the text of its value (None for a flag)."""
+    run = _Run(None, None)
+    run.recorded = []
+    _parser().parse_known_args(_joined(argv), run)
+    return run.recorded
 
 
 # --- the GUI

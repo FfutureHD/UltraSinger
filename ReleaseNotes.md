@@ -39,6 +39,7 @@ Date: 2026.07.05
   - Steps that fail while a conversion goes on (a lyrics lookup, the onset correction, remote speech-to-text, ...) are listed as the last lines of the console output, in the settings info file and as a count in the GUI queue, no longer only as one printed line each
   - Repository plugins and models can be pinned to a commit or tag (`owner/repo@<commit>`); the plugins' commit is shown and written to the info file
   - The chart comparison compares duet charts part by part
+  - The chart benchmark can be stopped between two songs by a job queue and goes on later, and `compare` also gives the average change per song. Benchmarks on another PC are jobs of its queue, each with a checkout of its own, instead of an SSH session
   - NixOS: `shell.nix` provides a working environment
 
 - Changes since 0.0.13dev16 (fork):

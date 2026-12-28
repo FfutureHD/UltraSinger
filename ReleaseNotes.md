@@ -23,6 +23,7 @@ Date: 2026.07.05
   - Romanized chart (`--romanize`, off by default): a second chart with the lyrics in Latin letters, for Cyrillic, Greek, Chinese, Japanese, Korean and other scripts; `--romanize_vowels` (experimental) adds the vowels of Arabic and Hebrew
   - Chart confidence (with a segmentation model and a chart confidence model of your own): how far the finished chart can be trusted and which lines are doubtful; on by default when a model is there
   - `--title_note` adds a text to the folder name, file names and chart title, to tell conversions of one song apart
+  - A local file is looked up by the artist and title in its tags, then by its file name (`--metadata_source`: `auto`, `tags` or `musicbrainz` as before; GUI: Settings → Post-Processing → "Song Name From"). When nothing is found, a file named "Artist - Title" keeps that name and takes the year and genre of its tags
   - `--song_artist` and `--song_title` together (with `--song_year`, `--song_genre`) name a local file as given, without a song lookup or a cover from the song database
 
   **Remote speech-to-text**

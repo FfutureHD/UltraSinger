@@ -1284,7 +1284,7 @@ class TestVideoUrlNaming(unittest.TestCase):
             # The title and the length of the video come from one extraction
             extract_info.assert_called_once_with(url, download=False)
             lookup.assert_called_once_with("Song: Title?", "Artist", duration=238, fallback=False,
-                                           quiet=False, images=True, on_name=None, stop=None)
+                                           quiet=False, images=True, on_name=None, stop=None, again=False)
             length_of_file.assert_not_called()
             basename = us.os_helper.sanitize_filename("Artist - Song: Title?")
             self.assertEqual(process_data.basename, basename)
@@ -1303,7 +1303,7 @@ class TestVideoUrlNaming(unittest.TestCase):
                 extract_info.assert_called_once()
                 length_of_file.assert_called_once_with(os.path.join(folder, "_intercepted_abc.mp3"))
                 lookup.assert_called_once_with("Title - Chapter 2", "Artist", duration=238.5, fallback=False,
-                                               quiet=False, images=True, on_name=None, stop=None)
+                                               quiet=False, images=True, on_name=None, stop=None, again=False)
 
 
 class TestCoverOfLiveVideoUrl(unittest.TestCase):
@@ -1584,7 +1584,7 @@ class TestLocalFileLookup(unittest.TestCase):
                     process_data = us.InitProcessData(us.settings)
                 length_of_file.assert_called_once_with(source)
                 lookup.assert_called_once_with("Title - Chapter 2", "Artist", duration=file_length, fallback=False,
-                                               quiet=False, images=True, on_name=None, stop=None)
+                                               quiet=False, images=True, on_name=None, stop=None, again=False)
                 self.assertEqual(process_data.basename, "Artist - Title")
 
 

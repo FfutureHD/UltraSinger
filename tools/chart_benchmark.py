@@ -1158,8 +1158,8 @@ def input_name(song: dict, media: Path) -> str:
     """File name for the conversion input: 'Artist - Title.ext' from the reference chart.
 
     Library media files are not always named after the song, but UltraSinger
-    derives its metadata and lyrics lookup from the input file name. Using the
-    chart's #ARTIST/#TITLE mimics a properly named download; the media file
+    looks a song up by the input file name (after the tags of the file). Using
+    the chart's #ARTIST/#TITLE mimics a properly named download; the media file
     name is the fallback.
     """
     try:

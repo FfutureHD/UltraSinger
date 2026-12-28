@@ -1422,7 +1422,7 @@ class TestSongLookup(unittest.TestCase):
     def test_the_length_of_the_video(self):
         lookup, extract_info = self._lookup({"title": "Artist - Title - Chapter 2", "duration": 238})
         lookup.assert_called_once_with("Title - Chapter 2", "Artist", duration=238, fallback=False, quiet=False,
-                                       images=True, on_name=None, stop=None)
+                                       images=True, on_name=None, stop=None, again=False)
         # The title and the length come from one extraction
         extract_info.assert_called_once_with("https://fakeUrl", download=False)
 

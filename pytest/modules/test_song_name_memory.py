@@ -133,7 +133,8 @@ class TestWithMemory(unittest.TestCase):
         with redirect_stdout(out):
             song = song_name_memory.with_memory("vid1", given)
         self.assertEqual((song.artist, song.title, song.year), ("Artist", "Song Title", "1999"))
-        self.assertTrue(song.unanswered)
+        self.assertTrue(song.unanswered and song.remembered)
+        self.assertFalse(given.remembered or found.remembered)
         self.assertIn("named as it was found before", out.getvalue())
 
     def test_a_quiet_lookup_reports_nothing(self):

@@ -94,6 +94,7 @@ _IMPORT_VALUES = {
     "pitch_context": ("off", "balanced", "strong"),
     "format_version": ("0.3.0", "1.0.0", "1.1.0", "1.2.0"),
     "linebreak_timing": ("yass", "usdx", "after_last_note"),
+    "metadata_source": ("auto", "tags", "musicbrainz"),
     "pitcher": ("swiftf0", "fcpe"),
     "separator_backend": ("audio_separator", "demucs"),
     "chart_style": ("singable", "score"),

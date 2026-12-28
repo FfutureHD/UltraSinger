@@ -9,14 +9,36 @@ of the owner's library.
 
 ## Comparing a branch
 
-Run the branch on the GPU PC under a label of its own, against the label of the
-newest baseline, on the full set, or for a small change on the CPU set:
+Run the branch on the GPU PC under a label of its own, on the full set, or for
+a small change on the CPU set, against the label of that set's newest baseline:
 
 ```commandline
-python tools/remote_benchmark.py run agent/my-step --label my-step --baseline main-2a7de5c
+python tools/remote_benchmark.py run agent/my-step --label my-step --baseline main-b3d2742
 python tools/remote_benchmark.py run agent/my-step --label my-step --baseline main-2a7de5c --set cpu-set --args=--force_cpu
 python tools/remote_benchmark.py run agent/my-step --label my-step --baseline main-2a7de5c --set research-set
 ```
+
+`main-b3d2742` is a run of the full set only. The other two sets have
+`main-2a7de5c` as their baseline, so a comparison on them also holds what #76
+and #78 changed, until they are run again.
+
+What decides is the average change per song of six numbers:
+`chart_agreement_pct`, `chart_precision_pct`, `pitch_exact_pct`,
+`lyrics_agreement_pct`, `line_start_500_pct` and
+`line_start_precision_500_pct`. A change passes when none of them falls by more
+than 1 point against the newest baseline, and none lies more than 1 point below
+`main-b3d2742`, the starting run: it stays the same when newer baselines come,
+so that the small losses of several changes do not add up unseen. Otherwise the
+owner decides (the rule is the owner's decision, 2026-12-28).
+
+`compare` prints medians. The averages are taken from the `songs` of the two
+reports (`reports/<label>.json`), over the songs that have the number in both.
+Once there is a newer baseline, the branch is evaluated a second time for the
+comparison with the starting run, on that run's pitch tracks (`evaluate
+--pitch-from main-b3d2742`, into another `--reports-dir`), and the report made
+there is compared with the starting run's in `reports/`. The starting run is of
+the full set only: a small change that was run on the CPU set alone has the
+first limit only, and the next run on the full set shows what it added.
 
 The CPU set runs on the PC in CPU mode (`--force_cpu`, as its baseline did):
 on the CPU, Whisper large-v2 held about 7 GB of memory in a run on a 12-core
@@ -44,8 +66,9 @@ with each other and with a run that pins its choices (Qwen3-ASR at batch 8, the
 whole song aligned at once) without a difference from this cause.
 
 Once a chart-changing pull request is merged, main is run again on every set
-and its numbers go on top of this page as the new baseline, under the label
-`main-<commit>`. A change of the sets (songs or mix) is a new baseline too.
+(`main-b3d2742`, the starting run, is of the full set only) and its numbers go
+on top of this page as the new baseline, under the label `main-<commit>`. A
+change of the sets (songs or mix) is a new baseline too.
 
 A branch's run names every song as the baseline's run named it, so it makes no
 lookup in the song database ("Song names" in [chart-benchmark.md](chart-benchmark.md)).
@@ -53,8 +76,11 @@ A new baseline of `main` takes the names of the baseline before it (the owner's
 decision, 2026-12-18), so the names stay fixed from baseline to baseline:
 
 ```commandline
-python tools/remote_benchmark.py run main --label main-<commit> --names-from main-2a7de5c
+python tools/remote_benchmark.py run main --label main-<commit> --names-from main-b3d2742
 ```
+
+On the CPU and the research set the names come from `main-2a7de5c`, the newest
+run there.
 
 A new baseline is measured against its own pitch tracks. When the pitch detection
 changed since the one before it, compare the two after evaluating the new one
@@ -62,9 +88,110 @@ against the tracks of the old one (`evaluate --pitch-from`, see "The sung pitch"
 in [chart-benchmark.md](chart-benchmark.md)), into another `--reports-dir`.
 
 `--lookup` looks the songs up anyway, for a step that changes the lookup itself.
-The names of `main-2a7de5c` are those of `main-f85d488`, whose lookups found
-them; 62 of its 99 full-set songs got no answer from the song database and are
-named after their file, without year and genres.
+The names of `main-b3d2742` and `main-2a7de5c` are those of `main-f85d488`,
+whose lookups found them; 62 of its 99 full-set songs got no answer from the
+song database and are named after their file, without year and genres.
+
+## main-b3d2742 · 2026-12-28
+
+- **Commit:** b3d2742 (#87). Two pull requests since `main-2a7de5c` change
+  charts with the default settings: no pitches outside the singing range (#78),
+  and, from MrDix's fork, lyrics lines that are not sung left out (#76; its
+  held tones in one octave need a segmentation model, which the defaults do not
+  use). The label is `main-b3d2742`, on the GPU PC in `runs/full-set/` of the
+  work folder.
+- **Settings:** the defaults, as for `main-2a7de5c`; its song names
+  (`--names-from`, no lookup in the song database). The choices by the GPU
+  memory pinned to the whole GPU, 15.4 GB.
+- **Machine:** the GPU PC, `--jobs 2`: the conversion time is the run's total
+  with two jobs, as in `main-2a7de5c`.
+- **Sets:** the full set only, unchanged since `main-fa2cfbe`. The CPU and the
+  research set were not run again.
+- **Choices by the GPU memory:** 97 songs Qwen3-ASR, none of them at a batch of
+  2 (what the other 2 songs took, their logs do not say), none aligned in
+  pieces, none with the pitches from the full vocal: as in `main-2a7de5c`.
+- **Against `main-2a7de5c`** (#76 and #78 together). #78 changed the pitch
+  detection, so both are measured on the pitch tracks of `main-2a7de5c`
+  (`evaluate --pitch-from`). Medians: `chart_agreement_pct` +0.1 (per song 43
+  better, 39 worse of 99), `chart_precision_pct` +0.2, `pitch_exact_pct` −0.6,
+  `lyrics_agreement_pct` unchanged, `line_start_500_pct` +0.1,
+  `line_start_precision_500_pct` +0.8, `onset_hit_100_pct` −0.8,
+  `onset_precision_100_pct` +0.6, `repeat_consistency_gen_pct` −0.6,
+  `extra_time_pct` +1.2, `freestyle_charted_pct` +0.9, `lyrics_agree_pct` +0.3,
+  `median_note_ms` −20, `median_line_ms_gen` +7; the others within 0.2.
+- **Average change per song** of the six numbers that decide:
+  `chart_agreement_pct` −0.10, `chart_precision_pct` +0.08, `pitch_exact_pct`
+  −0.18, `lyrics_agreement_pct` −0.04, `line_start_500_pct` +0.01,
+  `line_start_precision_500_pct` +0.21.
+
+Commands, as one job on the PC:
+
+```commandline
+python tools/chart_benchmark.py convert WORKDIR --label main-b3d2742 --names-from main-2a7de5c --jobs 2
+python tools/chart_benchmark.py evaluate WORKDIR --label main-b3d2742
+python tools/chart_benchmark.py evaluate WORKDIR --label main-b3d2742 --pitch-from main-2a7de5c --reports-dir OTHER_DIR
+```
+
+| | Full set (GPU) |
+|---|---:|
+| Songs | 99 |
+| In the medians (reliable reference) | 99 |
+| Unreliable reference | 0 |
+| Failed (no chart) | 0 |
+| Conversion time, total (h) | 1.82 |
+| Conversion time, median per song (s) | 91 |
+
+Medians, on the run's own pitch tracks:
+
+| | Full set (GPU) |
+|---|---:|
+| `chart_agreement_pct` | 71.1 |
+| `chart_precision_pct` | 50.9 |
+| `chart_f1_pct` | 57.6 |
+| `onset_hit_50_pct` | 42.3 |
+| `onset_hit_100_pct` | 68.2 |
+| `onset_precision_100_pct` | 75.5 |
+| `note_count_ratio` | 0.92 |
+| `median_note_ms` | 224 |
+| `short_notes_pct` | 31.0 |
+| `pitch_agree_pct` | 87.3 |
+| `pitch_exact_pct` | 73.3 |
+| `octave_agree_pct` | 97.8 |
+| `ref_coverage_pct` | 81.1 |
+| `extra_time_pct` | 39.9 |
+| `freestyle_charted_pct` | 78.1 |
+| `oracle_pitch_pct` | 92.7 |
+| `vocal_hits_ref_pct` | 85.8 |
+| `vocal_hits_gen_pct` | 83.1 |
+| `lyrics_agreement_pct` | 67.8 |
+| `lyrics_agree_pct` | 84.3 |
+| `lyrics_words_found_pct` | 93.9 |
+| `word_start_100_pct` | 77.4 |
+| `word_start_250_pct` | 94.5 |
+| `syllable_notes_pct` | 0.0 |
+| `syllable_extra_pct` | 0.0 |
+| `line_first_early_500_pct` | 0.0 |
+| `repeat_consistency_gen_pct` | 67.3 |
+| `repeat_consistency_ref_pct` | 92.7 |
+| `repeat_groups_ref` | 7 |
+| `notes_per_word_gen` | 1.23 |
+| `notes_per_word_ref` | 1.46 |
+| `line_count_ratio` | 1.24 |
+| `median_line_ms_gen` | 1678 |
+| `median_line_ms_ref` | 1832 |
+| `line_start_250_pct` | 76.0 |
+| `line_start_500_pct` | 84.1 |
+| `line_start_precision_500_pct` | 68.9 |
+| `tilde_pct_gen` | 18.4 |
+| `tilde_pct_ref` | 8.5 |
+| `tilde_same_pitch_pct_gen` | 2.4 |
+| `tilde_same_pitch_pct_ref` | 0.0 |
+| `tilde_after_rest_pct_gen` | 3.6 |
+| `tilde_after_rest_pct_ref` | 0.0 |
+| `tilde_line_start_pct_gen` | 0.0 |
+| `tilde_line_start_pct_ref` | 0.0 |
+| `jumps_10_pct_gen` | 3.5 |
+| `jumps_10_pct_ref` | 0.1 |
 
 ## main-2a7de5c · 2026-12-24
 

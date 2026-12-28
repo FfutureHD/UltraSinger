@@ -18,6 +18,8 @@ from collections import Counter
 from collections.abc import Iterable
 from typing import NamedTuple
 
+import langcodes
+
 # Frequent function words; words shared by several languages are fine, the
 # decision needs a clear margin between the best and the second language.
 _FUNCTION_WORDS: dict[str, frozenset[str]] = {
@@ -425,3 +427,20 @@ def language_to_name(shares: dict[str | None, float], language: str) -> str:
     named = {code: share for code, share in told.items() if code != "en" and share >= NAMED_SHARE} or told
     most = max(named, key=lambda code: named[code], default=own)
     return language if _same_language(most, own) else most
+
+
+def describe_languages(shares: dict[str | None, float], language: str, named: str) -> str | None:
+    """What the log and the settings info file say of a song in more than one language: the ``shares`` of its
+    chart, the ``language`` its words are aligned in and the one that #LANGUAGE has ("English 57%, Korean 29%
+    (14% unclear), aligned as English, #LANGUAGE Korean"). None for a song in one, unless #LANGUAGE has
+    another than the words are aligned in.
+
+    ``tools/mixed_language_benchmark.py`` reads the language after "aligned as"."""
+    def name(code: str) -> str:
+        return langcodes.Language.make(language=_code(code)).display_name()
+
+    told = [f"{name(code)} {share:.0%}" for code, share in shares.items() if code is not None]
+    if len(told) < 2 and _code(named) == _code(language):
+        return None
+    unclear = f" ({shares[None]:.0%} unclear)" if None in shares else ""
+    return f"{', '.join(told)}{unclear}, aligned as {name(language)}, #LANGUAGE {name(named)}"

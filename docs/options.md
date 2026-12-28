@@ -264,7 +264,8 @@ When enabled, UltraSinger writes a `ultrasinger_parameter.info` file to the outp
 - Which pipeline was used (Reference-Lyrics-First vs standard transcription)
 - How the language was determined (manual / video platform metadata / Whisper fast-detect / full transcription)
 - Whether the transcriber received an explicit language hint or used auto-detect
-- Language correction history (if fast-detect was wrong and the full transcription corrected it)
+- Language correction history (if fast-detect was wrong and the transcription corrected it)
+- For a song in more than one language: the share of its words in each, the one the lyrics were aligned in and the one `#LANGUAGE` names (see [Songs in more than one language](lyrics.md#songs-in-more-than-one-language))
 - Whether the reference pipeline (synced or plain lyrics, or the remote text) was recovered after language correction
 - LRCLIB lyrics availability (synced / plain / none)
 - LLM correction results and score breakdown

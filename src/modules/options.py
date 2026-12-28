@@ -420,6 +420,7 @@ OPTIONS: tuple[Option, ...] = (
             "transcription be skipped (without remote speech-to-text of the\n"
             "OpenAI-compatible provider, which replaces the local transcription), the\n"
             "language metadata of a video URL is used instead.\n"
+            "The chart's #LANGUAGE is this one; without it, the one its words tell.\n"
             "WARNING: setting this for non-matching songs will degrade\n"
             "alignment quality (e.g. --language en for German songs)."
         )),

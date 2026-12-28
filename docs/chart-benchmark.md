@@ -379,9 +379,13 @@ directory. Check that file before scoring: `en?` is a guess, `fa+en` (by hand)
 a line that mixes both, `?` a line that is not counted. A corrected file is
 kept (`--again` writes it anew).
 
-`score` pools the lines in the language the conversion took (`#LANGUAGE` of its
-chart), those in another one and the mixed ones, and lists every song. The report
-is printed and written to `mixed/report.md` in the work directory:
+`score` pools the lines in the language the conversion took, those in another
+one and the mixed ones, and lists every song. That language is the one the log
+says the words are aligned in, which it does for a song in more than one
+(`#LANGUAGE` may name another, see [Songs in more than one
+language](lyrics.md#songs-in-more-than-one-language)); for the others, and for
+runs of versions that did not say it, it is the `#LANGUAGE` of the chart. The
+report is printed and written to `mixed/report.md` in the work directory:
 
 | Column | Meaning |
 |---|---|
@@ -413,8 +417,9 @@ and only those with a chart of the same songs (the column `songs`).
 
 Below the tables stand the share of the words in each language, how well the
 reference fits the singing, and what the conversion said: the lines aligned at
-their time, lyrics rejected for their language, the language of the syllable
-splitting, a missing alignment model. The report has song IDs only.
+their time, the languages of the song, lyrics rejected for their language, the
+language of the syllable splitting, a missing alignment model. The report has
+song IDs only.
 
 A run with the language set to that of the lines shows what they gain or lose
 when the whole song is taken for it, not what each line would gain by itself:

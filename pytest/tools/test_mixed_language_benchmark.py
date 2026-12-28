@@ -282,6 +282,27 @@ def test_chart_language(tmp_path, name, code):
     assert mlb.chart_language(write_chart(tmp_path / "c.txt", ENGLISH, language=name)) == code
 
 
+def test_the_language_of_the_alignment_is_that_of_the_log(tmp_path):
+    from modules.Speech_Recognition.text_language import describe_languages
+
+    chart = write_chart(tmp_path / "run" / "out" / "T.txt", GERMAN + ENGLISH, language="German")
+    (tmp_path / "run" / "result.json").write_text(json.dumps({"txt": str(chart)}), encoding="utf-8")
+    (tmp_path / "labels.txt").write_text("de\nde\nen\nen\n", encoding="utf-8")
+    song = {"id": "s1", "txt": str(chart)}
+
+    def score(log):
+        (tmp_path / "run" / "log.txt").write_text(log, encoding="utf-8")
+        return mlb.score_song(song, tmp_path / "run", tmp_path / "labels.txt")
+
+    # an older run, or a song in one language: #LANGUAGE
+    assert score("[UltraSinger] Done\n").language == "de"
+    told = describe_languages({"en": 0.52, "de": 0.38, None: 0.1}, "en", "de")
+    mixed = score(f"[UltraSinger] Languages of the song: {told}\n[UltraSinger] Done\n")
+    assert mixed.language == "en"
+    assert mixed.facts == [f"languages {told}"]
+    assert mlb.pooled([mixed])["the chart's"].lines == 2
+
+
 def test_find_lists_charts_of_two_languages_only(tmp_path, capsys):
     write_chart(tmp_path / "a" / "mixed.txt", ENGLISH * 6 + GERMAN * 3)
     write_chart(tmp_path / "b" / "english.txt", ENGLISH * 6)

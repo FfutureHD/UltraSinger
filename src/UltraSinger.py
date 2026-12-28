@@ -110,7 +110,15 @@ from modules.Speech_Recognition.qwen3_asr import (
     choose_transcriber,
     transcribe_with_qwen3,
 )
-from modules.Speech_Recognition.text_language import CONFIDENT_AUDIO_LANGUAGE, check_lyrics_language
+from modules.Speech_Recognition.text_language import (
+    CONFIDENT_AUDIO_LANGUAGE,
+    check_lyrics_language,
+    describe_languages,
+    guess_gives_way,
+    language_of_larger_part,
+    language_shares,
+    language_to_name,
+)
 from modules.Speech_Recognition.remote_stt import (
     GEMINI_API_BASE_URL,
     PROVIDER_GEMINI,
@@ -533,6 +541,9 @@ def run(settings: Settings) -> tuple[str, Score, Score]:
     # its cover before the cover goes into the tags and the chart
     _cover_of_special_version(process_data, settings)
 
+    # The lines of the chart tell the languages of the song, and the one its header names
+    song_languages = _tell_song_languages(process_data, settings)
+
     # Create Ultrastar txt
     accurate_score, simple_score, ultrastar_file_output = CreateUltraStarTxt(process_data, settings)
 
@@ -614,6 +625,8 @@ def run(settings: Settings) -> tuple[str, Score, Score]:
             has_synced_lyrics=process_data.synced_lyrics is not None,
             lang_source=placement.lang_source,
             initial_language=placement.initial_language,
+            sung_language=process_data.sung_language,
+            song_languages=song_languages,
             reference_recovered=placement.reference_recovered,
             remote_stt_used=placement.remote_stt_used,
             remote_stt_words_used=placement.remote_stt_words_used,
@@ -1115,6 +1128,25 @@ def _limit_text(value: int, unit: str) -> str:
     return f"{value}{unit}" if value else "no limit"
 
 
+def _tell_song_languages(process_data: ProcessData, settings: Settings) -> str | None:
+    """Tells by the lines of the chart which language its #LANGUAGE names (``MediaInfo.chart_language``;
+    with ``--language`` the header keeps that one), and says what ``describe_languages`` does of them, in
+    the log and for the settings info file."""
+    media_info = process_data.media_info
+    if process_data.ignore_audio or not media_info.language:
+        return None
+    shares = language_shares(
+        ultrastar_writer.chart_lines(process_data.midi_segments, media_info.bpm, settings.linebreak_timing,
+                                     settings.split_lines),
+        process_data.sung_language or media_info.language)
+    if settings.language is None:
+        media_info.chart_language = language_to_name(shares, media_info.language)
+    languages = describe_languages(shares, media_info.language, media_info.chart_language or media_info.language)
+    if languages:
+        print(f"{ULTRASINGER_HEAD} Languages of the song: {languages}")
+    return languages
+
+
 def _write_romanized_chart(process_data, settings, chart_path: str) -> str | None:
     """Writes the romanized twin of the chart. With --romanize_vowels, returns what was
     done about the vowels of Arabic and Hebrew, for the info file."""
@@ -1167,6 +1199,8 @@ def _write_settings_info_file(
         has_synced_lyrics: bool = False,
         lang_source: str = "pending",
         initial_language: str | None = None,
+        sung_language: str | None = None,
+        song_languages: str | None = None,
         reference_recovered: bool = False,
         remote_stt_used: bool = False,
         remote_stt_words_used: bool = False,
@@ -1190,12 +1224,16 @@ def _write_settings_info_file(
 ) -> None:
     """Write ultrasinger_parameter.info with all conversion settings and score results.
 
+    ``detected_language`` is the language the words are aligned in, ``sung_language`` the sung one
+    when that is another (see ``_align_in_larger_part``), ``song_languages`` what
+    ``_tell_song_languages`` says of a song in more than one.
     ``lyrics_source`` names where the found lyrics come from (LRCLIB when not given),
     ``lyrics_heard`` how many of the transcribed words they had (see ``_lyrics_the_singing_has``),
     ``lyrics_file`` the user's lyrics file of the song, when there is one.
     """
     from datetime import datetime, timezone
 
+    sung_language = sung_language or detected_language
     info_path = os.path.join(process_data.output_folder_path, "ultrasinger_parameter.info")
     try:
         with open(info_path, "w", encoding="utf-8") as f:
@@ -1233,8 +1271,8 @@ def _write_settings_info_file(
                 model_name = settings.demucs_model.value if hasattr(settings.demucs_model, 'value') else settings.demucs_model
             f.write(f"  Separator model:          {model_name}\n")
             lang_display = settings.language or "auto-detect"
-            if not settings.language and detected_language:
-                lang_display = f"auto-detect → {detected_language}"
+            if not settings.language and sung_language:
+                lang_display = f"auto-detect → {sung_language}"
             f.write(f"  Language:                 {lang_display}\n")
             f.write(f"  Keep numbers:             {settings.keep_numbers}\n")
             f.write(f"  VAD onset:                {settings.vad_onset}\n")
@@ -1325,14 +1363,17 @@ def _write_settings_info_file(
             # Language detection method
             _LANG_SOURCE_LABELS = {
                 "manual": f"manual (--language {settings.language})",
-                "video_platform": f"video platform metadata -> {detected_language}",
-                "whisper_fast": f"Whisper tiny (fast) -> {detected_language}",
-                "transcription": f"full transcription -> {detected_language}",
+                "video_platform": f"video platform metadata -> {sung_language}",
+                "whisper_fast": f"Whisper tiny (fast) -> {sung_language}",
+                "transcription": f"full transcription -> {sung_language}",
                 "pending": "unknown",
             }
             lang_method = _LANG_SOURCE_LABELS.get(lang_source, lang_source)
             f.write(f"  Language detection:        {lang_method}\n")
-            f.write(f"  Language used:             {detected_language or '(none)'}\n")
+            larger_part = " (the larger part of the lyrics)" if sung_language != detected_language else ""
+            f.write(f"  Language used:             {detected_language or '(none)'}{larger_part}\n")
+            if song_languages:
+                f.write(f"  Languages of the song:     {song_languages}\n")
 
             # Language hint: did the transcriber receive an explicit language?
             # Only --language is passed to it; it detects the language itself otherwise.
@@ -1345,10 +1386,13 @@ def _write_settings_info_file(
                     f.write("  Transcriber language hint: no (auto-detect)\n")
 
             # Language correction (if initial fast-detect was wrong)
-            if initial_language and initial_language != detected_language:
-                f.write(f"  Language correction:       {initial_language} -> {detected_language}\n")
+            if initial_language and initial_language != sung_language:
+                f.write(f"  Language correction:       {initial_language} -> {sung_language}\n")
                 if reference_recovered:
                     f.write("  Reference recovery:        yes (retried with corrected language)\n")
+                elif reference_first_used and whisper_skipped:
+                    # an unsure guess gave way before the lyrics were aligned
+                    f.write("  Reference recovery:        not needed (aligned in the corrected language at once)\n")
                 else:
                     f.write("  Reference recovery:        no (stayed on Whisper pipeline)\n")
             f.write("\n")
@@ -2135,38 +2179,37 @@ def _align_synced_lyrics(process_data, settings: Settings, language: str, allowe
     # transcription (lyrics of another recording go their own way: below)
     heard_words = None if of_other_recording else _words_to_check_synced_lyrics(process_data, settings)
     if heard_words:
+        _settle_guess(process_data)
         _lyrics_the_singing_has(process_data, heard_words, synced=True)
+        # (lyrics that replaced them may speak otherwise)
+        _settle_guess(process_data, last=True)
+        language = process_data.media_info.language or language
         if not process_data.synced_lyrics:
             return []
         if other_recording(process_data.synced_lyrics_length, audio_s):
             # The lyrics that replaced them are of another recording
             heard_words, of_other_recording = None, True
-    if heard_words:
-        segments, check = create_midi_segments_from_checked_synced_lyrics(
-            synced_lyrics=process_data.synced_lyrics,
-            audio_path=process_data.process_data_paths.whisper_audio_path,
-            language=language,
-            pitched_data=process_data.pitched_data,
-            transcription_words=heard_words,
-            device=settings.pytorch_device,
-            allowed_notes=allowed_notes,
-            melisma_split=settings.pitch_change_split,
-            align_model_name=settings.whisper_align_model,
-        )
-        process_data.synced_lyrics_check = check
+
+    options = {
+        "synced_lyrics": process_data.synced_lyrics,
+        "audio_path": process_data.process_data_paths.whisper_audio_path,
+        "pitched_data": process_data.pitched_data,
+        "device": settings.pytorch_device,
+        "allowed_notes": allowed_notes,
+        "melisma_split": settings.pitch_change_split,
+        "align_model_name": settings.whisper_align_model,
+    }
+
+    def align(in_language: str) -> list:
+        if not heard_words:
+            return create_midi_segments_from_reference_lyrics(
+                language=in_language, other_recording=of_other_recording, **options)
+        segments, process_data.synced_lyrics_check = create_midi_segments_from_checked_synced_lyrics(
+            language=in_language, transcription_words=heard_words, **options)
         return segments
+
     try:
-        return create_midi_segments_from_reference_lyrics(
-            synced_lyrics=process_data.synced_lyrics,
-            audio_path=process_data.process_data_paths.whisper_audio_path,
-            language=language,
-            pitched_data=process_data.pitched_data,
-            device=settings.pytorch_device,
-            allowed_notes=allowed_notes,
-            melisma_split=settings.pitch_change_split,
-            align_model_name=settings.whisper_align_model,
-            other_recording=of_other_recording,
-        )
+        return _align_in_larger_part(process_data, settings, process_data.synced_lyrics, language, align)
     except LyricsOfOtherRecording as e:
         lengths = f"{process_data.synced_lyrics_length:.0f} s long, the audio {audio_s:.0f} s"
         process_data.synced_lyrics_other_recording = f"{lengths}, {e}"
@@ -2179,6 +2222,50 @@ def _align_synced_lyrics(process_data, settings: Settings, language: str, allowe
             process_data.plain_lyrics_from_synced = True
         process_data.synced_lyrics = None
         return []
+
+
+def _settle_guess(process_data, last: bool = False) -> None:
+    """An unsure guess of the song's language (Whisper tiny's) gives way to
+    the language of the transcription that checks the synced lyrics, as every
+    guess does to a transcription made before them. It stays when the lyrics
+    speak against the other language (see ``guess_gives_way``); the ``last``
+    time this is asked, the log then names both."""
+    heard = getattr(process_data.check_transcription, "detected_language", None)
+    guess = process_data.media_info.language
+    if not process_data.language_is_a_guess or not heard or not guess or heard == guess:
+        return
+    if guess_gives_way(process_data.synced_lyrics or process_data.plain_lyrics or "", guess, heard):
+        print(f"{ULTRASINGER_HEAD} Language corrected: {blue_highlighted(guess)} -> {blue_highlighted(heard)} "
+              f"(an unsure guess gives way to the transcription)")
+        process_data.media_info.language = heard
+        process_data.language_is_a_guess = False
+        process_data.guessed_language = guess
+    elif last:
+        print(f"{ULTRASINGER_HEAD} {gold_highlighted('Note:')} the transcription is in {blue_highlighted(heard)}, "
+              f"but the lyrics are not: the language stays {blue_highlighted(guess)}, an unsure guess; if the "
+              f"result is poor, set the language with --language")
+
+
+def _align_in_larger_part(process_data, settings: Settings, lyrics: str, language: str, align) -> list:
+    """``align(language)``: the notes of the ``lyrics`` aligned in the sung
+    ``language``, or in the one of the larger part of lyrics in two languages
+    that the model of the sung one does not read (see
+    ``language_of_larger_part``; not with ``--language`` or
+    ``--whisper_align_model``). When that gives notes, it is the language the
+    next steps go by, else the lyrics are aligned in the sung one."""
+    larger = None
+    if settings.language is None and not settings.whisper_align_model and process_data.media_info.language:
+        larger = language_of_larger_part(lyrics or "", language)
+    if larger is not None:
+        print(f"{ULTRASINGER_HEAD} The larger part of the lyrics is in {blue_highlighted(larger)}, in letters that "
+              f"the alignment model of the sung language ({blue_highlighted(language)}) does not read: aligning "
+              f"them in {blue_highlighted(larger)}")
+        segments = align(larger)
+        if segments:
+            process_data.media_info.language = larger
+            process_data.sung_language = language
+            return segments
+    return align(language)
 
 
 def _words_to_check_synced_lyrics(process_data, settings: Settings) -> list:
@@ -2305,19 +2392,26 @@ def _align_plain_lyrics(process_data, settings: Settings, language: str, allowed
         heard_words, remote_words = remote_transcription.words, True
     if heard_words:
         _lyrics_the_singing_has(process_data, heard_words, synced=False)
-    segments, placement = create_midi_segments_from_plain_lyrics(
-        plain_lyrics=process_data.plain_lyrics,
-        audio_path=process_data.process_data_paths.whisper_audio_path,
-        language=language,
-        pitched_data=process_data.pitched_data,
-        device=settings.pytorch_device,
-        allowed_notes=allowed_notes,
-        melisma_split=settings.pitch_change_split,
-        align_model_name=settings.whisper_align_model,
-        transcription_words=heard_words,
-        words_from="remote transcription" if remote_words else "transcription",
-        word_times=not remote_words,
-    )
+    options = {
+        "plain_lyrics": process_data.plain_lyrics,
+        "audio_path": process_data.process_data_paths.whisper_audio_path,
+        "pitched_data": process_data.pitched_data,
+        "device": settings.pytorch_device,
+        "allowed_notes": allowed_notes,
+        "melisma_split": settings.pitch_change_split,
+        "align_model_name": settings.whisper_align_model,
+        "transcription_words": heard_words,
+        "words_from": "remote transcription" if remote_words else "transcription",
+        "word_times": not remote_words,
+    }
+    placement = None
+
+    def align(in_language: str) -> list:
+        nonlocal placement
+        segments, placement = create_midi_segments_from_plain_lyrics(language=in_language, **options)
+        return segments
+
+    segments = _align_in_larger_part(process_data, settings, process_data.plain_lyrics, language, align)
     return segments, placement, remote_words
 
 
@@ -2489,6 +2583,7 @@ def TranscribeAudio(process_data, settings: Settings):
             pass
         else:
             process_data.media_info.language = transcription_result.detected_language
+            process_data.language_is_a_guess = False
 
     # Words with nothing to sing, like the music note Whisper writes for an
     # instrumental part, are no notes; a transcription that an earlier version

@@ -15,7 +15,9 @@ from src.modules.Ultrastar.ultrastar_writer import (
     linebreak_beat, _split_lines_at_pauses, chart_lines,
 )
 from src.modules.Midi.MidiSegment import MidiSegment
-from src.modules.Ultrastar.ultrastar_txt import UltrastarTxtValue, UltrastarTxtTag
+from src.modules.ProcessData import MediaInfo
+from src.modules.Ultrastar.coverter.ultrastar_txt_converter import create_ultrastar_txt_from_automation
+from src.modules.Ultrastar.ultrastar_txt import FormatVersion, UltrastarTxtValue, UltrastarTxtTag
 from src.modules.Ultrastar.ultrastar_score_calculator import Score
 
 
@@ -1481,6 +1483,23 @@ class TestDuetCharts(unittest.TestCase):
         self.assertFalse([line for line in first if line.startswith("-")])
         self.assertEqual([line.split()[0] for line in second if line.startswith((":", "F", "-"))],
                          [":", "-", "F", "F", "-", ":"])
+
+
+class TestLanguageHeader(unittest.TestCase):
+    """#LANGUAGE names the language told by the chart's lines, else the one the words are aligned in."""
+
+    def _header(self, **languages) -> str:
+        with tempfile.TemporaryDirectory() as tmp:
+            media = MediaInfo(title="Title", artist="Artist", bpm=120.0, audio_extension="mp3", **languages)
+            output = create_ultrastar_txt_from_automation(
+                "Artist - Title", tmp, [MidiSegment("C4", 0.0, 1.0, "la ")], media, FormatVersion.V1_2_0, False, "1.0")
+            with open(output, "r", encoding="utf-8") as f:
+                return "".join(line for line in f if line.startswith("#LANGUAGE"))
+
+    def test_the_language_of_the_chart(self):
+        self.assertEqual(self._header(language="en", chart_language="ko"), "#LANGUAGE:Korean\n")
+        self.assertEqual(self._header(language="en"), "#LANGUAGE:English\n")
+        self.assertEqual(self._header(), "")
 
 
 class TestChartLines(unittest.TestCase):

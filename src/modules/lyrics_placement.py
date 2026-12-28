@@ -165,6 +165,7 @@ def place_lyrics(process_data, settings, steps: PlacementSteps, detected_key, de
                         compute_type=settings.whisper_compute_type,
                     )
                     language_is_confident = probability >= CONFIDENT_AUDIO_LANGUAGE
+                    process_data.language_is_a_guess = not language_is_confident
                     _lang_source = "whisper_fast"
             if early_synced:
                 # Lyrics in another language than the (confidently known) sung
@@ -279,6 +280,10 @@ def place_lyrics(process_data, settings, steps: PlacementSteps, detected_key, de
                 print(f"{ULTRASINGER_HEAD} Reference-first pipeline failed: {e}")
                 process_data.record_failure("reference-first pipeline", e, "the standard pipeline")
                 print(f"{ULTRASINGER_HEAD} Falling back to standard pipeline")
+            if process_data.guessed_language:
+                # The guess gave way to the transcription that checked the lyrics
+                _lang_source = "transcription"
+                _initial_language = process_data.guessed_language
 
         # Remote speech-to-text replaces the local transcription. It is asked
         # once, when no synced lyrics made the notes: its words give plain
@@ -368,7 +373,7 @@ def place_lyrics(process_data, settings, steps: PlacementSteps, detected_key, de
             if whisper_skipped:
                 print(f"{ULTRASINGER_HEAD} Running Whisper as fallback")
                 initial_language = process_data.media_info.language
-                _initial_language = initial_language
+                _initial_language = process_data.guessed_language or initial_language
                 instead_before = process_data.lyrics_instead
                 lyrics_lookup_result, llm_result = steps.transcribe_audio(process_data, settings)
                 # whether its lookup replaced found lyrics that the singing does not have

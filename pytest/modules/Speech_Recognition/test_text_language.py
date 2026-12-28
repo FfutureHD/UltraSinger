@@ -8,6 +8,7 @@ import pytest
 from modules.Speech_Recognition.text_language import (
     can_be_told,
     check_lyrics_language,
+    describe_languages,
     detect_text_language,
     guess_gives_way,
     language_of_larger_part,
@@ -267,6 +268,22 @@ class TestLanguageToName:
             assert language_to_name(language_shares(lines, song), song) == song
         assert language_to_name(language_shares(EN_LINES + FR_LINES, "en"), "en") == "fr"
         assert language_to_name(language_shares(EN_LINES * 2 + KO_LINES * 3, "en"), "en") == "ko"
+
+
+class TestDescribeLanguages:
+    def test_a_mixed_song(self):
+        assert describe_languages({"en": 0.57, "ko": 0.29, None: 0.14}, "en", "ko") \
+            == "English 57%, Korean 29% (14% unclear), aligned as English, #LANGUAGE Korean"
+        assert describe_languages({"de": 0.8, "en": 0.2}, "de", "de") \
+            == "German 80%, English 20%, aligned as German, #LANGUAGE German"
+
+    def test_nothing_of_a_song_in_one_language(self):
+        assert describe_languages({"de": 0.8, None: 0.2}, "de", "de") is None
+        assert describe_languages({"pt": 1.0}, "pt-BR", "pt-BR") is None
+        assert describe_languages({None: 1.0}, "fi", "fi") is None
+
+    def test_a_chart_that_names_another_language_than_the_one_aligned_in(self):
+        assert describe_languages({"en": 1.0}, "de", "en") == "English 100%, aligned as German, #LANGUAGE English"
 
 
 def test_which_languages_can_be_told():

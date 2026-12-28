@@ -51,6 +51,7 @@ _Not all options working now!_
                             transcription be skipped (without remote speech-to-text of the
                             OpenAI-compatible provider, which replaces the local transcription), the
                             language metadata of a video URL is used instead.
+                            The chart's #LANGUAGE is this one; without it, the one its words tell.
                             WARNING: setting this for non-matching songs will degrade
                             alignment quality (e.g. --language en for German songs).
     --whisper_batch_size    Segments processed in parallel. 'auto' (default) scales to GPU VRAM: 16 (~8GB and larger) / 8 (5-7GB) / 4 (smaller). Lower manually if still low on GPU mem: slower, but transcription is UNCHANGED (the safe lever)

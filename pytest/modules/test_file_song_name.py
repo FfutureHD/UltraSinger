@@ -62,7 +62,7 @@ class TestFileNameOrTags:
         ("Some Artist - Some Title", "Some Artist", "Some Title"),
         ("03 - Some Artist - Some Title", "Some Artist", "Some Title"),
         ("CD1 - 03 - Some Artist - Some Title", "Some Artist", "Some Title"),
-        ("50 Cent - Some Title", "50 Cent", "Some Title"),
+        ("50 Artists - Some Title", "50 Artists", "Some Title"),
         ("Some Artist - Some Title - Live", "Some Artist", "Some Title - Live"),
         ("Some Artist – Some Title", "Some Artist", "Some Title"),  # (the dash of a video title)
         # Titles that read like an addition
@@ -84,7 +84,9 @@ class TestFileNameOrTags:
                                        "Some Title Lyrics", "Some Title Official Video", "Some Title HD", "Some Title Remix",
                                        # ... also of one that begins as one does
                                        "Radio Some Title Official Video", "Live Some Title Lyrics", "1979 Lyrics",
-                                       "Original Some Title Official Music Video HD"])
+                                       "Original Some Title Official Music Video HD", "Radio Some Title Audio",
+                                       "Radio Some Title Lyric Video", "Live Some Title Visualizer", "Live Some Title Visualiser",
+                                       "Radio Some Title HQ", "Radio Some Title 4K", "Radio Some Title Music"])
     @pytest.mark.parametrize("artist", ["Some Channel", "Some Artist", "Various Artists", None])
     @pytest.mark.parametrize("dash", ["-", "–"])
     def test_an_upload(self, title, artist, dash):
@@ -158,9 +160,15 @@ class TestSongTags:
         ("Some Artist - 2015 Remaster", "Some Artist - 2015 Remaster"), ("Some Artist - Remastered", "Some Artist - Remastered"),
         ("Some Artist - Live at Some Place", "Some Artist - Live at Some Place"),
         ("Some Artist - Some Artist - 2015 Digital Remaster", "Some Artist - 2015 Digital Remaster"),
+        ("Some Artist - Digitally Remastered in 2009", "Some Artist - Digitally Remastered in 2009"),
+        ("Some Artist - Remastered Version 2009", "Some Artist - Remastered Version 2009"),
+        ("Some Artist - Remastered Edition", "Some Artist - Remastered Edition"),
+        ("Some Artist - 2015 Remaster (Official Video)", "Some Artist - 2015 Remaster (Official Video)"),
+        ("Some Artist - 2015 Remaster HD", "Some Artist - 2015 Remaster HD"),
         # ... and not one: titles that read like an addition
         ("Some Artist - Live in Some Place", "Live in Some Place"), ("Some Artist - Radio Some Title", "Radio Some Title"),
         ("Some Artist - 1979", "1979"), ("Some Artist - 1979 Remastered", "1979 Remastered"), ("Some Artist - Live", "Live"),
+        ("Some Artist - Remastered Hearts", "Remastered Hearts"), ("Some Artist - Remaster of Some Place", "Remaster of Some Place"),
     ])
     def test_the_artist_in_the_title(self, said, title):
         assert song_tags({"artist": "Some Artist", "title": said})["title"] == title

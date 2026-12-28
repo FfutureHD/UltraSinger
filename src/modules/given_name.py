@@ -12,9 +12,17 @@ import dataclasses
 import re
 
 from modules.console_colors import ULTRASINGER_HEAD, blue_highlighted
-from modules.file_song_name import _DASH_RE, _NO_ARTIST_RE, is_after_title, title_without_artist
+from modules.file_song_name import (
+    _DASH_RE,
+    _NO_ARTIST_RE,
+    is_after_title,
+    title_without_artist,
+)
 from modules.musicbrainz_client import UNKNOWN_ARTIST, SongInfo
 from modules.name_matching import MIN_MATCH_SIMILARITY, similarity, strip_title_additions, titles_match
+
+# A dash with a space on one side at least: "Artist- Title"
+_FIRST_DASH_RE = re.compile(r"\s+[-–—]\s*|[-–—]\s+")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -32,30 +40,40 @@ class GivenName:
     def __bool__(self) -> bool:
         return bool(self.artist or self.title)
 
-    def split(self, name: str) -> tuple[str, str]:
+    def split(self, name: str, in_words: bool = False) -> tuple[str, str]:
         """The artist ("" without one) and the title in the ``name`` of a file
-        or a video, of which one is given: at a dash between spaces, after a
-        track number, or at one without spaces when what is given is before or
-        after it ("Mira Quill-Paper Boats", but not "Semi-Final"). A name whose
-        part after the dash goes on with the title ("Title - Live at Some
-        Place", after the title that is given also "Title - Acoustic") is all
-        title."""
-        given = self.artist or self.title or ""
-        artist, *rest = _DASH_RE.split(name, maxsplit=1)
-        if rest and rest[0].strip():
-            if self.artist and _same(given, artist):
-                return artist, rest[0]
-            # (a song can be called "1999": what is given tells it from a track number)
-            if _NO_ARTIST_RE.fullmatch(artist) and not _same(given, rest[0] if self.artist else artist):
-                return self.split(rest[0])
-            if self.artist or _same(given, artist):
-                if is_after_title(rest[0]) or not self.artist and strip_title_additions(f"x - {rest[0]}") == "x":
-                    return "", name
-            return artist, rest[0]
+        or a video of which one is given: at the first dash with a space
+        ("Artist- Title" too), after a track number, else at one without (see
+        ``_split_in_word``). A name whose part after the dash goes on with the
+        title ("Title - Live at Some Place", after the title that is given
+        also "Title - Acoustic") is all title."""
+        artist, *rest = _FIRST_DASH_RE.split(name, maxsplit=1)
+        if not rest or not artist.strip() or not rest[0].strip():
+            return self._split_in_word(name, in_words) or ("", name)
+        title, given = rest[0], self.artist or self.title or ""
+        # (a song can be called "19": what is given tells it from a track number; an artist rather "1999")
+        if (_NO_ARTIST_RE.fullmatch(artist) and not re.fullmatch(r"\d{3,}", artist)
+                and not _same(given, title if self.artist else artist) and not _same(given, artist)):
+            return self.split(title, in_words)
+        goes_on = is_after_title(title, additions=not self.artist and _same(given, artist))
+        if goes_on or is_after_title(title, additions=True):
+            both = self._split_in_word(artist, in_words and goes_on)
+            if both:
+                return both[0], f"{both[1]} - {title}"
+        return ("", name) if goes_on else (artist, title)
+
+    def _split_in_word(self, name: str, in_words: bool) -> tuple[str, str] | None:
+        """The artist and the title of a name with a dash without spaces, when
+        what is given is before or after it ("Mira Quill-Paper Boats"); with
+        ``in_words``, as the title of a video is split, at any but one that is
+        given ("Semi-Final")."""
         artist, *rest = re.split("[-–—]", name, maxsplit=1)
-        if rest and rest[0].strip() and (_same(given, artist) or _same(given, rest[0])):
+        given = self.artist or self.title or ""
+        if not rest or not artist.strip() or not rest[0].strip():
+            return None
+        if _same(given, artist) or _same(given, rest[0]) or in_words and "-" in name and not _same(given, name):
             return artist.strip(), rest[0].strip()
-        return "", name
+        return None
 
     def instead_of(self, artist: str | None, title: str | None, crossed: bool = True) -> tuple[str, str]:
         """The ``artist`` and ``title`` that a file or a video gives its song,
@@ -65,19 +83,19 @@ class GivenName:
         Not ``crossed``: the source cannot have them so. Its artist is the
         channel of the video, or both are those of a record label or a shop,
         and a title like the artist is that of a song called like its artist.
-        A title that says both ("Artist - Title") gives the other one too."""
+        A title that says the artist again ("Artist - Title") goes without."""
         artist, title = artist or "", title or ""
         crossed = crossed and bool(artist and title)
         if self.artist and not self.title:
-            if crossed and _same(self.artist, title) and not _same(self.artist, artist):
+            song, *after = _DASH_RE.split(title, maxsplit=1)
+            if (crossed and _same(self.artist, song) and not _same(self.artist, artist)
+                    and (not after or is_after_title(after[0]))):
                 title = artist
-            title = title_without_artist(title, self.artist)
-        elif self.title and not self.artist and not _same(self.title, title):
-            before, *after = _DASH_RE.split(title, maxsplit=1)
-            if crossed and _same(self.title, artist):
+            shorter = title_without_artist(title, self.artist)
+            title = title if is_after_title(shorter) else shorter
+        elif self.title and not self.artist:
+            if crossed and _same(self.title, artist) and not _same(self.title, title):
                 artist = strip_title_additions(title) or title
-            elif after and _same(self.title, after[0]) and not _NO_ARTIST_RE.fullmatch(before):
-                artist = before
         return self.artist or artist, self.title or title
 
     def asked_for(self, song: SongInfo, artist: str | None, title: str) -> SongInfo:
@@ -115,7 +133,7 @@ class GivenName:
         """How a list shows a song that it knew as ``name`` (a video title, a
         file name): "Artist - Title" with what is given; of one alone, with the
         rest of a name "Artist - Title". A title alone, for a name without an
-        artist, has the name after it."""
+        artist, has the name after it, unless that says the same."""
         if not self:
             return name
         artist, title = self.instead_of(*self.split(name))

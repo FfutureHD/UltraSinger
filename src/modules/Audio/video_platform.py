@@ -402,7 +402,9 @@ def video_title_from_info(info: dict, verbose: bool = True,
         return *given.instead_of(artist, track, crossed=False), video_title, language
     channel = (info.get("channel") or "").strip()
     if given:
-        artist, title = given.split(video_title)
+        # (on the artist's own channel, a dash without spaces is one in a word of the title)
+        own_channel = bool(given.artist) and _same_name(given.artist or "", artist_from_channel(channel))
+        artist, title = given.split(video_title, in_words=not own_channel)
         if artist:
             return *given.instead_of(*ordered_by_channel(artist, title, channel)), video_title, language
         return *given.instead_of(artist_from_channel(channel), title, crossed=False), video_title, language

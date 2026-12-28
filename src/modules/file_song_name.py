@@ -70,11 +70,15 @@ def title_without_artist(title: str, artist: str) -> str:
     return " - ".join(again[:1] + others if all(_RELEASE_RE.match(_UPLOAD_END_RE.sub("", part)) for part in others) else others)
 
 
-def is_after_title(part: str) -> bool:
+def is_after_title(part: str, additions: bool = False) -> bool:
     """Whether the ``part`` of a name after a dash goes on with the title
-    before it ("Part 2", "Live at Some Place", "2015 Remaster"): then it is no
-    title itself (as "1979" and "Radio" are)."""
-    return bool(_RELEASE_RE.match(part)) or title_without_part(f"x {part}") == "x" and not part.strip().isdigit()
+    before it ("Part 2", "Live at Some Place", "Official Video"): then it is no
+    title itself (as "1979", "Radio" and "Video" are). With ``additions`` also
+    when it is any addition ("Acoustic"): for what follows a title for
+    certain."""
+    return bool(_RELEASE_RE.match(part) or title_without_part(f"x {part}") == "x" and not part.strip().isdigit()
+                or len(part.split()) > 1 and _UPLOAD_END_RE.fullmatch(f" {part}")
+                or additions and _without_additions(f"x - {part}") == "x")
 
 
 def song_tags(tags: dict) -> dict:

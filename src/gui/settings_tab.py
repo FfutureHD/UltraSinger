@@ -332,10 +332,10 @@ class ConversionSettingsForm(QWidget):
         card.add_row("Artist", self._song_artist, for_a_chart if self._keeps_chart_name else (
             "The artist of this song, for when the tags or the name of the file or the title of the "
             "video have it wrong. It stays exactly as typed in the chart (#ARTIST); the song folder and "
-            "the file names have it as far as a file name can hold it. The lyrics are searched by it, and the song is looked up by it in the song "
-            "database (MusicBrainz) for the year, the genres and the cover (no lookup with \"Tags only, "
-            "no lookup\" under Song Name From). Empty: the artist is found as usual, also when only the "
-            "title is typed."),
+            "the file names have it as far as a file name can hold it. The lyrics are searched by it, "
+            "and the song is looked up by it in the song database (MusicBrainz) for the year, the genres "
+            "and the cover (no lookup with \"Tags only, no lookup\" under Song Name From). Empty: the "
+            "artist is found as usual, also when only the title is typed."),
                      reset_callback=lambda: self._song_artist.setText(_DEFAULTS["song_artist"]))
         self._song_title = self._song_name_field("song_title")
         card.add_row("Title", self._song_title, for_a_chart if self._keeps_chart_name else (

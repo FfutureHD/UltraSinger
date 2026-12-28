@@ -12,7 +12,8 @@ from PySide6.QtCore import QObject, QThread, Signal
 from modules.options import gui_args
 
 from .config import (
-    LIMIT_SETTINGS, clean_song_name, clean_title_note, limit_setting, octave_consistency_choice, remote_stt_provider_choice,
+    LIMIT_SETTINGS, clean_song_name, clean_title_note, limit_setting, octave_consistency_choice,
+    remote_stt_provider_choice,
 )
 from .cookie_file import copy_cookie_file, remove_cookie_file
 from .own_lyrics import own_lyrics_path, write_own_lyrics

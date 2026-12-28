@@ -233,8 +233,12 @@ class TestLocalFile(_FileInput):
         media_info, lookups = self._infos(tmp_path / "1", monkeypatch, TAGS, crossed, *ARTIST, name="some_file.mp3")
         assert self._name(media_info) == ("Some Artist", "Tag Title", "2013", "Rock")
         assert media_info.cover_url is None and self.cover.exists()  # (the picture in the file)
-        _, lookups = self._infos(tmp_path / "2", monkeypatch, TAGS, {("Tag Title", "Some Artist"): crossed}, *ARTIST)
+        # (then by the file name, where it counts as little)
+        again = SongInfo(title="Some Artist", artist="File Title", year="1999", found=True)
+        media_info, lookups = self._infos(tmp_path / "2", monkeypatch, TAGS, {
+            ("Tag Title", "Some Artist"): crossed, ("File Title", "Some Artist"): again}, *ARTIST)
         assert lookups == [("Tag Title", "Some Artist"), ("File Title", "Some Artist")]
+        assert self._name(media_info) == ("Some Artist", "File Title", "2013", "Rock")
         # (a title alone, of which the song database finds a part)
         part = SongInfo(title="Some", artist="Title", year="1999", found=True)
         media_info, _ = self._infos(tmp_path / "3", monkeypatch, {}, part, *TITLE, name="Track 07.mp3")

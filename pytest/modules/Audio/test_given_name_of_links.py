@@ -88,7 +88,10 @@ class TestVideo:
         # A song called like its artist: the channel is not its title
         ("Mira Quill (Official Video)", GivenName(artist="Mira Quill"), ("Mira Quill", "Mira Quill")),
         ("Paper Boats - Live at Some Place", GivenName(title="Paper Boats"), ("Some Records", "Paper Boats")),
-        ("T-Shirt Song", GivenName(artist="Mira Quill"), ("Mira Quill", "T-Shirt Song")),
+        ("Paper Boats - Mira Quill Official Video", GivenName(title="Paper Boats"), ("Mira Quill", "Paper Boats")),
+        # As without a name given: any dash
+        ("DJ Someone- Paper Boats (Official Video)", GivenName(artist="Mira Quill"), ("Mira Quill", "Paper Boats")),
+        ("Mira Quill-Lodki na vode", GivenName(title="Paper Boats"), ("Mira Quill", "Paper Boats")),
         ("03 - Paper Boats", GivenName(artist="Mira Quill"), ("Mira Quill", "Paper Boats")),
     ])
     def test_the_title_of_the_video(self, title, given, name):
@@ -96,10 +99,18 @@ class TestVideo:
             {"title": title, "channel": "Some Records"}, given=given)
         assert (artist, song.removesuffix(" (Official Video)"), video_title) == (*name, title)
 
+    def test_the_own_channel_of_the_artist(self):
+        """A dash without spaces is one in a word of the title there."""
+        for channel, song in (("MiraQuillVEVO", "Semi-Final"), ("Some Records", "Final")):
+            assert video_platform.video_title_from_info(
+                {"title": "Semi-Final", "channel": channel}, given=GivenName(artist="Mira Quill"))[:2] == ("Mira Quill", song)
+
     def test_artist_and_track_of_a_label(self):
-        """They are never the wrong way round."""
+        """They are never the wrong way round, and the artist stays."""
         info = {"title": "Lantern", "artist": "Some Label Band", "track": "Mira Quill"}
         assert video_platform.video_title_from_info(info, given=GivenName(artist="Mira Quill"))[:2] == ("Mira Quill", "Mira Quill")
+        assert video_platform.video_title_from_info(info, given=GivenName(title="Lantern"))[:2] == ("Some Label Band", "Lantern")
+        info["track"] = "Some Musical - Lantern"
         assert video_platform.video_title_from_info(info, given=GivenName(title="Lantern"))[:2] == ("Some Label Band", "Lantern")
 
     def test_another_song_found(self, tmp_path, monkeypatch):

@@ -32,10 +32,13 @@ def test_a_year_alone_is_no_name():
     (TITLE, ("Paper Boats", "Mira Quill (Live)"), ("Mira Quill", "Paper Boats")),
     # (a song called like its artist is not)
     (ARTIST, ("Mira Quill", "Mira Quill"), ("Mira Quill", "Mira Quill")),
-    # The title of an upload says both: the channel is not the artist
+    (ARTIST, ("Paper Boats", "Mira Quill - Live at Some Place"), ("Mira Quill", "Paper Boats")),
+    # A title that says the artist again goes without
     (ARTIST, ("Some Records", "Mira Quill \u2013 Paper Boats"), ("Mira Quill", "Paper Boats")),
-    (TITLE, ("Some Records", "Mira Quill - Paper Boats (Official Video)"), ("Mira Quill", "Paper Boats")),
-    (TITLE, ("Mira Quill", "03 - Paper Boats"), ("Mira Quill", "Paper Boats")),
+    (ARTIST, ("Some Records", "Mira Quill \u2013 1979 (Official Video)"), ("Mira Quill", "1979 (Official Video)")),
+    (ARTIST, ("Mira Quill", "Mira Quill - Official Video"), ("Mira Quill", "Mira Quill - Official Video")),
+    # An artist that the source has stays, whatever stands before a dash in the title
+    (TITLE, ("Mira Quill", "Some Musical - Paper Boats"), ("Mira Quill", "Paper Boats")),
     (TITLE, ("Mira Quill", "Paper Boats - Part 2"), ("Mira Quill", "Paper Boats")),
 ])
 def test_in_the_place_of_the_source(given, source, expected):
@@ -58,15 +61,32 @@ def test_a_source_that_cannot_have_them_the_wrong_way_round():
     # A track number, or a song called like one
     ("03 - Paper Boats", ("", "Paper Boats"), ("", "Paper Boats")),
     ("03 - Mira Quill - Paper Boats", ("Mira Quill", "Paper Boats"), ("Mira Quill", "Paper Boats")),
-    ("1999 - Mira Quill", ("1999", "Mira Quill"), ("", "Mira Quill")),
+    ("19 - Mira Quill", ("19", "Mira Quill"), ("", "Mira Quill")),
     ("Mira Quill - 1999", ("Mira Quill", "1999"), ("Mira Quill", "1999")),
+    ("311 - Paper Boats", ("311", "Paper Boats"), ("311", "Paper Boats")),  # (an artist)
+    # The first dash with a space on one side at least
+    ("DJ Someone- Paper Boats", ("DJ Someone", "Paper Boats"), ("DJ Someone", "Paper Boats")),
+    ("Jay-Q -Paper Boats - Acoustic", ("Jay-Q", "Paper Boats - Acoustic"), ("Jay-Q", "Paper Boats - Acoustic")),
+    ("Mira Quill-Paper Boats - Official Video", ("Mira Quill", "Paper Boats - Official Video"),
+     ("Mira Quill", "Paper Boats - Official Video")),
     # What goes on with the title is no title and no artist
     ("Paper Boats - Live at Some Place", ("", "Paper Boats - Live at Some Place"), ("", "Paper Boats - Live at Some Place")),
     ("Paper Boats - Acoustic", ("Paper Boats", "Acoustic"), ("", "Paper Boats - Acoustic")),
+    ("Paper Boats - Someone Official Video", ("Paper Boats", "Someone Official Video"), ("Paper Boats", "Someone Official Video")),
+    ("Mira Quill - Official Video", ("", "Mira Quill - Official Video"), ("", "Mira Quill - Official Video")),
+    ("Mira Quill - Video", ("Mira Quill", "Video"), ("Mira Quill", "Video")),
     ("Mira Quill - ", ("", "Mira Quill - "), ("", "Mira Quill - ")),
 ])
 def test_the_name_of_a_file_or_a_video(name, by_artist, by_title):
     assert (ARTIST.split(name), TITLE.split(name)) == (by_artist, by_title)
+
+
+def test_a_dash_in_the_title_of_a_video():
+    """Without spaces it is one between the two as ever, unless what is given has it."""
+    assert ARTIST.split("DJ Someone-Paper Boats", in_words=True) == ("DJ Someone", "Paper Boats")
+    assert GivenName(title="Semi-Final").split("Semi-Final (Official Video)", in_words=True) == ("", "Semi-Final (Official Video)")
+    assert ARTIST.split("Paper-Boats - Live at Some Place", in_words=True) == ("Paper", "Boats - Live at Some Place")
+    assert ARTIST.split("Jay-Q - Radio", in_words=True) == ("Jay-Q", "Radio")
 
 
 def test_another_song_found(capsys):

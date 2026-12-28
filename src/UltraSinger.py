@@ -2272,6 +2272,7 @@ def _align_in_larger_part(process_data, settings: Settings, lyrics: str, languag
         except Exception as e:
             print(f"{ULTRASINGER_HEAD} {gold_highlighted('Warning:')} aligning the lyrics in "
                   f"{blue_highlighted(larger)} failed ({e}): aligning them in {blue_highlighted(language)}")
+            process_data.record_failure("alignment in the language of the larger part", e, "the sung language")
             segments = []
         if segments:
             process_data.media_info.language = larger

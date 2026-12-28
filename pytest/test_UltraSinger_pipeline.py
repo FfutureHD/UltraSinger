@@ -1002,6 +1002,15 @@ class TestSongsInMoreThanOneLanguage(unittest.TestCase):
             return None, None
         return transcribe if plain else None
 
+    def test_the_lines_are_told_by_the_sung_language(self):
+        """Without a letter of its own, Cyrillic is Bulgarian only in a song sung in it."""
+        data, out, _, synced_in, _, _ = self._run_with(
+            self._ENGLISH + ["нощта е студена и ти си тук", "ходя сам и мисля за теб"] * 2, heard="bg",
+            fast_language=("bg", 0.95))
+        self.assertEqual(synced_in, ["en"])
+        self._assert_language(data, "en", "bg", sung="bg")
+        self.assertIn("aligned as English, #LANGUAGE Bulgarian", out)
+
     def test_the_larger_part_after_an_unsure_guess(self):
         data, out, info, synced_in, _, _ = self._run_with(
             self._ENGLISH * 2 + self._KOREAN * 3, heard="ko", fast_language=("ja", 0.4))
@@ -1026,13 +1035,14 @@ class TestSongsInMoreThanOneLanguage(unittest.TestCase):
 
     def test_an_alignment_in_the_larger_part_that_fails(self):
         """Its model may not load: the lyrics are aligned in the sung language."""
-        data, out, _, synced_in, _, mocks = self._run_with(
+        data, out, info, synced_in, _, mocks = self._run_with(
             self._ENGLISH * 2 + self._KOREAN * 3, heard="ko", fast_language=("ko", 0.95),
             fails_in={"en": OSError("no such model")})
         self.assertEqual(synced_in, ["en", "ko"])
         mocks["TranscribeAudio"].assert_not_called()
         self._assert_language(data, "ko", "ko")
         self.assertIn("failed (no such model): aligning them in ", out)
+        self.assertIn("alignment in the language of the larger part", info)
 
     def test_lyrics_of_another_recording_are_found_out_in_the_larger_part(self):
         """They are not aligned once more: their text goes the way of plain lyrics."""

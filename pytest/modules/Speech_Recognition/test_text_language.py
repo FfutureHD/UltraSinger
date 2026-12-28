@@ -124,7 +124,7 @@ FI_LIKE_ENGLISH = ["me on kuljettu tämä tie", "me on nähty meren jää", "se 
                    "me on odotettu kevättä", "me on laulettu sateessa", "se on niin kuin uni vain", "joka on jo unohdettu"]
 HU_LIKE_ENGLISH = ["a tenger is kék, a homok is meleg", "a hajó is elment, a madár is alszik", "a szívem is nehéz",
                    "a házban is csend van, a kertben is", "a tegnap is elmúlt, a holnap is messze",
-                   "a kapu is zárva, a lámpa is kialudt"]
+                   "a kapu is zárva, a lámpa is kialudt", "a hold a ház fölött áll, a kút a kert végén"]
 DA_LINES = ["jeg går en tur i byen og tænker på dig", "det er koldt i nat men du er her hos mig",
             "og når solen står op er vi fri", "alt er for dig og ikke for mig",
             "vi sidder på en bænk ved havnen", "hvad skal jeg sige til dig nu"]
@@ -162,6 +162,8 @@ class TestLanguageShares:
     def test_a_few_lines_that_read_as_another_language_are_none(self):
         # "no" and "me" are Spanish too, "oh" is a sound: not enough words to be clearly Spanish
         assert "es" not in language_shares(EN_LINES + ["no me", "oh no no"], "en")
+        # nor are a few that are in it
+        assert "it" not in language_shares(EN_LINES + ["per questo ho tutto"], "en")
 
     def test_sounds_are_in_no_language(self):
         assert "en" not in language_shares(DE_LINES + ["oh", "oh oh yeah", "la la la"] * 10, "de")
@@ -200,8 +202,10 @@ class TestLanguageShares:
         assert language_shares(FI_LINES, "fi") == {"fi": 1.0}
 
     @pytest.mark.parametrize("hook", ["ho ho ho, ho ho ho", "do do do, da da da", "ra ta ta ta", "dum di dum di dum",
-                                      "po po po po", "ne ne ne ne", "hey ho, hey ho"])
-    def test_a_hook_of_sounds_is_no_other_language(self, hook):
+                                      "po po po po", "ne ne ne ne", "hey ho, hey ho",
+                                      # one word of three letters is not enough either
+                                      "che che che che", "nur nur nur nur"])
+    def test_a_hook_is_no_other_language(self, hook):
         # ("ho" is Italian, "do" and "da" Portuguese, "ta" French, "po" Polish, "ne" Turkish)
         shares = language_shares(EN_LINES + [hook] * 12, "en")
         assert set(shares) <= {"en", None} and language_to_name(shares, "en") == "en"
@@ -209,6 +213,29 @@ class TestLanguageShares:
     def test_other_languages_with_english_words_are_not_english(self):
         assert language_shares(FI_LIKE_ENGLISH, "fi") == {"fi": 1.0}
         assert language_shares(HU_LIKE_ENGLISH, "hu") == {"hu": 1.0}
+
+    @pytest.mark.parametrize("song, verse, chorus", [
+        # "die", "was", "wie", "den", "der" and "mit" are function words in the German list only
+        ("nl", ["ik zat aan het raam en ik heb gewacht", "mijn moeder las een boek voor ons", "het was niet van jou"],
+         ["wie was die man, wie was die man", "die nacht was lang, die nacht was koud"]),
+        ("da", ["jeg har ikke set dig siden da", "og det er koldt i nat ved havnen", "vi har en båd som ikke sejler"],
+         ["mit hjerte og mit eneste", "den nat der aldrig ender", "den vej der bort mig sender"]),
+        ("no", ["jeg har ikke sett deg siden da", "og det er kaldt i natt ved havnen", "vi har en båt som ikke går"],
+         ["den dagen der, den dagen der", "den lyse natten, der vi stod"]),
+        ("en", ["I know that you are not the one for me", "and we will be all right when it is over"],
+         ["die young, the night was hot", "die young, he was the last", "she was his, he was hers"])])
+    def test_words_that_are_german_too_are_no_german(self, song, verse, chorus):
+        lines = verse + chorus * 6
+        shares = language_shares(lines, song)
+        assert set(shares) <= {song, None} and language_to_name(shares, song) == song
+        # nor are they while the language is not sure: a right guess does not give way to German
+        assert not guess_gives_way(_lyrics(lines), song, "de")
+
+    def test_german_beside_dutch(self):
+        nl_lines = ["ik zat aan het raam en ik heb gewacht", "de nacht was koud maar jij was er niet",
+                    "het is niet van mij en ook niet van jou", "wat zijn we nog als jij er niet bent"]
+        assert set(language_shares(nl_lines + DE_LINES, "nl")) == {"nl", "de"}
+        assert set(language_shares(nl_lines + DE_LINES, "de")) == {"nl", "de"}
 
     def test_a_song_half_in_norwegian(self):
         assert set(language_shares(EN_LINES + NO_LINES, "en")) == {"en", "no"}
@@ -235,7 +262,12 @@ class TestGuessGivesWay:
         assert not guess_gives_way(_lyrics(HU_LIKE_ENGLISH), "hu", "en")
 
     def test_from_english_that_the_lyrics_only_look_like(self):
+        assert detect_text_language(_lyrics(HU_LIKE_ENGLISH)) == "en"
         assert guess_gives_way(_lyrics(HU_LIKE_ENGLISH), "en", "hu")
+
+    def test_an_english_line_does_not_make_the_others_english(self):
+        # One of ten; "me" and "on" stand in five of the Finnish lines
+        assert not guess_gives_way(_lyrics(FI_LINES, ["me and you in the rain"], FI_LINES[2:5]), "fi", "en")
 
     def test_to_norwegian(self):
         for guess in ("en", "ja", "cy", "nn"):
@@ -278,6 +310,8 @@ class TestLanguageOfLargerPart:
         assert language_of_larger_part(_lyrics(EN_LINES), "ko") is None
         assert language_of_larger_part(_lyrics(KO_LINES), "ko") is None
         assert language_of_larger_part("", "ko") is None
+        # Korean lyrics with a hook are not in Italian too
+        assert language_of_larger_part(_lyrics(KO_LINES * 3, ["ho ho ho, ho ho ho"] * 3), "it") is None
 
     def test_not_when_the_language_of_the_part_is_not_told(self):
         # Japanese in Latin letters beside a line in its own script
@@ -303,6 +337,7 @@ class TestLanguageToName:
 
     def test_the_language_stays_as_it_was_written(self):
         assert language_to_name({"pt": 1.0}, "pt-BR") == "pt-BR"
+        assert language_to_name({"he": 1.0}, "iw") == "iw"
         assert language_to_name({"es": 1.0}, "pt") == "pt"
         assert language_to_name({"zh": 1.0}, "yue") == "yue"
 

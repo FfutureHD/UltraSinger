@@ -191,8 +191,8 @@ def check_lyrics_language(lyrics: str, language: str | None,
 # transcriptions and lyrics in one language, whose charts must not change)
 
 # Lyrics that seem to be in another language than the sung one stay when this share of their words is in lines
-# of the sung one: the song is in both. With the charts of 56 songs, each taken for the lyrics of a song in
-# another language, only those of three songs that do have lines in a second one had any words in it (16 to 23 %).
+# of the sung one: the song is in both. With the charts of 56 converted songs, each taken for the lyrics of a song
+# in another language, only the three that do have lines in a second one had any words in it (16 to 23 %).
 SUNG_SHARE = 0.2
 # A chart names the language that is not English from this share of its words on
 NAMED_SHARE = 0.25
@@ -214,13 +214,28 @@ _TOLD_BY = {
     "ARABIC": (("ur", "ٹڈڑںے"), ("fa", "پچژگ"), ("ar", "ةىإ")),
 }
 _UNSPACED_RE = re.compile(r"[\u0e00-\u0e7f\u3040-\u30ff\u4e00-\u9fff]")
-# Lines are in a language only when they have this many different function words of it with three letters or more
-# that the languages found before it do not have. The short ones are words of many languages: "me" and "on" are
-# Finnish too, "a" and "is" Hungarian, "ho" (Italian) and "do da" (Portuguese) are sung in English songs. Lines
-# taken for a language they were not in had one such word at most (36 texts and 54 songs, each in 12 languages),
-# the second languages of ten mixed songs two and more.
+# Lines are in a language only when they have this many different function words of it, of three letters or more,
+# that no other language of the text has. Short ones are words of many languages ("me" and "on" are Finnish too,
+# "ho" is Italian). Lines taken for a wrong language had fewer in 73 of 75 invented texts and in 54 charts made by
+# hand, the second languages of ten mixed songs had this many and more.
 _LONG_WORD = 3
 _DIFFERENT_WORDS = 2
+# Such function words of others that are ordinary words of a language too: "die" and "was" are in the German list
+# only, but Dutch is full of them
+_ALSO_WORDS = {language: frozenset(words.split()) for language, words in {
+    "en": "die was den bin pour plus come per van met men till til dig din her ben ale",
+    "de": "all will des plus ton las los sei per als van dat wat nie her",
+    "fr": "nos las ben",
+    "es": "den das les sur mes des del come dan van ama",
+    "pt": "das mais sono come sei som ama",
+    "it": "dir qui est sua ben ama",
+    "nl": "die was wie den der alles noch doch immer les pas mes plus des las los per kan men min ben her",
+    "sv": "den dem der all alles del per van nog tak var sen ben",
+    "da": "den dem der mit alles del per tak her var ben",
+    "no": "den dem der ein all alles les del per tak her var ben",
+    "pl": "wie ich mit las los para nos sen plus pas ton",
+    "tr": "der bin dem para kan din can",
+}.items()}
 # Sounds tell no language: a line of nothing else ("la la la"), and "oh" in any line
 _SOUNDS = frozenset("oh ooh oooh uh uhh ah aah aha ha hey ey eh ay ayy yeah yea ya la na da doo du mm mmm hmm "
                     "woah whoa wow".split())
@@ -285,6 +300,13 @@ def _drop_siblings(hits_of_lines: list[dict[str, int]], song: str | None) -> Non
                         del hits[language]
 
 
+def _own_words(language: str, lines: Iterable[str], others: Iterable[str]) -> set[str]:
+    """The different function words of ``language`` in ``lines``, of three letters or more, that are no words of
+    the ``others``."""
+    own = _FUNCTION_WORDS[language].difference(*(_FUNCTION_WORDS[x] | _ALSO_WORDS[x] for x in others))
+    return {w for line in lines for w in map(str.lower, _WORD_RE.findall(line)) if len(w) >= _LONG_WORD and w in own}
+
+
 def _most(hits: dict[str, int]) -> str | None:
     """The language with the most hits; None when there are none, or as many for another one."""
     most = max(hits.values(), default=0)
@@ -321,10 +343,10 @@ def _tell_lines(texts: Iterable[str], song: str | None, song_is_sure: bool = Tru
     A line is in the language of its script, else in the one it has the most
     function words of; without any, or with as many of two, it is unclear. It
     takes more for another language than ``song`` to count by its function
-    words: all its lines together must have different ones of it
+    words: all its lines together must have different ones of its own
     (``_DIFFERENT_WORDS``) and be clearly in it (``detect_text_language``).
-    The first holds for ``song`` too while it is not sure that the lines are
-    in it. Beside a language that has no function words here (``song``, or
+    ``song`` needs the different ones too when ``song_is_sure`` is False
+    (lyrics that may be of another version). Beside a language that has no function words here (``song``, or
     ``guess``, which the lines may be in as well), only English and the other
     of the two count by them: Croatian would read as Polish, Catalan as
     Spanish. Where the lines of that language may be in Latin letters as well,
@@ -353,20 +375,21 @@ def _tell_lines(texts: Iterable[str], song: str | None, song_is_sure: bool = Tru
         sure = not (beside_own and language == "en") or hits["en"] >= max(2.0, 0.25 * lines[k][1])
         return language if sure else None
 
-    lines_of: dict[str, list[int]] = {}  # the lines that have the most function words of a language
+    lines_of: dict[str, list[str]] = {}  # the lines that have the most function words of a language
     for k, hits in latin.items():
         if language := told(k, hits):
-            lines_of.setdefault(language, []).append(k)
-    candidates = [song] if song in _FUNCTION_WORDS and song_is_sure else []
-    for language in sorted(lines_of, key=lambda x: -sum(lines[k][1] for k in lines_of[x])):
-        if language in candidates or unknown and language not in ("en", song, guess):
+            lines_of.setdefault(language, []).append(lines[k][0])
+    sure = song if song in _FUNCTION_WORDS and song_is_sure else None
+    candidates = [sure] if sure else []
+    for language, own_lines in lines_of.items():
+        if language == sure or unknown and language not in ("en", song, guess):
             continue
-        text = "\n".join(lines[k][0] for k in lines_of[language])
-        shared = frozenset[str]().union(*(_FUNCTION_WORDS[other] for other in candidates))
-        different = {w for w in map(str.lower, _WORD_RE.findall(text))
-                     if len(w) >= _LONG_WORD and w in _FUNCTION_WORDS[language] - shared}
+        text = "\n".join(own_lines)
+        others = [other for other in next(iter(latin.values())) if other != language and (
+            other == sure or len(_own_words(other, (lines[k][0] for k in latin), [language])) >= _DIFFERENT_WORDS)]
         clear = detect_text_language(text)
-        if len(different) >= _DIFFERENT_WORDS and (language == song or clear and _same_language(clear, language)):
+        if len(_own_words(language, own_lines, others)) >= _DIFFERENT_WORDS and (
+                language == song or clear and _same_language(clear, language)):
             candidates.append(language)
     unclear = song if beside_own and not can_be_told(song) else None
     for k, hits in latin.items():
@@ -408,10 +431,10 @@ def guess_gives_way(lyrics: str, guess: str, heard: str) -> bool:
     """Whether an unsure ``guess`` of a song's language gives way to ``heard``, the one its transcription is in.
 
     Not when the found ``lyrics`` speak against that: when they are in the
-    language of the guess (also in one too close to the other to go by it,
-    as Ukrainian to Russian: a transcriber may not know it), or when the
-    other language can be told and has less than ``SUNG_SHARE`` of the words
-    in its lines.
+    language of the guess, with ``SUNG_SHARE`` of their words in its lines
+    (also in one too close to the other to go by it, as Ukrainian to
+    Russian: a transcriber may not know it), or when the other language can
+    be told and has less than that.
     """
     if _code(guess) == _code(heard):
         return True  # one language by two names: the transcription tells better which

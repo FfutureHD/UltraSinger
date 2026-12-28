@@ -10,7 +10,6 @@ repository) and ``checkouts/<set>-<label>/`` (the checkout of a run, of ``repo/`
 when the run is done). Nothing else is touched.
 
 Commands:
-    sync BRANCH            fetch the branch into repo/ and set up its environment (CUDA wheels)
     sample SET             pick the songs of library/SET into runs/SET (once per set)
     run BRANCH --label L   submit a run: its checkout, convert + evaluate, compare
     fetch LABEL            copy the overall numbers of a run that is done back
@@ -44,8 +43,6 @@ REPO = Path(__file__).resolve().parents[1]
 CONFIG_NAME = "benchmark-pc.json"
 OLD_CONFIG = "agents/gpu.json"  # its place before the runs went through a queue
 DEFAULT_SET = "full-set"
-# The GPU is the owner's everyday GPU: do not start when more of its memory than this is in use.
-DEFAULT_MAX_GPU_USED_PCT = 50.0
 # the PyTorch index of install/CUDA/linux_cuda_gpu.sh; torch 2.8 needs it for the RTX 50 series
 CUDA_INDEX = "cu128"
 # The sets and their songs (docs/benchmark-baseline.md), for the hours a run is announced with
@@ -205,17 +202,6 @@ torch.cuda.get_device_name(0)); assert torch.cuda.is_available() and torch.versi
     return script
 
 
-def sync_script(pc: Pc, url: str, commit: str) -> str:
-    """Bring repo/ (cloned on first use) to ``commit`` and build its environment."""
-    repo = pc.path("repo")
-    return f"""\
-[ -d "{repo}/.git" ] || git clone --quiet {shlex.quote(url)} "{repo}"
-cd "{repo}"
-git fetch --quiet origin {commit}
-git reset --hard --quiet {commit}
-""" + environment_script(gpu=False)
-
-
 def checkout_script(pc: Pc, url: str, commit: str, name: str, gpu: bool) -> str:
     """Go into ``checkouts/<name>``, a checkout of ``commit`` with an environment of its own (quick, from
     uv's cache). A job that goes on after a stop finds it ready, and needs no network for it."""
@@ -259,16 +245,6 @@ def origin_url(repo: Path = REPO) -> str:
 def tool(*args: str) -> str:
     """A ``uv run python tools/chart_benchmark.py`` command line, in the checkout that the job is in."""
     return "uv run python tools/chart_benchmark.py " + " ".join(args)
-
-
-def free_gpu_script(pc: Pc, name: str, max_used_pct: float) -> str:
-    """End the job when more of the GPU's memory is in use (several GPUs: the fullest one counts), but not
-    one that goes on after a stop: it would be over for good."""
-    busy = f"the GPU is in use (limit {max_used_pct:.0f}% of its memory), not started; --max-gpu-used to change the limit"
-    return (f'[ -f "{pc.path("checkouts", name)}/.venv/benchmark-ready" ] || '
-            "nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader,nounits "
-            f"| awk -F, '100 * $1 / $2 > {max_used_pct:g} {{ busy = 1 }} END {{ exit busy }}' "
-            f'|| {{ echo "{busy}" >&2; exit 1; }}\n')
 
 
 def sample_script(pc: Pc, set_name: str, resample: bool = False) -> str:
@@ -425,14 +401,6 @@ def _pc(args) -> Pc:
     return Pc(load_config(Path(args.config) if args.config else config_path()))
 
 
-def cmd_sync(args) -> int:
-    pc = _pc(args)
-    commit = pushed_commit(check_ref(args.branch))
-    job = pc.submit("sync", sync_script(pc, origin_url(), commit), 3, 0.2)
-    print(f"job {job}: repo/ at {commit[:7]}")
-    return 0
-
-
 def cmd_sample(args) -> int:
     pc = _pc(args)
     name = f"sample-{args.set}"
@@ -469,8 +437,6 @@ def cmd_run(args) -> int:
     if names_from:
         script.append(names_check_script(pc, args.set, names_from))
     script += [song_ids_script(pc, args.set, args.count), label_commit_script(pc, args.set, label, commit)]
-    if not cpu:
-        script.append(free_gpu_script(pc, checkout, args.max_gpu_used))
     script += [checkout_script(pc, origin_url(), commit, checkout, gpu=not cpu),
                run_script(pc, args.set, label, args.args, names_from, args.jobs, args.choose_by_free_memory,
                           pitch_from=baseline)]
@@ -523,10 +489,6 @@ def build_parser() -> argparse.ArgumentParser:
     def dest_arg(s):
         s.add_argument("--dest", default=str(default_dest()), help="folder for the reports, outside the repository")
 
-    s = sub.add_parser("sync", help="fetch a branch onto the PC and set up its environment")
-    s.add_argument("branch")
-    s.set_defaults(func=cmd_sync)
-
     s = sub.add_parser("sample", help="pick the songs of a set on the PC (once per set)")
     set_arg(s)
     s.add_argument("--resample", action="store_true",
@@ -552,9 +514,6 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--choose-by-free-memory", action="store_true",
                    help="as for chart_benchmark convert: the choices by the GPU memory free at the moment, "
                         "not by the whole GPU")
-    s.add_argument("--max-gpu-used", type=float, default=DEFAULT_MAX_GPU_USED_PCT,
-                   help="do not start when more of the GPU memory is in use "
-                        f"(percent, default {DEFAULT_MAX_GPU_USED_PCT:g})")
     set_arg(s)
     s.set_defaults(func=cmd_run)
 

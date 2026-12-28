@@ -147,24 +147,22 @@ python tools/remote_benchmark.py fetch my-step
   waits. On the PC the job
   1. checks that the set's sample, the runs of `--baseline` and those the names
      come from are there, and that the label has no songs of another commit;
-  2. refuses to start while more than `--max-gpu-used` percent (default 50) of
-     the GPU's memory is in use;
-  3. makes a checkout of its own with its own environment, so that several
+  2. makes a checkout of its own with its own environment, so that several
      branches can wait side by side. It switches the PyTorch index to the CUDA
      12.8 wheels the way `install/CUDA/linux_cuda_gpu.sh` does (torch 2.8.0
      with CUDA 12.8 is what the RTX 50 series needs), runs `uv sync` and checks
      that torch sees the GPU;
-  4. runs `convert` and `evaluate` under the label, `compare` against
+  3. runs `convert` and `evaluate` under the label, `compare` against
      `--baseline`, and on the full set also against the starting run (see
      [benchmark-baseline.md](benchmark-baseline.md)), on that run's pitch tracks;
-  5. removes the checkout. A job that failed keeps it, for the next run of the
+  4. removes the checkout. A job that failed keeps it, for the next run of the
      same label.
 
   `--count N` takes the first N songs of the set, `--args`, `--jobs` and
   `--choose-by-free-memory` are passed on to `convert`. With `--args=--force_cpu`
   the job does not ask for the GPU. A run that failed goes on with the same
-  command. Use a new label for a different number of songs: `evaluate` reports
-  every song that has a result under the label.
+  command. Use a new label for a different number of songs (`evaluate` reports
+  every song that has a result under the label) and after a push to the branch.
 * A run with `--baseline` names every song as the baseline's run named it (see
   "Song names" below), `--names-from LABEL` as the run of another label did (a
   new baseline of `main`: the baseline before it), `--lookup` (not with
@@ -176,8 +174,6 @@ python tools/remote_benchmark.py fetch my-step
   `.json`) to `../UltraSinger-benchmark-reports` (`--dest`, never inside the
   repository). It is a small job too, so it may have to wait for its turn. The
   reports hold medians and anonymous song IDs, no song names and no audio.
-* `sync BRANCH` brings `repo/` on the PC to a branch and sets up its environment,
-  for work by hand; `run` does not need it.
 
 On the PC everything lives in one work folder: `library/` (the sets of
 [benchmark-library.md](benchmark-library.md)), `runs/<set>/` (one benchmark work
@@ -207,13 +203,13 @@ committed (`--config` for another one; its place of before,
   (may be left out) are options of your queue that every job gets.
 * `wait NUMBER` returns when the job has ended, `log NUMBER` prints what it wrote.
 
-The queue is what keeps a run from a GPU that is in use. When it needs the PC
-while a `--resumable` job runs, it makes the file that the job finds in the
-environment variable `GPU_QUEUE_STOP_FILE`. The job ends with exit code 75 once
-the songs in progress are done, which takes up to `--grace` minutes, and the
-queue starts the same script again later. A job that is killed instead loses only
-the songs in progress. A branch from before `convert` knew the stop file is
-refused: merge `main` into it first.
+The queue is what keeps a run from a GPU that is in use: nothing in the job looks
+at that. When the queue needs the PC while a `--resumable` job runs, it makes the
+file that the job finds in the environment variable `GPU_QUEUE_STOP_FILE`. The job
+ends with exit code 75 once the songs in progress are done, which takes up to
+`--grace` minutes, and the queue starts the same script again later. A job that is
+killed instead loses only the songs in progress. A branch from before `convert`
+knew the stop file is refused: merge `main` into it first.
 
 The label to compare with, and how a branch is run against it on each set,
 are in [benchmark-baseline.md](benchmark-baseline.md).

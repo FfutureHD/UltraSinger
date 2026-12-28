@@ -482,22 +482,6 @@ class TestJobs:
         assert pretend.main("run", "main") == 1
         assert "cannot be started" in capfd.readouterr().err
 
-    def test_a_busy_gpu_is_refused_but_not_after_a_stop(self, pretend):
-        smi = pretend.queue / "bin" / "nvidia-smi"
-        smi.write_text("#!/bin/sh\necho 15400, 16303\n", encoding="utf-8")
-        assert pretend.submit_and_run("agent/x", "--label", "new") == 1
-        assert "the GPU is in use (limit 50%" in pretend.log(1) and not pretend.checkouts()
-        (pretend.home / "stop-during").write_text("Title 1", encoding="utf-8")
-        assert pretend.submit_and_run("agent/x", "--label", "new", "--max-gpu-used", "95") == 75
-        smi.write_text("#!/bin/sh\necho 16000, 16303\n", encoding="utf-8")
-        assert pretend.run(2) == 0
-
-    def test_sync_brings_the_shared_checkout_to_a_branch(self, pretend):
-        commit = pretend.push("agent/x", ULTRASINGER + "# another chart\n")
-        assert pretend.main("sync", "agent/x") == 0 and pretend.run(1) == 0
-        assert _git(pretend.bench / "repo", "rev-parse", "HEAD") == commit
-        assert "repo: sync --quiet --extra scoring" in pretend.uv()
-
     def test_a_commit_is_found_by_its_short_name(self, pretend):
         commit = _git(pretend.laptop, "rev-parse", "HEAD")
         assert rb.pushed_commit(commit[:8]) == rb.pushed_commit("main") == rb.pushed_commit(commit) == commit

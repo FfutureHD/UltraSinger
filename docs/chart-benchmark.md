@@ -193,7 +193,9 @@ next time, another recording found), and a busy song database keeps a run
 waiting for every song. `convert --names-from LABEL` hands each song the name
 that the run of `LABEL` gave it: the `#ARTIST`, `#TITLE`, `#YEAR` and `#GENRE`
 of its chart, through UltraSinger's `--song_artist`, `--song_title`,
-`--song_year` and `--song_genre`. The conversion then makes no lookup in the
+`--song_year` and `--song_genre` (`""` for a year or genres that the chart does
+not have, so that the tags of the file do not add them). With them it passes
+`--metadata_source tags`: the conversion then makes no lookup in the
 song database and takes no cover from it (no metric reads the cover); the
 lyrics search still goes online, with the same name. A song that the label has
 no chart of is looked up as before. `result.json` records the arguments of the

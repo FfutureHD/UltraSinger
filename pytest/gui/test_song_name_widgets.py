@@ -75,7 +75,8 @@ class TestTheFields:
         assert _names(dialog.get_overrides()) == {}
         dialog._form._song_artist.setText("  Mira   Quill\n")
         assert _names(dialog.get_overrides()) == {"song_artist": "Mira Quill"}
-        assert _fields(PerSongSettingsDialog(dict(_DEFAULTS), NAME, [])._form)[1].text() == "Paper Boats"
+        again = PerSongSettingsDialog(dict(_DEFAULTS), NAME, [])
+        assert again._form._song_title.text() == "Paper Boats"
 
     def test_length(self):
         """As long as an imported queue may set."""

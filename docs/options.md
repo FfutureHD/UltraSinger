@@ -26,7 +26,7 @@ When nothing is found at all, a file named `Artist - Title` keeps this name and 
 - `tags`: the tags name the song, the file name what they lack; no lookup, and so no cover from it (the picture in the file is still taken).
 - `musicbrainz`: the tags and the picture in the file are ignored and the file name is looked up, for badly tagged files.
 
-With `--video_url` the video names the song (the file as above, when the video's details cannot be read), with `--song_artist` and `--song_title` the name given; the tags are not read then. Control characters and line breaks in tags are left out. Of a tag with several values (two artists) the first is taken. Live and cover marks are checked against the file name and the title tag both (`Artist - Song (Live).mp3` tagged `Song` stays `Song (Live)`); a song that keeps the file name because nothing is found has only the marks of that name.
+With `--video_url` the video names the song (the file as above, when the video's details cannot be read), and the tags are not read. An artist or a title [as given](#artist-and-title-as-given) comes before all of these. Control characters and line breaks in tags are left out. Of a tag with several values (two artists) the first is taken. Live and cover marks are checked against the file name and the title tag both (`Artist - Song (Live).mp3` tagged `Song` stays `Song (Live)`); a song that keeps the file name because nothing is found has only the marks of that name.
 
 #### Video URL
 
@@ -52,6 +52,24 @@ Downloads with an account's cookies can get that account restricted or locked by
 The link names the song: artist, title, length, ISRC and cover come from Deezer's public API (no account or key), the year and genres from MusicBrainz by the ISRC (a busy song database is waited for 1 minute at most per lookup, two lookups in all, since the song has its name already). No audio comes from Deezer, and nothing is decrypted: the audio of a streaming service is protected, and taking it from there breaks its terms and the law against circumventing copy protection. The audio is the video of the same recording on YouTube Music, then YouTube, taken when its title and artist match, it is no live take and its length is within 3 seconds of the track's (`--cookiefile` and the PO token work as for a video link). A video that cannot be downloaded (blocked in your country, age-restricted, members only) gives way to the next. The run says which video it took; when none matches, it ends with an error: give the audio as a local file instead.
 
 Links with or without `www.` and a language (`deezer.com/en/track/<id>`) and short links (`link.deezer.com/s/…`) work; the old `deezer.page.link` links do not, and artist, podcast, album and playlist links are not tracks: the command line ends with an error for an album or playlist, which the GUI queues track by track (**Add link** under the queue).
+
+#### Artist and title as given
+
+```commandline
+-i "03 track.mp3" --song_artist "Some Artist" --song_title "Some Title"
+```
+
+When the tags and the file name are both wrong (swapped, a channel as the artist), or a video names its song in its own way, give the right artist and title. They work for a local file, a video link, a Deezer track link and a file with `--video_url`.
+
+- **They stay exactly as given**, a typing mistake too: in the song folder, the file names, `#ARTIST` and `#TITLE`, and the lyrics are searched by them. No `(Live)` and no cover mark is added to a title that is given; a [title note](#title-note) still is.
+- **The song is looked up by them** in the song database, for the year, the genres and the cover. When nothing is found, a local file has the year and genre of its tags and the picture in it. For a live recording or a cover, by the title of its video, the video's thumbnail still comes first. A Deezer link keeps the year and the cover of its track.
+- **One of the two is enough:** the other one is found as usual, by a lookup with the one given and what the tags, the file name or the video have for the other. When they have the two the wrong way round (`Title - Artist`), the one given puts that right.
+- With both given, a busy song database is waited for 1 minute at most, since the song has its name already.
+- `--song_year` and `--song_genre` are taken instead of the year and the genres found; `""` says that the song has none. They need an artist or a title given.
+- With `--metadata_source tags` there is no lookup, also not for a link.
+- An UltraStar txt keeps the name of its chart: with one as the input, these options end the conversion with an error.
+
+**In the GUI:** the settings of a song in the queue (the gear on its row) have the fields **Artist** and **Title** at the top; empty means as usual. The queue list shows the typed name at once, and the old one when you hover over the song. The two belong to that song only, and a saved queue file keeps them. For an UltraStar txt they are switched off.
 
 ### UltraStar (re-pitch)
 
@@ -267,7 +285,7 @@ To convert the same song several times with different settings and tell the char
 
 makes the folder `Artist - Title [confidence on]` with the files `Artist - Title [confidence on].txt`, `.mp3`, ` [CO].jpg` and so on, and the chart's header `#TITLE:Title [confidence on]` (also for a link). The re-pitch of an UltraStar txt puts the note into the folder name, the name of the new txt and its `#TITLE`; the audio and the other files keep the names the chart refers to. For an UltraStar txt input the chart's title is kept as it is and gets the note once ("Song (Live)" with the note "(Live)" becomes "Song (Live) (Live)"); when converting an earlier output again, clear or change the note, or it is added a second time. A long name is shortened before the note, so the note stays whole; a note takes at most 30 characters of the folder and file names (the folder name has at most 60), a longer one is cut there; `#TITLE` keeps the whole note. Nothing else changes: the song database and cover lookup, the lyrics lookups and your lyrics sources, the second lyrics database and the LLM correction all get the title without the note (remote speech-to-text gets no title), and so do the metadata tags written into the audio files and the sheet music. Line breaks in the note are removed. The settings info file has a line `Title note:`.
 
-- **In the GUI:** the settings of a song in the queue (the gear on its row) have the field **Title Note** at the top. It belongs to that song only (a note in the global settings is never used), and a saved queue file keeps it.
+- **In the GUI:** the settings of a song in the queue (the gear on its row) have the field **Title Note** at the top, below **Artist** and **Title**. It belongs to that song only (a note in the global settings is never used), and a saved queue file keeps it.
 
 ## Settings Info File
 

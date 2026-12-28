@@ -224,16 +224,16 @@ _DIFFERENT_WORDS = 2
 # only, but Dutch is full of them
 _ALSO_WORDS = {language: frozenset(words.split()) for language, words in {
     "en": "die was den bin pour plus come per van met men till til dig din her ben ale",
-    "de": "all will des plus ton las los sei per als van dat wat nie her",
-    "fr": "nos las ben",
-    "es": "den das les sur mes des del come dan van ama",
+    "de": "all will des plus ton sei per als van dat wat her",
+    "fr": "nos ben",
+    "es": "den das sur mes del dan van ama",
     "pt": "das mais sono come sei som ama",
     "it": "dir qui est sua ben ama",
-    "nl": "die was wie den der alles noch doch immer les pas mes plus des las los per kan men min ben her",
-    "sv": "den dem der all alles del per van nog tak var sen ben",
-    "da": "den dem der mit alles del per tak her var ben",
-    "no": "den dem der ein all alles les del per tak her var ben",
-    "pl": "wie ich mit las los para nos sen plus pas ton",
+    "nl": "die was wie den der alles noch doch immer les pas mes plus des per kan men min ben her",
+    "sv": "den dem der all alles del per tak",
+    "da": "den dem der mit alles del per tak her",
+    "no": "den dem der ein all alles les del per tak her",
+    "pl": "wie ich mit para nos sen plus pas ton",
     "tr": "der bin dem para kan din can",
 }.items()}
 # Sounds tell no language: a line of nothing else ("la la la"), and "oh" in any line
@@ -379,14 +379,16 @@ def _tell_lines(texts: Iterable[str], song: str | None, song_is_sure: bool = Tru
     for k, hits in latin.items():
         if language := told(k, hits):
             lines_of.setdefault(language, []).append(lines[k][0])
-    sure = song if song in _FUNCTION_WORDS and song_is_sure else None
-    candidates = [sure] if sure else []
+    sure = {song} & _FUNCTION_WORDS.keys() if song_is_sure else set()
+    candidates = list(sure)
     for language, own_lines in lines_of.items():
-        if language == sure or unknown and language not in ("en", song, guess):
+        if language in sure or unknown and language not in ("en", song, guess):
             continue
         text = "\n".join(own_lines)
+        # The other languages of the text, by the same measure ("die" and "was" do not make a Dutch one German)
         others = [other for other in next(iter(latin.values())) if other != language and (
-            other == sure or len(_own_words(other, (lines[k][0] for k in latin), [language])) >= _DIFFERENT_WORDS)]
+            other in sure or
+            len(_own_words(other, (lines[k][0] for k in latin), {language} | sure)) >= _DIFFERENT_WORDS)]
         clear = detect_text_language(text)
         if len(_own_words(language, own_lines, others)) >= _DIFFERENT_WORDS and (
                 language == song or clear and _same_language(clear, language)):

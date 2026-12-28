@@ -237,6 +237,13 @@ class TestLanguageShares:
         assert set(language_shares(nl_lines + DE_LINES, "nl")) == {"nl", "de"}
         assert set(language_shares(nl_lines + DE_LINES, "de")) == {"nl", "de"}
 
+    def test_spanish_beside_italian(self):
+        # "non" and "qui" do not make the Italian lines French, which has the Spanish "que" too
+        it_lines = ["non so chi sei ma resta qui con me", "la notte è fredda e io ti aspetto", "qui il mare non dorme mai"]
+        es_lines = ["yo sé que el mar se va", "el sol se va y yo me voy por el mar", "tu luz es mi sol y yo te sigo",
+                    "que el mar te lleve y no te olvide"]
+        assert set(language_shares(it_lines + es_lines, "it")) == {"it", "es"}
+
     def test_a_song_half_in_norwegian(self):
         assert set(language_shares(EN_LINES + NO_LINES, "en")) == {"en", "no"}
         assert set(language_shares(EN_LINES + NO_LINES, "da")) == {"en", "da"}  # as good as the same here

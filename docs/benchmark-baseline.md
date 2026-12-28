@@ -36,9 +36,9 @@ so that the small losses of several changes do not add up unseen. Otherwise the
 owner decides (the rule is the owner's decision, 2026-12-28).
 
 `compare` prints these averages below the medians, over the songs that have the
-number in both reports. A run on the full set is compared with the baseline and,
-once that is a newer one, with the starting run too: the branch is evaluated a
-second time for it, on that run's pitch tracks (`evaluate --pitch-from
+number in both reports. A run on the full set is compared with its baseline and,
+when that is another run (or none is given), with the starting run too: the branch
+is evaluated a second time for it, on that run's pitch tracks (`evaluate --pitch-from
 main-b3d2742`, into `reports-on-main-b3d2742/`), beside a copy of the starting
 run's report. `tools/remote_benchmark.py` has the label of the starting run as well
 (`START_RUNS`); only the owner names another one, here and there. The starting run

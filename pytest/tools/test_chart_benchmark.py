@@ -2011,8 +2011,8 @@ class TestCli:
         out = capsys.readouterr().out
         assert "lyrics_agreement_pct per song: 1 higher, 0 lower of 1" in out
         averages = out.split("Average change per song")[1]
-        assert re.search(r"^lyrics_agreement_pct .* \+5\.00  \(1 songs\)$", averages, re.M)
-        assert re.search(r"^chart_agreement_pct .* \+0\.00  \(1 songs\)$", averages, re.M)
+        assert re.search(r"^lyrics_agreement_pct .* \+5\.00  \(1 of 1 songs\)$", averages, re.M)
+        assert re.search(r"^chart_agreement_pct .* \+0\.00  \(1 of 1 songs\)$", averages, re.M)
         assert "song_001: +5.0" in out
         with pytest.raises(SystemExit, match="unknown metric"):
             cb.main(["compare", str(work), "base", "base", "--metric", "nope"])

@@ -2174,7 +2174,7 @@ def cmd_compare(args) -> int:
     if averages:
         print("\nAverage change per song of the metrics that decide on a chart change")
         for k, avg_a, avg_b, change, count in averages:
-            print(f"{k:<30}{avg_a:>14.2f}{avg_b:>14.2f}{change:>+10.2f}  ({count} songs)")
+            print(f"{k:<30}{avg_a:>14.2f}{avg_b:>14.2f}{change:>+10.2f}  ({count} of {len(b['songs'])} songs)")
     differing = choices_differing(a["songs"], b["songs"])
     if differing is not None:
         print(f"\nChoices by the GPU memory differ in {differing} songs")
@@ -2216,7 +2216,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--force", action="store_true")
     s.set_defaults(func=cmd_sample)
 
-    c = sub.add_parser("convert", help="run UltraSinger on every sampled song")
+    c = sub.add_parser("convert", help="run UltraSinger on every sampled song",
+                       description=f"Run UltraSinger on every sampled song without a result. When the file named by "
+                                   f"the environment variable {STOP_FILE_ENV} exists, no more songs start, and the "
+                                   f"exit code is {GO_ON_LATER} if songs are missing: the same command goes on with them.")
     c.add_argument("workdir")
     c.add_argument("--label", default="baseline")
     c.add_argument("--args", default="", help="extra UltraSinger arguments, e.g. \"--chart_style score\"")
@@ -2250,7 +2253,8 @@ def build_parser() -> argparse.ArgumentParser:
     e.add_argument("--reports-dir", help="write the reports here instead of WORKDIR/reports")
     e.set_defaults(func=cmd_evaluate)
 
-    k = sub.add_parser("compare", help="compare two evaluated labels")
+    k = sub.add_parser("compare", help="compare two evaluated labels: the medians, and the average change per song "
+                                       "of the metrics that decide on a chart change")
     k.add_argument("workdir")
     k.add_argument("label_a")
     k.add_argument("label_b")

@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import remote_benchmark as rb  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
-CONFIG = {"queue": "queue-of-the-pc --quiet", "submit_options": "--project songs", "work_folder": "~/bench"}
+CONFIG = {"queue": "queue-of-the-pc --quiet", "submit_options": "--line songs", "work_folder": "~/bench"}
 NEEDED = ("bash", "git", "flock", "tar", "xz", "base64", "awk")
 runs_scripts = pytest.mark.skipif(sys.platform == "win32" or not all(map(shutil.which, NEEDED)),
                                   reason="the scripts for the PC need bash and the usual programs of Linux")
@@ -167,7 +167,7 @@ HERE = Path(__file__).parent
 p = argparse.ArgumentParser()
 sub = p.add_subparsers(dest="command", required=True)
 s = sub.add_parser("submit")
-for name in ("project", "name", "mem", "hours", "cwd", "sh"):
+for name in ("line", "name", "mem", "hours", "cwd", "sh"):
     s.add_argument("--" + name, required=True)
 s.add_argument("--grace")
 for flag in ("gpu", "resumable", "knows-stop-file"):
@@ -335,7 +335,7 @@ class TestJobs:
         assert pretend.jobs() == 1 and not (pretend.bench / "checkouts").exists()  # it waits for its turn
         job = pretend.job(1)
         assert job["gpu"] and job["resumable"] and job["knows_stop_file"]
-        assert (job["project"], job["name"], job["cwd"]) == ("songs", "full-set-new", "~/bench")
+        assert (job["line"], job["name"], job["cwd"]) == ("songs", "full-set-new", "~/bench")
         assert (job["mem"], job["hours"], job["grace"]) == ("10", "2.0", "15")
         out = capsys.readouterr().out
         assert "job 1:" in out and "fetch new --set full-set" in out
@@ -384,7 +384,7 @@ class TestJobs:
         assert pretend.main("fetch", "new", "--dest", str(pretend.dest)) == 0
         out = capsys.readouterr().out
         assert out.count("Average change per song") == 2 and "Warning" not in out  # each on the tracks of the other run
-        assert re.search(r"^chart_agreement_pct +100\.00 +100\.00 +\+0\.00  \(3 songs\)$", out, re.M)
+        assert re.search(r"^chart_agreement_pct +100\.00 +100\.00 +\+0\.00  \(3 of 3 songs\)$", out, re.M)
         assert {path.name for path in pretend.dest.iterdir()} == {
             "full-set-new.md", "full-set-new.json", "full-set-base-vs-new.txt", f"full-set-{start_run}-vs-new.txt"}
         report = json.loads((pretend.dest / "full-set-new.json").read_text(encoding="utf-8"))
@@ -439,6 +439,24 @@ class TestJobs:
         (pretend.home / "no-network").unlink()
         assert pretend.submit_and_run("agent/x", "--label", "new") == 0
         assert pretend.checkouts() == set()
+
+    def test_a_kill_while_the_checkout_is_made_or_removed(self, pretend):
+        (pretend.home / "stop-during").write_text("Title 1", encoding="utf-8")
+        assert pretend.submit_and_run("agent/x", "--label", "new") == 75
+        checkout = pretend.bench / "checkouts" / "full-set-new"
+        # git holds a worktree locked while it makes it; the folder is not there yet, or not whole
+        _git(pretend.bench / "repo", "worktree", "lock", str(checkout))
+        shutil.rmtree(checkout)
+        assert pretend.run(1) == 0 and pretend.checkouts() == set()
+        # removed in part only: the job starts again and must not take what is left for a checkout
+        assert pretend.main("run", "agent/x", "--label", "new") == 0
+        flock = pretend.queue / "bin" / "flock"
+        flock.write_text(f'#!/bin/sh\n[ "$1" = 9 ] && exec {shutil.which("flock")} 9\n'
+                         'rm -r "$HOME/bench/checkouts/full-set-new/tools"; kill -9 $PPID\n', encoding="utf-8")
+        flock.chmod(0o755)
+        assert pretend.run(2) not in (0, 75) and pretend.checkouts() == {"full-set-new"}
+        flock.unlink()
+        assert pretend.run(2) == 0 and pretend.checkouts() == set()
 
     def test_the_checkout_has_the_cuda_wheels(self, pretend):
         (pretend.home / "stop-during").write_text("Title 1", encoding="utf-8")

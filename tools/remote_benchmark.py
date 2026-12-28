@@ -6,11 +6,11 @@ command and the work folder on the PC are read from ``.git/benchmark-pc.json``, 
 is never committed (docs/chart-benchmark.md says what is in it). Everything on the PC
 lives in the work folder: ``library/`` (the sets, see docs/benchmark-library.md),
 ``runs/<set>/`` (one chart_benchmark work directory per set), ``repo/`` (a clone of this
-repository) and ``checkouts/<set>-<label>/`` (the checkout of a run, of ``repo/``, gone
-when the run is done). Nothing else is touched.
+repository), ``checkouts/<set>-<label>/`` (the checkout of a run, of ``repo/``, gone
+when the run is done) and ``cache/`` (the models). Nothing else is touched.
 
 Commands:
-    sample SET             pick the songs of library/SET into runs/SET (once per set)
+    sample --set SET       pick the songs of library/SET into runs/SET (once per set)
     run BRANCH --label L   submit a run: its checkout, convert + evaluate, compare
     fetch LABEL            copy the overall numbers of a run that is done back
 
@@ -214,8 +214,8 @@ flock 9  # two jobs may share repo/
 [ -d "{repo}/.git" ] || git clone --quiet {shlex.quote(url)} "{repo}"
 git -C "{repo}" fetch --quiet origin {commit}
 rm -rf "{checkout}"
-git -C "{repo}" worktree prune
-git -C "{repo}" worktree add --quiet --detach "{checkout}" {commit}
+# (forced twice: also when git still knows, and holds locked, one whose making was killed)
+git -C "{repo}" worktree add --quiet --force --force --detach "{checkout}" {commit}
 ) 9> "{lock}"
 cd "{checkout}"
 {environment_script(gpu)}\
@@ -227,9 +227,11 @@ echo "commit $(git rev-parse --short HEAD)"
 
 
 def remove_checkout_script(pc: Pc, name: str) -> str:
-    """Remove the checkout of a job that is done; one that stopped or failed keeps it, for the next start."""
+    """Remove the checkout of a job that is done; one that stopped or failed keeps it, for the next start.
+    Its mark goes first: a job that is killed in here makes the checkout again."""
     return f"""\
 cd "{pc.path()}"
+rm -f "{pc.path("checkouts", name)}/.venv/benchmark-ready"
 flock "{pc.path("checkouts", "lock")}" git -C "{pc.path("repo")}" worktree remove --force "{pc.path("checkouts", name)}" \
 || echo "the checkout was not removed: {pc.path("checkouts", name)}"
 """

@@ -142,6 +142,7 @@ python tools/remote_benchmark.py run agent/my-step --label my-step --baseline ba
 python tools/remote_benchmark.py fetch my-step
 ```
 
+* `sample` is a small job that picks the songs of a set; `run` needs it once.
 * `run` puts the job in line, prints its number and ends. The branch must be
   pushed; the job gets the commit it is at now, whatever is pushed while it
   waits. On the PC the job
@@ -178,12 +179,12 @@ python tools/remote_benchmark.py fetch my-step
 On the PC everything lives in one work folder: `library/` (the sets of
 [benchmark-library.md](benchmark-library.md)), `runs/<set>/` (one benchmark work
 directory per set), `repo/` (a clone, where the checkouts come from),
-`checkouts/<set>-<label>/` and `cache/` (the models). The first run makes all
-but the work folder and the library itself.
+`checkouts/<set>-<label>/` and `cache/` (the models). The jobs make all but the
+work folder and the library.
 
 **The queue** is named by a private file, `.git/benchmark-pc.json`, which is never
-committed (`--config` for another one; its place of before,
-`.git/agents/gpu.json`, is still read):
+committed (`--config` for another one). Its place of before,
+`.git/agents/gpu.json`, is still read, but it needs the `queue` too:
 
 ```json
 {
@@ -323,7 +324,8 @@ Octaves are folded everywhere, as the games ignore the octave when scoring.
 `compare` prints the medians of two reports side by side and below them the
 **average change per song** of the six metrics that decide on a chart change
 (see [benchmark-baseline.md](benchmark-baseline.md)), over the songs that have the
-metric in both reports, reliable or not. A median can stand still while many
+metric in both reports, reliable or not (it says of how many songs of the second
+report: one whose conversion failed is in no average). A median can stand still while many
 songs change; the average shows it. A metric that no song has in both (the lyrics
 of a set without words) is left out.
 

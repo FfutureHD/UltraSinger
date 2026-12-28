@@ -50,6 +50,14 @@ class TestMetadataSourceSetting(unittest.TestCase):
         form = ConversionSettingsForm({"metadata_source": "bogus"})
         self.assertEqual(form.collect_config()["metadata_source"], "auto")
 
-    def test_has_a_tooltip(self):
-        form = ConversionSettingsForm({})
-        self.assertIn("MusicBrainz", form._metadata_source.toolTip())
+    def test_choices(self):
+        choices = ConversionSettingsForm({})._metadata_source
+        self.assertEqual([(choices.itemText(i), choices.itemData(i)) for i in range(choices.count())],
+                         [("Tags, then file name", "auto"), ("File name only", "musicbrainz"),
+                          ("Tags only, no lookup", "tags")])
+
+    def test_tooltip_explains_each_choice(self):
+        choices = ConversionSettingsForm({})._metadata_source
+        self.assertIn("MusicBrainz", choices.toolTip())
+        for i in range(choices.count()):
+            self.assertIn(f"'{choices.itemText(i)}'", choices.toolTip())

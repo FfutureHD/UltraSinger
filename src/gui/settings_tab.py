@@ -108,9 +108,9 @@ _LINEBREAK_TIMING_CHOICES = (
 
 # "Song Name From" choices: (shown text, config value)
 _METADATA_SOURCE_CHOICES = (
-    ("Song database by tags, then file name", "auto"),
+    ("Tags, then file name", "auto"),
+    ("File name only", "musicbrainz"),
     ("Tags only, no lookup", "tags"),
-    ("Song database by file name", "musicbrainz"),
 )
 
 # "Octave Consistency" choices: (shown text, config value)
@@ -741,16 +741,16 @@ class ConversionSettingsForm(QWidget):
         card.add_row("Song Name From", self._metadata_source,
                      "Where the artist, title, year and genre of a local audio or video file "
                      "come from; they name the song folder and the chart, and the lyrics are "
-                     "searched by them. 'Song database by tags, then file name' (default): the song "
-                     "is looked up in the song database (MusicBrainz) by the artist and title tags of "
-                     "the file. The file name is looked up when the file does not have both tags, or "
-                     "when nothing is found by them and the name is \"Artist - Title\". When nothing "
-                     "is found at all, the song keeps such a name, with the year and genre of the "
-                     "tags; any other file is named by its tags. 'Tags only, no lookup': the tags "
-                     "name the song (the file name what they lack), and there is no cover from the "
-                     "song database. 'Song database by file name': the tags are ignored, for badly "
-                     "tagged files. A video link names the song by its video (by the file, when the "
-                     "video's details cannot be read).",
+                     "searched by them. 'Tags, then file name' (default): the song is looked up in "
+                     "the song database (MusicBrainz) by the artist and title tags of the file. The "
+                     "file name is looked up when the file does not have both tags, or when nothing "
+                     "is found by them and the name is \"Artist - Title\". When nothing is found at "
+                     "all, the song keeps such a name, with the year and genre of the tags; any "
+                     "other file is named by its tags. 'File name only': the song is looked up by "
+                     "the file name and the tags are ignored, for badly tagged files. 'Tags only, no "
+                     "lookup': the tags name the song (the file name what they lack), and there is no "
+                     "cover from the song database. A video link names the song by its video (by the "
+                     "file, when the video's details cannot be read).",
                      reset_callback=lambda: self._set_metadata_source(_DEFAULTS["metadata_source"]))
 
         # Lyrics lookup

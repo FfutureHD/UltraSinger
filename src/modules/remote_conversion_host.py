@@ -190,6 +190,15 @@ def _send_songs(out, output: Path, taken: set[str]) -> None:
                     send_file(out, file.relative_to(output).as_posix(), str(file))
 
 
+def _stop_signals() -> tuple[int, ...]:
+    return signal.SIGTERM, signal.SIGHUP, signal.SIGINT
+
+
+def _ignore_signals() -> None:
+    for number in _stop_signals():
+        signal.signal(number, signal.SIG_IGN)
+
+
 def _do_job(read: Callable[[int], bytes], out, request: dict) -> int:
     """Take the files, convert, hand the song back; returns the exit code."""
     job = Job(jobs_root())
@@ -225,6 +234,7 @@ def _do_job(read: Callable[[int], bytes], out, request: dict) -> int:
         return exit_code
     finally:
         finished.set()
+        _ignore_signals()  # one that comes now would cut the end of the job short
         job.end()
 
 
@@ -261,13 +271,10 @@ def main() -> None:
         _convert()
         return
 
-    signals = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
-
     def stop(*_):
-        for number in signals:
-            signal.signal(number, signal.SIG_IGN)  # a second one would cut the end of the job short
+        _ignore_signals()  # a second one would cut the end of the job short
         raise SystemExit(1)  # through the finally that ends the job
-    for number in signals:
+    for number in _stop_signals():
         signal.signal(number, stop)
     # The frames alone go to stdout: anything printed here goes to stderr
     out = os.fdopen(os.dup(sys.stdout.fileno()), "wb")

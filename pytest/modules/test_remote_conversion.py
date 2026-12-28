@@ -320,6 +320,8 @@ class TestWholeJob:
             _convert("-i", str(tmp_path / "a.mp3"))
         _convert("-i", str(tmp_path / "a.mp3"), "--remote_ignore_gpu_use")
         assert (tmp_path / "output" / "a").is_dir()
+        _convert("-i", str(tmp_path / "a.mp3"), "--force_cpu")  # does not need the GPU
+        assert (tmp_path / "output" / "a (1)").is_dir()
 
     @pytest.mark.parametrize("missing, message", [
         ("src/UltraSinger.py", "there is no UltraSinger"), (".venv/bin/python", "no Python environment"),

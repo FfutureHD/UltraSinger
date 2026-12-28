@@ -633,7 +633,8 @@ def convert_on_pc(argv: list[str], settings, input_is_link: bool) -> None:
     if settings.interactive_mode:
         raise UsageError(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} --interactive cannot be used with "
                          "--remote_host: give the options on the command line")
-    job = prepare_job(argv, settings, input_is_link)
+    with _cancelled_by_ctrl_c():
+        job = prepare_job(argv, settings, input_is_link)
     output_folder = os.path.abspath(settings.output_folder_path)
 
     _print(f"{ULTRASINGER_HEAD} Converting on {blue_highlighted(host)}\n")
@@ -662,9 +663,9 @@ def convert_on_pc(argv: list[str], settings, input_is_link: bool) -> None:
                              + (": most likely the PC ran out of memory" if exit_code == -9 else ""))
             if exit_code:
                 raise UltraSingerError(exit_code=exit_code)
-            complete = True
             # A cancel now would leave the finished song in the hidden folder: the move is quickly done
             with _handling(signal.SIGINT, signal.SIG_IGN), _handling(signal.SIGTERM, signal.SIG_IGN):
+                complete = True
                 _put_in_place(received, output_folder)
         except OSError as error:
             raise _error(f"the song could not be converted on {blue_highlighted(host)}: {error}") from error

@@ -11,7 +11,7 @@ uv run python src/UltraSinger.py -i "Artist - Title.mp3" -o ~/songs --remote_hos
 |---|---|
 | `--remote_host` | The PC, as `ssh` takes it: `user@host`, or a name of your `~/.ssh/config` (where a port or a key can be set) |
 | `--remote_folder` | The folder of UltraSinger on the PC, `~/UltraSinger` when not given. Put it in quotes (`"~/apps/UltraSinger"`): a shell takes a bare `~` for the home folder of the laptop |
-| `--remote_ignore_gpu_use` | Convert also while more than half of the memory of its GPU is in use |
+| `--remote_ignore_gpu_use` | Convert also while more than half of the memory of its GPU is in use (with `--force_cpu` it is not asked) |
 
 The other options work as they do without it, except `--interactive`, which is refused, and `--cache_folder`,
 `--ffmpeg` and `--musescore_path`, which are not used ([see below](#what-goes-where)). It is not the

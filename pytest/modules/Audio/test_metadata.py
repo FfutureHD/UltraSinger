@@ -1,10 +1,20 @@
 """Tests for metadata reader and writer modules."""
 
+import base64
+import io
 import os
 import tempfile
 import unittest
 
-from src.modules.Audio.metadata_reader import read_media_metadata, format_display_title
+import mutagen
+import pytest
+from mutagen.flac import Picture
+from mutagen.id3 import APIC
+from mutagen.mp4 import MP4Cover
+from PIL import Image
+from pydub.generators import Sine
+
+from src.modules.Audio.metadata_reader import read_media_metadata, read_media_pictures, format_display_title
 
 
 class TestMetadataReader(unittest.TestCase):
@@ -116,6 +126,76 @@ class TestMetadataWriter(unittest.TestCase):
             self.assertEqual(meta["artist"], "OggArtist")
         finally:
             os.unlink(path)
+
+
+def _image(color, fmt="JPEG"):
+    buffer = io.BytesIO()
+    Image.new("RGB", (8, 8), color).save(buffer, fmt)
+    return buffer.getvalue()
+
+
+FRONT, BACK = _image("red"), _image("blue", "PNG")
+
+
+def _picture(kind, data):
+    picture = Picture()
+    picture.type, picture.mime, picture.data = kind, "image/jpeg", data
+    return picture
+
+
+def _tagged_file(tmp_path, extension, pictures):
+    """A short tone with ``pictures`` as (type, data)."""
+    path = str(tmp_path / f"tone.{extension}")
+    formats = {"m4a": {"format": "ipod"}, "ogg": {"format": "ogg", "codec": "libvorbis"},
+               "opus": {"format": "opus", "codec": "libopus"}}
+    Sine(440).to_audio_segment(duration=300).export(path, **formats.get(extension, {"format": extension}))
+    audio = mutagen.File(path)
+    if extension in ("mp3", "wav"):
+        if audio.tags is None:
+            audio.add_tags()
+        for number, (kind, data) in enumerate(pictures):
+            audio.tags.add(APIC(encoding=3, mime="image/jpeg", type=kind, desc=str(number), data=data))
+    elif extension == "flac":
+        for kind, data in pictures:
+            audio.add_picture(_picture(kind, data))
+    elif extension == "m4a":
+        audio["covr"] = [MP4Cover(data) for _, data in pictures]
+    else:
+        audio["metadata_block_picture"] = [base64.b64encode(_picture(kind, data).write()).decode("ascii")
+                                           for kind, data in pictures]
+    audio.save()
+    return path
+
+
+@pytest.mark.parametrize("extension", ["mp3", "wav", "flac", "ogg", "opus"])
+def test_the_front_cover_before_other_pictures(tmp_path, extension):
+    assert read_media_pictures(_tagged_file(tmp_path, extension, [(4, BACK), (3, FRONT)])) == [FRONT, BACK]
+
+
+def test_the_pictures_of_mp4_in_their_order(tmp_path):
+    assert read_media_pictures(_tagged_file(tmp_path, "m4a", [(3, FRONT), (4, BACK)])) == [FRONT, BACK]
+
+
+@pytest.mark.parametrize("extension", ["mp3", "flac", "ogg", "m4a"])
+def test_a_file_without_pictures(tmp_path, extension):
+    assert read_media_pictures(_tagged_file(tmp_path, extension, [])) == []
+
+
+def test_a_broken_picture_block_of_ogg_is_left_out(tmp_path):
+    path = _tagged_file(tmp_path, "ogg", [(3, FRONT)])
+    audio = mutagen.File(path)
+    audio["metadata_block_picture"] = ["no picture"] + audio["metadata_block_picture"]
+    audio.save()
+    assert read_media_pictures(path) == [FRONT]
+
+
+def test_no_pictures_of_no_audio(tmp_path):
+    broken = tmp_path / "broken.mp3"
+    broken.write_bytes(b"ID3")
+    other = tmp_path / "text.txt"
+    other.write_text("text", encoding="utf-8")
+    for path in (str(broken), str(other), str(tmp_path / "missing.mp3"), None):
+        assert read_media_pictures(path) == []
 
 
 if __name__ == "__main__":

@@ -10,7 +10,7 @@ of the owner's library.
 ## Comparing a branch
 
 Run the branch on the GPU PC under a label of its own, against the label of the
-newest baseline, on the full set, or for a small change on the CPU set:
+newest baseline of the set: the full set, or for a small change the CPU set:
 
 ```commandline
 python tools/remote_benchmark.py run agent/my-step --label my-step --baseline main-b3d2742
@@ -29,7 +29,15 @@ What decides is the average change per song of six numbers:
 than 1 point against the newest baseline, and none lies more than 1 point below
 `main-b3d2742`, the starting run: it stays the same when newer baselines come,
 so that the small losses of several changes do not add up unseen. Otherwise the
-owner decides (2026-12-28).
+owner decides (the rule is the owner's decision, 2026-12-28).
+
+`compare` prints medians. The averages are taken from the `songs` of the two
+reports (`reports/<label>.json`), over the songs that have the number in both.
+Once there is a newer baseline, the branch is evaluated a second time for the
+comparison with the starting run, on that run's pitch tracks (`evaluate
+--pitch-from main-b3d2742`, into another `--reports-dir`). The starting run is
+of the full set only: a small change that was run on the CPU set alone has the
+first limit only, and the next run on the full set shows what it added.
 
 The CPU set runs on the PC in CPU mode (`--force_cpu`, as its baseline did):
 on the CPU, Whisper large-v2 held about 7 GB of memory in a run on a 12-core
@@ -57,8 +65,9 @@ with each other and with a run that pins its choices (Qwen3-ASR at batch 8, the
 whole song aligned at once) without a difference from this cause.
 
 Once a chart-changing pull request is merged, main is run again on every set
-and its numbers go on top of this page as the new baseline, under the label
-`main-<commit>`. A change of the sets (songs or mix) is a new baseline too.
+(`main-b3d2742`, the starting run, is of the full set only) and its numbers go
+on top of this page as the new baseline, under the label `main-<commit>`. A
+change of the sets (songs or mix) is a new baseline too.
 
 A branch's run names every song as the baseline's run named it, so it makes no
 lookup in the song database ("Song names" in [chart-benchmark.md](chart-benchmark.md)).
@@ -86,9 +95,10 @@ song database and are named after their file, without year and genres.
 
 - **Commit:** b3d2742 (#87). Two pull requests since `main-2a7de5c` change
   charts with the default settings: no pitches outside the singing range (#78),
-  and, from MrDix's fork, lyrics lines that are not sung left out and held
-  tones kept in one octave (#76). The label is `main-b3d2742`, on the GPU PC in
-  `runs/full-set/` of the work folder.
+  and, from MrDix's fork, lyrics lines that are not sung left out (#76; its
+  held tones in one octave need a segmentation model, which the defaults do not
+  use). The label is `main-b3d2742`, on the GPU PC in `runs/full-set/` of the
+  work folder.
 - **Settings:** the defaults, as for `main-2a7de5c`; its song names
   (`--names-from`, no lookup in the song database). The choices by the GPU
   memory pinned to the whole GPU, 15.4 GB.
@@ -96,9 +106,9 @@ song database and are named after their file, without year and genres.
   with two jobs, as in `main-2a7de5c`.
 - **Sets:** the full set only, unchanged since `main-fa2cfbe`. The CPU and the
   research set were not run again.
-- **Choices by the GPU memory:** 97 songs Qwen3-ASR at a batch of 8 (2 without
-  a transcriber line), none aligned in pieces, none with the pitches from the
-  full vocal: as in `main-2a7de5c`.
+- **Choices by the GPU memory:** 97 songs Qwen3-ASR, none of them at a batch of
+  2 (what the other 2 songs took, their logs do not say), none aligned in
+  pieces, none with the pitches from the full vocal: as in `main-2a7de5c`.
 - **Against `main-2a7de5c`** (#76 and #78 together). #78 changed the pitch
   detection, so both are measured on the pitch tracks of `main-2a7de5c`
   (`evaluate --pitch-from`). Medians: `chart_agreement_pct` +0.1 (per song 43

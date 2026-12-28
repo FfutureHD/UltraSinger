@@ -235,14 +235,14 @@ mimics converting a downloaded music video.
 Each input file is **copied** into the work directory before conversion, so the
 reference chart lying next to the original audio can never influence the result.
 The copy is named `Artist - Title` after the chart's `#ARTIST`/`#TITLE`, like a
-properly named download, because UltraSinger derives its metadata and lyrics
-lookup from the input file name.
+properly named download, because UltraSinger looks a song up by the tags of the
+input file and by its name, and searches the lyrics by what it finds.
 
 ### Song names
 
-Converting a local file, UltraSinger looks its name up in the song database
-(MusicBrainz) for the artist, title, year and genres; the name decides the
-lyrics search. The lookups of two runs differ (a song found once and not the
+Converting a local file, UltraSinger looks it up in the song database
+(MusicBrainz) by its tags and its name for the artist, title, year and genres;
+the name found decides the lyrics search. The lookups of two runs differ (a song found once and not the
 next time, another recording found), and a busy song database keeps a run
 waiting for every song. `convert --names-from LABEL` hands each song the name
 that the run of `LABEL` gave it: the `#ARTIST`, `#TITLE`, `#YEAR` and `#GENRE`

@@ -1109,6 +1109,25 @@ class TestServerErrors(unittest.TestCase):
         self.assertLessEqual(self.clock.now, musicbrainz_client.FALLBACK_SERVER_ERROR_SECONDS)
         self.assertTrue(musicbrainz_client._lookup.unanswered)
 
+    def test_a_second_search_for_a_song_goes_on_with_the_time_of_the_first(self):
+        """By the file name after the tags of the file (``again``): both wait no longer than one."""
+        for again, longest in ((True, 20 * 60), (False, 30 * 60)):
+            self.clock.now, busy_until = 0.0, 10 * 60
+
+            def search(**_):
+                if self.clock.now < busy_until:
+                    raise _server_error(503)
+                return {"recording-list": []}
+
+            with patch('musicbrainzngs.search_recordings', side_effect=search), redirect_stdout(io.StringIO()) as out:
+                first = search_musicbrainz("Tag Title", "Tag Artist")
+                busy_until = float("inf")
+                second = search_musicbrainz("File Title", "File Artist", again=again)
+            self.assertEqual((first.unanswered, second.unanswered), (False, True))
+            self.assertTrue(longest - 60 < self.clock.now <= longest, self.clock.now)
+            # (the tries are counted on)
+            self.assertIn("(try 80 at " if again else "(try 2 at 0:15 of", out.getvalue().split("No match found")[1])
+
     def test_the_isrc_of_a_streaming_link_is_not_waited_for_long(self):
         # The service named the song already
         with patch('musicbrainzngs.get_recordings_by_isrc', side_effect=_server_error(503)) as by_isrc, \

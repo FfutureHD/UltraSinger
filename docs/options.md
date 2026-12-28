@@ -16,6 +16,18 @@ default (Full Automatic Mode) - Creates all, depending on command line options
 -i "input/music.mp3"
 ```
 
+The song is looked up in the song database ([MusicBrainz](https://musicbrainz.org/)) by the artist and title tags of the file (ID3, or the tags of FLAC, Ogg, M4A and the other formats). The file name is looked up when the file does not have both tags, or when nothing is found by them and the name is `Artist - Title` (for a file with tags also `Artist – Title`, with a long dash): a title alone could find any song. The lookup names the song folder and the chart (artist, title, year, genres), gives the cover, and the lyrics are searched by its name.
+
+When nothing is found at all, a file named `Artist - Title` keeps this name and only takes the year and genre of its tags: tags of a song that the song database does not know often name the channel that uploaded the song, or the file that it was taken from. Any other file is named by each tag it has (artist, title, year, genre): one without an artist in its name (`some_file.mp3`, `03 - Title.mp3`, `Title - Live.mp3`), and one whose name only repeats the artist and the title of the tags in another form (`03. Artist - Title.mp3`, `Artist - Album - 03 Title.mp3`, `Title - Artist.mp3`). The title that a CD ripper gives a track it does not know (`Track 13`, `Titel 4`) counts as no title, and a title tag that says the artist again (`Artist - Title`) goes without it, unless only a release is left (`Artist - 2015 Remaster`, `Artist - Live at Some Place`): that is a song called like its artist.
+
+`--metadata_source` changes this (GUI: Settings → Post-Processing → "Song Name From"):
+
+- `auto` (default): as above.
+- `tags`: the tags name the song, the file name what they lack; no lookup, and so no cover from it.
+- `musicbrainz`: the tags are ignored and the file name is looked up, for badly tagged files.
+
+With `--video_url` the video names the song (the file as above, when the video's details cannot be read), with `--song_artist` and `--song_title` the name given; the tags are not read then. Control characters and line breaks in tags are left out. Of a tag with several values (two artists) the first is taken. Live and cover marks are checked against the file name and the title tag both (`Artist - Song (Live).mp3` tagged `Song` stays `Song (Live)`); a song that keeps the file name because nothing is found has only the marks of that name.
+
 #### Video URL
 
 ```commandline

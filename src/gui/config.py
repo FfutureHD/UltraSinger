@@ -90,6 +90,8 @@ _DEFAULTS = {
     "training_epochs": 30,
     "training_pitch_context_model": "",
     "keep_numbers": False,
+    # Where the name of a local file comes from: "auto", "tags" or "musicbrainz"
+    "metadata_source": "auto",
     # Lyrics Lookup
     "disable_lyrics_lookup": False,
     # The user's own lyrics of one song (per-song setting; no song gets a global value)

@@ -119,6 +119,15 @@ def test_without_a_video_the_song_database_is_asked(covers):
     assert len(search.calls) == 2
 
 
+def test_the_search_is_told_that_it_is_the_second_one_for_the_song(covers):
+    search = Search(FOUND, FOUND, FOUND)
+    look_up(search, again=True)
+    with redirect_stdout(io.StringIO()):
+        song_lookup.look_up("", "Song Title", "Artist", 215, search=search, again=True)
+        song_lookup.look_up("", "Song Title", "Artist", 215, search=search)
+    assert [kwargs["again"] for _, _, kwargs in search.calls] == [True, True, False]
+
+
 def test_a_lookup_waits_for_that_of_another_process_and_takes_its_answer(covers, monkeypatch):
     """The GUI looks the video up; a conversion of it that starts meanwhile waits, and asks nothing."""
     monkeypatch.setattr(song_lookup, "LOCK_POLL_SECONDS", 0.05)

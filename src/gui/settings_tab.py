@@ -106,6 +106,13 @@ _LINEBREAK_TIMING_CHOICES = (
     ("After last note", "after_last_note"),
 )
 
+# "Song Name From" choices: (shown text, config value)
+_METADATA_SOURCE_CHOICES = (
+    ("Tags, then file name", "auto"),
+    ("File name only", "musicbrainz"),
+    ("Tags only, no lookup", "tags"),
+)
+
 # "Octave Consistency" choices: (shown text, config value)
 _OCTAVE_CONSISTENCY_CHOICES = (
     ("Segmentation-model notes", "model"),
@@ -725,6 +732,26 @@ class ConversionSettingsForm(QWidget):
                            "off to keep every note as it was found.",
                            reset_callback=lambda: self._held_note_joining.setChecked(
                                not _DEFAULTS["disable_held_note_joining"]))
+
+        # Where the name of a local file comes from
+        self._metadata_source = _NoScrollComboBox()
+        for text, value in _METADATA_SOURCE_CHOICES:
+            self._metadata_source.addItem(text, value)
+        self._set_metadata_source(self._config.get("metadata_source"))
+        card.add_row("Song Name From", self._metadata_source,
+                     "Where the artist, title, year and genre of a local audio or video file "
+                     "come from; they name the song folder and the chart, and the lyrics are "
+                     "searched by them. 'Tags, then file name' (default): the song is looked up in "
+                     "the song database (MusicBrainz) by the artist and title tags of the file. The "
+                     "file name is looked up when the file does not have both tags, or when nothing "
+                     "is found by them and the name is \"Artist - Title\". When nothing is found at "
+                     "all, the song keeps such a name, with the year and genre of the tags; any "
+                     "other file is named by its tags. 'File name only': the song is looked up by "
+                     "the file name and the tags are ignored, for badly tagged files. 'Tags only, no "
+                     "lookup': the tags name the song (the file name what they lack), and there is no "
+                     "cover from the song database. A video link names the song by its video (by the "
+                     "file, when the video's details cannot be read).",
+                     reset_callback=lambda: self._set_metadata_source(_DEFAULTS["metadata_source"]))
 
         # Lyrics lookup
         self._lyrics_lookup = ToggleSwitch(
@@ -2210,6 +2237,11 @@ class ConversionSettingsForm(QWidget):
         index = self._transcriber.findData(value)
         self._transcriber.setCurrentIndex(index if index >= 0 else 0)
 
+    def _set_metadata_source(self, value) -> None:
+        # A value the setting does not offer (e.g. from a hand-edited config) shows the default
+        index = self._metadata_source.findData(value)
+        self._metadata_source.setCurrentIndex(index if index >= 0 else 0)
+
     def _set_linebreak_timing(self, value) -> None:
         index = self._linebreak_timing.findData(value)
         self._linebreak_timing.setCurrentIndex(index if index >= 0 else 0)
@@ -2327,6 +2359,7 @@ class ConversionSettingsForm(QWidget):
             "disable_chart_confidence": not self._chart_confidence.isChecked(),
             "chart_confidence_model": self._chart_confidence_model.text().strip(),
             "keep_numbers": self._keep_numbers.isChecked(),
+            "metadata_source": self._metadata_source.currentData(),
             "disable_lyrics_lookup": not self._lyrics_lookup.isChecked(),
             "disable_reference_lyrics": not self._reference_lyrics.isChecked(),
             "disable_synced_lyrics_check": not self._synced_lyrics_check.isChecked(),

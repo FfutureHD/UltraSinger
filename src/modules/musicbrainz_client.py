@@ -47,6 +47,9 @@ class SongInfo:
     # The releases to ask the cover archive for the song's cover, the
     # preferred ones first (see cover_of)
     cover_releases: Optional[list] = None
+    # Whether it is a name found for the video before, which stands in for a
+    # song database that does not answer (see song_name_memory.with_memory)
+    remembered: bool = False
 
 
 title_filter = [
@@ -545,10 +548,11 @@ def _minutes(seconds: float) -> str:
 
 
 def search_musicbrainz(title: str, artist, duration: float | None = None, fallback: bool = False, *,
-                       quiet: bool = False, images: bool = True, on_name=None, stop=None) -> SongInfo:
+                       quiet: bool = False, images: bool = True, on_name=None, stop=None,
+                       again: bool = False) -> SongInfo:
     """The song in the song database (see ``_search_musicbrainz``)."""
     return _search_musicbrainz(title, artist, duration, fallback, quiet=quiet, images=images,
-                               on_name=on_name, stop=stop)
+                               on_name=on_name, stop=stop, again=again)
 
 
 def server_error_budget(fallback: bool = False) -> float:
@@ -566,18 +570,20 @@ def user_agent() -> tuple[str, str, str]:
     return "UltraSinger", f"{Settings.APP_VERSION}+{instance_id()}", "https://github.com/MrDix/UltraSinger"
 
 
-def _begin_lookup(fallback: bool = False, quiet: bool = False, stop=None) -> None:
-    """Start the state of a lookup of this thread (see _lookup)."""
-    _lookup.failed_seconds = 0.0
+def _begin_lookup(fallback: bool = False, quiet: bool = False, stop=None, again: bool = False) -> None:
+    """Start the state of a lookup of this thread (see _lookup). ``again``: it
+    goes on with the time and the tries of the lookup before it."""
+    if not again:
+        _lookup.failed_seconds = 0.0
+        _lookup.server_error_seconds = 0.0
+        _lookup.cover_server_error_seconds = 0.0
+        _lookup.started = time.monotonic()
+        _lookup.server_error_seconds_tries = 0
+        _lookup.cover_server_error_seconds_tries = 0
     _lookup.budget = FAILED_REQUESTS_SECONDS
     _lookup.pauses = RETRY_PAUSES_SECONDS
-    _lookup.server_error_seconds = 0.0
     _lookup.server_error_budget = server_error_budget(fallback)
     _lookup.server_error_pauses = SERVER_ERROR_PAUSES_SECONDS
-    _lookup.cover_server_error_seconds = 0.0
-    _lookup.started = time.monotonic()
-    _lookup.server_error_seconds_tries = 0
-    _lookup.cover_server_error_seconds_tries = 0
     _lookup.unanswered = False
     _lookup.quiet = quiet
     _lookup.stop = stop
@@ -594,7 +600,8 @@ def cover_of(release_ids, quiet: bool = False) -> tuple:
 
 
 def _search_musicbrainz(title: str, artist, duration: float | None = None, fallback: bool = False, *,
-                        quiet: bool = False, images: bool = True, on_name=None, stop=None) -> SongInfo:
+                        quiet: bool = False, images: bool = True, on_name=None, stop=None,
+                        again: bool = False) -> SongInfo:
     """The song in the song database: its artist, title, year, genres and cover.
 
     When nothing matches a title with a description after a dash ("Title -
@@ -613,12 +620,14 @@ def _search_musicbrainz(title: str, artist, duration: float | None = None, fallb
     for it are named, see SongInfo.cover_releases). ``on_name`` is called
     with the song's name as soon as the song database named it (before its
     year and cover are asked for). ``stop`` tells when the lookup is no
-    longer needed: it then asks nothing more (see _stopped).
+    longer needed: it then asks nothing more (see _stopped). ``again``: the
+    same song by another name, right after the lookup that found nothing;
+    both together wait for a busy song database no longer than one.
     """
     # Musicbrainz API documentation
     # https://python-musicbrainzngs.readthedocs.io/en/latest/api/
 
-    _begin_lookup(fallback, quiet, stop)
+    _begin_lookup(fallback, quiet, stop, again)
     # Requests report their failures (not in a quiet lookup, see _say)
     verbose = True  # (the parameter of the request functions)
 

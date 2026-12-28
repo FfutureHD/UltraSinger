@@ -354,14 +354,14 @@ _Not all options working now!_
     --video_url             Video URL for metadata lookup when -i is a local file.
                             When -i is a video URL, UltraSinger extracts artist/title
                             directly from the video platform. When -i is a local file,
-                            UltraSinger parses the filename ("Artist - Title.ext") and
-                            searches MusicBrainz for metadata and cover art. This works
-                            well when the filename is descriptive but fails for generic
-                            names like "video.avi".
+                            UltraSinger searches MusicBrainz for metadata and cover art
+                            by the tags of the file or by its name ("Artist - Title.ext"),
+                            see --metadata_source. This fails for a file without tags and
+                            with a generic name like "video.avi".
                             --video_url provides a fallback: the audio is loaded from the
                             local file (-i), but artist/title are fetched from the video
-                            URL instead of relying on the filename (the cover comes from
-                            the lookup by them).
+                            URL instead of relying on the file (the cover comes from the
+                            lookup by them).
                             The GUI uses this automatically when downloading via the
                             embedded browser (pre-downloaded audio + video platform metadata).
                             Not needed when -i is already a video URL.
@@ -374,6 +374,20 @@ _Not all options working now!_
     --song_year             The song's year, with --song_artist and --song_title (written as #YEAR)
     --song_genre            The song's genres, comma-separated, with --song_artist and --song_title
                             (written as #GENRE)
+    --metadata_source       auto|tags|musicbrainz - where the name of a local audio or video file
+                            comes from (artist, title, year, genre) >> ((default) is auto)
+                            auto: the song is looked up in the song database (MusicBrainz) by the
+                            artist and title tags of the file (ID3 and the tags of other formats).
+                            Its file name is looked up when it does not have both tags, or when
+                            nothing is found by them and the name is "Artist - Title". When nothing
+                            is found at all, the song keeps such a name, with the year and genre of
+                            the tags; any other file is named by each tag it has.
+                            tags: the tags name the song (the file name what they lack), no lookup
+                            and no cover from it.
+                            musicbrainz: the file name is looked up and the tags are ignored, for
+                            badly tagged files.
+                            With --video_url the video names the song (the file, when the video's
+                            details cannot be read), with --song_title the name given
     --yt_po_token           GVS Proof-of-Origin token for yt-dlp (web.gvs). Without it the
                             video platform limits downloads to a reduced format set or blocks
                             them (HTTP 403). The GUI captures this token automatically from its

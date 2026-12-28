@@ -209,6 +209,15 @@ def _pitcher(opt: str, arg: str) -> str:
     return arg.lower()
 
 
+METADATA_SOURCES = ("auto", "tags", "musicbrainz")
+
+
+def _metadata_source(opt: str, arg: str) -> str:
+    if arg.strip().lower() not in METADATA_SOURCES:
+        raise _error(f"Unknown metadata source '{arg}'. Use: {blue_highlighted(', '.join(METADATA_SOURCES))}")
+    return arg.strip().lower()
+
+
 def _remote_stt_provider(opt: str, arg: str) -> str:
     from modules.Speech_Recognition.remote_stt import PROVIDERS
     if arg.strip().lower() not in PROVIDERS:
@@ -361,6 +370,24 @@ OPTIONS: tuple[Option, ...] = (
                help=(
             "The song's genres, comma-separated, with --song_artist and --song_title\n"
             "(written as #GENRE)"
+        )),
+        Option("--metadata_source", "metadata_source", _metadata_source,
+               gui=GuiMapping("metadata_source", "differs", "auto"),
+               help=(
+            "auto|tags|musicbrainz - where the name of a local audio or video file\n"
+            "comes from (artist, title, year, genre) >> ((default) is auto)\n"
+            "auto: the song is looked up in the song database (MusicBrainz) by the\n"
+            "artist and title tags of the file (ID3 and the tags of other formats).\n"
+            "Its file name is looked up when it does not have both tags, or when\n"
+            "nothing is found by them and the name is \"Artist - Title\". When nothing\n"
+            "is found at all, the song keeps such a name, with the year and genre of\n"
+            "the tags; any other file is named by each tag it has.\n"
+            "tags: the tags name the song (the file name what they lack), no lookup\n"
+            "and no cover from it.\n"
+            "musicbrainz: the file name is looked up and the tags are ignored, for\n"
+            "badly tagged files.\n"
+            "With --video_url the video names the song (the file, when the video's\n"
+            "details cannot be read), with --song_title the name given"
         )),
         Option("--yt_po_token", "yt_po_token", _text,
                help=(

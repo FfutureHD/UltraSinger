@@ -15,7 +15,6 @@ BOTH = GivenName(artist="Mira Quill", title="Paper Boats")
 def test_a_year_alone_is_no_name():
     assert not NOTHING and not GivenName(year="1999", genres="Pop")
     assert ARTIST and TITLE and BOTH
-    assert BOTH.is_whole and not ARTIST.is_whole and not TITLE.is_whole
 
 
 @pytest.mark.parametrize("given, source, expected", [

@@ -2957,8 +2957,7 @@ def infos_from_audio_video_input_file(
         length = duration or get_duration(settings.input_file_path)
         # Not looked up again for the video within a day, nor while another UltraSinger
         # looks it up; a name found for it before stands in when there is no answer
-        song_info = look_up(video_id, title, artist or None, length, search=search_musicbrainz,
-                            fallback=given.is_whole)
+        song_info = look_up(video_id, title, artist or None, length, search=search_musicbrainz)
         if (looked_up_by_tags and named_by_file_name and not song_info.found and not song_info.unanswered
                 and not same_name((file_artist, file_title), (artist, title))):
             artist, title = file_artist, file_title

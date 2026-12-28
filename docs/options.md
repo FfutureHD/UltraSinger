@@ -64,7 +64,6 @@ When the tags and the file name are both wrong (swapped, a channel as the artist
 - **They stay exactly as given**, a typing mistake too: in the song folder, the file names, `#ARTIST` and `#TITLE`, and the lyrics are searched by them. No `(Live)` and no cover mark is added to a title that is given; a [title note](#title-note) still is.
 - **The song is looked up by them** in the song database, for the year, the genres and the cover. When nothing is found, a local file has the year and genre of its tags and the picture in it. For a live recording or a cover, by the title of its video, the video's thumbnail still comes first. A Deezer link keeps the year and the cover of its track.
 - **One of the two is enough:** the other one is found as usual, by a lookup with the one given and what the tags, the file name or the video have for the other. When they have the two the wrong way round (`Title - Artist`), the one given puts that right.
-- With both given, a busy song database is waited for 1 minute at most, since the song has its name already.
 - `--song_year` and `--song_genre` are taken instead of the year and the genres found; `""` says that the song has none. They need an artist or a title given.
 - With `--metadata_source tags` there is no lookup, also not for a link.
 - An UltraStar txt keeps the name of its chart: with one as the input, these options end the conversion with an error.

@@ -34,12 +34,6 @@ class GivenName:
     def __bool__(self) -> bool:
         return bool(self.artist or self.title)
 
-    @property
-    def is_whole(self) -> bool:
-        """Whether both artist and title are given: then a lookup only adds to
-        the name, and a busy song database is not waited for long."""
-        return bool(self.artist and self.title)
-
     def instead_of(self, artist: str | None, title: str | None) -> tuple[str, str]:
         """The ``artist`` and ``title`` that a file or a video gives its song,
         with what is given in their place. When the one that is given is what
@@ -59,7 +53,7 @@ class GivenName:
         is the title asked for and whose title is the artist: with one of the
         two given, the other one is then as it was asked for, or both would
         say the same."""
-        if not self or self.is_whole or not song.found or not artist:
+        if not song.found or not artist or bool(self.artist) == bool(self.title):
             return song
         as_asked = similarity(song.artist, artist, artist=True) + similarity(song.title, title)
         crossed = similarity(song.artist, title, artist=True) + similarity(song.title, artist)

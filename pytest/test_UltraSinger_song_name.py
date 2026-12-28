@@ -110,15 +110,14 @@ def _image(colour):
 
 class _Lookups(list):
     """The searches of the song database (title, artist), which knows ``found`` for every search or by
-    (title, artist); ``fallbacks``: whether each had a name to fall back on."""
+    (title, artist). A busy one is waited for as usual, for the year, the genres and the cover."""
 
-    def __init__(self, monkeypatch, found):
+    def __init__(self, monkeypatch, found, in_deezer=False):
         super().__init__()
-        self.fallbacks = []
 
-        def search(title, artist, **kwargs):
+        def search(title, artist, fallback=False, **kwargs):
+            assert not fallback or in_deezer
             self.append((title, artist))
-            self.fallbacks.append(kwargs.get("fallback", False))
             song = found.get((title, artist)) if isinstance(found, dict) else found
             return song if song is not None else SongInfo(title=title, artist=artist or "Unknown Artist")
         for module in (us, video_platform):
@@ -154,7 +153,6 @@ class TestLocalFile(_FileInput):
         media_info, lookups = self._infos(tmp_path, monkeypatch, TAGS, found, "--song_artist", "Mira Quil",
                                           "--song_title", "paper boats")
         assert lookups == [("paper boats", "Mira Quil")]
-        assert lookups.fallbacks == [True]  # (it has its name: a busy song database is not waited for long)
         assert self._name(media_info) == ("Mira Quil", "paper boats", "2001", "Pop")
         assert self.basename == "Mira Quil - paper boats"
         assert media_info.cover_url == "https://covers/1" and self.cover.exists()
@@ -184,7 +182,6 @@ class TestLocalFile(_FileInput):
         media_info, lookups = self._infos(tmp_path / "1", monkeypatch, TAGS, {("Some Title", "File Artist"): FOUND},
                                           *TITLE)
         assert lookups == [("Some Title", "Tag Artist"), ("Some Title", "File Artist")]
-        assert lookups.fallbacks == [False, False]
         assert self._name(media_info) == ("Found Artist", "Some Title", "2001", "Pop")
         media_info, lookups = self._infos(tmp_path / "2", monkeypatch, TAGS, FOUND, *ARTIST)
         assert lookups == [("Tag Title", "Some Artist")]
@@ -324,7 +321,7 @@ class TestLink:
                          cover_url="https://covers/1", cover_image_data=b"image")
         given = GivenName("Mira Quil", "paper boats")
         basename, media_info, lookups = self._download(tmp_path, monkeypatch, found, given)
-        assert lookups == [("paper boats", "Mira Quil")] and lookups.fallbacks == [True]
+        assert lookups == [("paper boats", "Mira Quil")]
         assert basename == "Mira Quil - paper boats"
         assert (media_info.year, media_info.genre) == ("2001", "Pop")
         assert media_info.cover_url == "https://thumbnail"  # (a live recording, by the video's own title)
@@ -338,7 +335,7 @@ class TestLink:
         for number, (given, name) in enumerate(((GivenName(artist="Some Artist"), "Some Artist - Some Title (Live)"),
                                                 (GivenName(title="Some Title"), "Some Artist - Some Title"))):
             basename, _, lookups = self._download(tmp_path / str(number), monkeypatch, None, given)
-            assert len(lookups) == 1 and lookups.fallbacks == [False]
+            assert len(lookups) == 1
             assert basename == name
 
     def test_no_lookup_with_the_tags_only(self, tmp_path, monkeypatch):
@@ -368,7 +365,8 @@ class TestDeezerTrack:
     def _song(self, monkeypatch, given):
         asked = []
         monkeypatch.setattr(streaming_platform, "song_info_by_isrc", lambda isrc, length: asked.append(isrc))
-        lookups = _Lookups(monkeypatch, SongInfo(title="Found", artist="Found", year="1999", found=True))
+        lookups = _Lookups(monkeypatch, SongInfo(title="Found", artist="Found", year="1999", found=True),
+                           in_deezer=True)
         song = streaming_platform.song_of_track(self.TRACK, given)
         return (song.artist, song.title, song.year), asked, lookups
 

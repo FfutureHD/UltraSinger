@@ -102,7 +102,7 @@ class TestAuto:
         from modules import song_lookup
         calls = []
 
-        def look_up(video_id, title, artist, duration, *, search, again=False, fallback=False):
+        def look_up(video_id, title, artist, duration, *, search, again=False):
             calls.append((video_id, title, artist, duration, again))
             return SongInfo(title=title, artist=artist)
 

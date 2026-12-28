@@ -492,7 +492,7 @@ def find_song(artist: str, title: str, video_title: str,
         song_info = SongInfo(title=title, artist=artist or UNKNOWN_ARTIST)
     else:
         song_info = look_up(video_id, title, artist, duration, quiet=quiet, images=images, on_name=named,
-                            stop=stop, search=search_musicbrainz, fallback=fallback or given.is_whole)
+                            stop=stop, search=search_musicbrainz, fallback=fallback)
     song_info = given.right_way_round(song_info, artist, title)
     return named_song(song_info, video_title, title, description, verbose=not quiet)
 

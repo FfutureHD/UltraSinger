@@ -25,6 +25,8 @@ _UPLOAD_END_RE = re.compile(r"(?:\s+(?:official|music|lyrics?|video|audio|visual
 _RELEASE_RE = re.compile(
     r"(?:(?:\d{4}\s+)?(?:digital\s+)?remaster|(?:digitally\s+)?remastered)(?:\s+(?:in|version|edition|\d{4}))*\s*(?:[(\[].*)?$"
     r"|live\s+at\b", re.IGNORECASE)
+# What is an addition, but as likely the whole title: "Radio (Official Video)", but not "Radio Edit"
+_TITLE_TOO_RE = re.compile(r"\s*(?:radio|video)\s*(?:[^\w\s]|$)", re.IGNORECASE)
 # The song's number on its album, before the artist or the title: "03. ", "1-03 ", "(03) ", as _said gives them
 _NUMBER = r"(?:\d{1,2} )?\d{1,3} "
 
@@ -74,11 +76,11 @@ def is_after_title(part: str, additions: bool = False) -> bool:
     """Whether the ``part`` of a name after a dash goes on with the title
     before it ("Part 2", "Live at Some Place", "Official Video"): then it is no
     title itself (as "1979", "Radio" and "Video" are). With ``additions`` also
-    when it is any addition ("Acoustic"): for what follows a title for
-    certain."""
+    when it is any other addition ("Acoustic", "Lyrics"): for what follows a
+    title for certain."""
     return bool(_RELEASE_RE.match(part) or title_without_part(f"x {part}") == "x" and not part.strip().isdigit()
                 or len(part.split()) > 1 and _UPLOAD_END_RE.fullmatch(f" {part}")
-                or additions and _without_additions(f"x - {part}") == "x")
+                or additions and _without_additions(f"x - {part}") == "x" and not _TITLE_TOO_RE.match(part))
 
 
 def song_tags(tags: dict) -> dict:

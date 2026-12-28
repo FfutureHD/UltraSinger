@@ -33,6 +33,10 @@ def test_a_year_alone_is_no_name():
     # (a song called like its artist is not)
     (ARTIST, ("Mira Quill", "Mira Quill"), ("Mira Quill", "Mira Quill")),
     (ARTIST, ("Paper Boats", "Mira Quill - Live at Some Place"), ("Mira Quill", "Paper Boats")),
+    (ARTIST, ("Paper Boats", "Mira Quill - Lyrics"), ("Mira Quill", "Paper Boats")),
+    (ARTIST, ("Some Records", "Mira Quill - Radio (Official Video)"), ("Mira Quill", "Radio (Official Video)")),
+    # (one with a number or a word more is another one)
+    (TITLE, ("Paper Boats 2", "Lantern"), ("Paper Boats 2", "Paper Boats")),
     # A title that says the artist again goes without
     (ARTIST, ("Some Records", "Mira Quill \u2013 Paper Boats"), ("Mira Quill", "Paper Boats")),
     (ARTIST, ("Some Records", "Mira Quill \u2013 1979 (Official Video)"), ("Mira Quill", "1979 (Official Video)")),
@@ -64,7 +68,13 @@ def test_a_source_that_cannot_have_them_the_wrong_way_round():
     ("19 - Mira Quill", ("19", "Mira Quill"), ("", "Mira Quill")),
     ("Mira Quill - 1999", ("Mira Quill", "1999"), ("Mira Quill", "1999")),
     ("311 - Paper Boats", ("311", "Paper Boats"), ("311", "Paper Boats")),  # (an artist)
-    # The first dash with a space on one side at least
+    # What is given tells which dash it is, also after a word like "Hof-" and before what goes on with the title
+    ("Hof- und Talfahrt - Mira Quill", ("Hof- und Talfahrt", "Mira Quill"), ("Hof- und Talfahrt", "Mira Quill")),
+    ("Paper Boats - Mira Quill - Lyrics", ("Paper Boats", "Mira Quill - Lyrics"), ("Paper Boats", "Mira Quill - Lyrics")),
+    ("Lantern-Mira Quill - Live", ("Lantern", "Mira Quill - Live"), ("Lantern-Mira Quill", "Live")),
+    ("Some Records - Mira Quill \u2013 Paper Boats", ("Some Records", "Mira Quill \u2013 Paper Boats"), ("Some Records", "Paper Boats")),
+    ("Paper Boats-Karaoke", ("", "Paper Boats-Karaoke"), ("", "Paper Boats-Karaoke")),  # (or the id of a video)
+    # Else the first dash with a space on one side at least
     ("DJ Someone- Paper Boats", ("DJ Someone", "Paper Boats"), ("DJ Someone", "Paper Boats")),
     ("Jay-Q -Paper Boats - Acoustic", ("Jay-Q", "Paper Boats - Acoustic"), ("Jay-Q", "Paper Boats - Acoustic")),
     ("Mira Quill-Paper Boats - Official Video", ("Mira Quill", "Paper Boats - Official Video"),
@@ -87,6 +97,14 @@ def test_a_dash_in_the_title_of_a_video():
     assert GivenName(title="Semi-Final").split("Semi-Final (Official Video)", in_words=True) == ("", "Semi-Final (Official Video)")
     assert ARTIST.split("Paper-Boats - Live at Some Place", in_words=True) == ("Paper", "Boats - Live at Some Place")
     assert ARTIST.split("Jay-Q - Radio", in_words=True) == ("Jay-Q", "Radio")
+    assert TITLE.split("Paper Boats-Lyrics", in_words=True) == ("", "Paper Boats-Lyrics")
+
+
+@pytest.mark.parametrize("name", ["Jay-Q - Radio [HD]", "Radio - Jay-Q", "Radio- Jay-Q Official Video", "Radio-Jay-Q", "Jay-Q-Radio"])
+def test_what_is_given_has_a_dash_itself(name):
+    for given in (GivenName(artist="Jay-Q"), GivenName(title="Radio")):
+        artist, title = given.instead_of(*given.split(name, in_words=True))
+        assert (artist, title.removesuffix(" [HD]").removesuffix(" Official Video")) == ("Jay-Q", "Radio")
 
 
 def test_another_song_found(capsys):

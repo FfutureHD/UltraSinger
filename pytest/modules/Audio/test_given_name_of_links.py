@@ -89,6 +89,7 @@ class TestVideo:
         ("Mira Quill (Official Video)", GivenName(artist="Mira Quill"), ("Mira Quill", "Mira Quill")),
         ("Paper Boats - Live at Some Place", GivenName(title="Paper Boats"), ("Some Records", "Paper Boats")),
         ("Paper Boats - Mira Quill Official Video", GivenName(title="Paper Boats"), ("Mira Quill", "Paper Boats")),
+        ("Paper Boats - Mira Quill - Lyrics", GivenName(artist="Mira Quill"), ("Mira Quill", "Paper Boats")),
         # As without a name given: any dash
         ("DJ Someone- Paper Boats (Official Video)", GivenName(artist="Mira Quill"), ("Mira Quill", "Paper Boats")),
         ("Mira Quill-Lodki na vode", GivenName(title="Paper Boats"), ("Mira Quill", "Paper Boats")),

@@ -86,4 +86,5 @@ class QueueItem:
         if self.keeps_chart_name:
             return self.title
         return GivenName(clean_song_name(self.settings_overrides.get("song_artist")),
-                         clean_song_name(self.settings_overrides.get("song_title"))).in_name(self.title)
+                         clean_song_name(self.settings_overrides.get("song_title"))).in_name(
+                             self.title, of_video=self.input_type == "url")

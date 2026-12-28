@@ -182,6 +182,13 @@ class TestTheQueueList:
         assert item.shown_title == shown
         assert item.title == title
 
+    def test_the_title_of_a_video_is_split_as_in_its_conversion(self):
+        """At a dash without spaces too; a file name is not."""
+        for source, input_type, shown in (("https://video.example/watch?v=x", "url", "Mira Quill - Paper Boats"),
+                                          ("/music/song.mp3", "file", "Mira Quill - Someone-Paper Boats")):
+            item = QueueItem(source, input_type, "Someone-Paper Boats", settings_overrides={"song_artist": "Mira Quill"})
+            assert item.shown_title == shown
+
     def test_not_for_an_ultrastar_txt(self):
         assert QueueItem("/music/Song.TXT", "file", "A - B", settings_overrides=NAME).shown_title == "A - B"
 

@@ -403,6 +403,16 @@ def test_two_charts_of_one_song(tmp_path):
     assert (given.audio, given.vocals) == (tmp_path / "x.wav", tmp_path / "v.wav")
 
 
+def test_the_chart_of_a_song_folder_is_not_its_romanized_twin(tmp_path):
+    for name in ("Lantern [romanized].txt", "Lantern.txt", "Lantern_info.txt"):
+        _write_chart(tmp_path / name, SONG)
+    assert cp.song_chart(tmp_path) == tmp_path / "Lantern.txt"
+    assert cp.song_chart(tmp_path / "Lantern [romanized].txt").name == "Lantern [romanized].txt"  # asked for by its name
+    (tmp_path / "empty").mkdir()
+    with pytest.raises(FileNotFoundError):
+        cp.song_chart(tmp_path / "empty")
+
+
 # ── the page ─────────────────────────────────────────────────────────────────
 
 def _opened(data):

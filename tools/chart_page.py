@@ -552,9 +552,16 @@ def runs_songs(workdir: Path, old: str, new: str) -> list[Song]:
     return songs
 
 
+def song_chart(song: Path) -> Path:
+    """The chart of a song folder (or the given TXT), not the settings info or the twin of --romanize beside it."""
+    charts = [] if song.is_file() else [chart for chart in sorted(song.glob("*.txt")) if not chart.name.endswith("_info.txt")
+                                        and not chart.stem.endswith(" [romanized]")]
+    return charts[0] if charts else find_chart(song)
+
+
 def charts_song(old: Path, new: Path, hand: Path | None, audio: Path | None, vocals: Path | None) -> Song:
     """A song of two charts: song folders or TXT files. Its sound comes from their tags when it is not given."""
-    charts = find_chart(old), find_chart(new)
+    charts = song_chart(old), song_chart(new)
     for chart in charts:
         headers = load_chart(chart).headers
         vocals = vocals or find_vocals(chart, headers)
@@ -562,7 +569,7 @@ def charts_song(old: Path, new: Path, hand: Path | None, audio: Path | None, voc
         audio = audio or next((chart.parent / name for name in names if (chart.parent / name).is_file()), None)
     if audio is None:
         raise ValueError("neither chart names a sound file that is there: give it with --audio")
-    hand = find_chart(hand) if hand else None
+    hand = song_chart(hand) if hand else None
     return Song(chart_name(hand) if hand else shared_name(charts), charts, path_labels(old, new), audio, hand, vocals)
 
 

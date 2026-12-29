@@ -28,6 +28,7 @@ Date: 2026.07.05
   - Artist and title as given (`--song_artist`, `--song_title`; GUI: the fields "Artist" and "Title" in the settings of a song), for a file or a video with the wrong name: they stay exactly as typed, and the song is looked up by them for its year, genres and cover. For local files and links; one of the two is enough, the other one is found as usual ([details](docs/options.md#artist-and-title-as-given)). `--song_year` and `--song_genre` are taken instead of those found; a local file is not looked up with `--metadata_source tags`
   - A local file without a cover from the song database takes the picture in the file as its cover (ID3, FLAC, Ogg, MP4; not with "File name only"). Given with a video link, a file without a readable picture gets the video's thumbnail; for live recordings and covers the thumbnail still comes first
   - A cover of the song database that cannot be read no longer ends the run of a local file
+  - A song with an apostrophe in its title gets the year of its first release, and its cover from the early releases: the song database writes `’` for some recordings and `'` for others, and only one kind counted
 
   **Remote speech-to-text**
   - A hosted multimodal model (`gemini`, with its own API key) is a second provider and now the default. It only supplies the lyrics text when no found lyrics align; the local transcription still runs. Without a capable GPU, choose `--remote_stt_provider openai-compatible`

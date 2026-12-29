@@ -456,6 +456,14 @@ class TestTitleAdditions(unittest.TestCase):
                                self._recording('Wanted Title', 'studio', ('Official', '1994-01-31', 'Album')))
         self.assertEqual((info.title, info.year), ('Wanted Title', '1994'))
 
+    def test_recordings_with_a_typographic_apostrophe_date_the_song(self):
+        # The song database writes one title with either apostrophe
+        info, _ = self._search("Don't Wait",
+                               self._recording("Don\u2019t Wait", 'album', ('Official', '1981', 'Album')),
+                               self._recording("Don't Wait", 'hits', ('Official', '2019', 'Compilation')))
+        self.assertEqual((info.title, info.year), ("Don't Wait", '1981'))
+        self.assertEqual(info.cover_releases, ['album-0', 'hits-0'])
+
     def test_unknown_bracketed_addition_still_matches(self):
         info, _ = self._search('Wanted Title (Some Channel Words)',
                                self._recording('Wanted Title', 'r1', ('Official', '2006', 'Single')))

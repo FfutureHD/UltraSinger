@@ -7,6 +7,7 @@ other case and punctuation, additions like "(Official Video)" or
 
 import re
 import string
+import unicodedata
 
 from Levenshtein import ratio
 
@@ -191,6 +192,8 @@ _COVER_STYLES = frozenset(
 # What is left of a kind of cover when its words are taken away ("The Drums
 # Cover"): no name either
 _ARTICLES = frozenset(("the", "a", "an"))
+# Written for an apostrophe, but no punctuation to Unicode
+_APOSTROPHE_LOOKALIKES = "´ʼ"
 # "Stripped" at the end of a title, in brackets or after a dash: a
 # stripped-down recording of the song
 _STRIPPED = r"stripped(?:\s+(?:down|back))?"
@@ -582,8 +585,12 @@ def title_key(title: str) -> str:
     """The title as ``titles_match`` compares it, to tell equal titles: its
     additions, a leading bracketed part and a leading article dropped, case
     and punctuation ignored; "Title (Live)" and "Title" are equal, "Title
-    (Part 2)" is not."""
-    return normalize_name(_title_words(title), artist=False)
+    (Part 2)" is not. Typographic punctuation counts as its ASCII form: the
+    song database writes "Don’t" for one recording and "Don't" for another."""
+    # (only here: similarity, and with it which name is chosen, stays as it is)
+    words = "".join(c for c in _title_words(title)
+                    if c.isascii() or not (c in _APOSTROPHE_LOOKALIKES or unicodedata.category(c).startswith("P")))
+    return normalize_name(words, artist=False)
 
 
 def bracketed_parts(title: str) -> list[str]:

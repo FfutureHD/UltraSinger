@@ -337,14 +337,16 @@ class ConversionSettingsForm(QWidget):
             "the file names have it as far as a file name can hold it. The lyrics are searched by it, "
             "and the song is looked up by it in the song database (MusicBrainz) for the year, the genres "
             "and the cover (not a local file with \"Tags only, no lookup\" under Song Name From). Empty: the "
-            "artist is found as usual, also when only the title is typed."),
+            "artist is found as usual, also when only the title is typed: then look at the name in the "
+            "queue list, and type both when it is wrong."),
                      reset_callback=lambda: self._song_artist.setText(_DEFAULTS["song_artist"]))
         self._song_title = self._song_name_field("song_title")
         card.add_row("Title", self._song_title, for_a_chart if self._keeps_chart_name else (
             "The title of this song, as the artist above: it stays exactly as typed (#TITLE), without a "
             "\"(Live)\" or the mark of a cover added to it, and the song and its lyrics are looked up by "
             "it. The Title Note below is still put after it. Empty: the title is found as usual, also when "
-            "only the artist is typed."),
+            "only the artist is typed: then look at the name in the queue list, and type both when it is "
+            "wrong."),
                      reset_callback=lambda: self._song_title.setText(_DEFAULTS["song_title"]))
         tooltip = (
             "Text added after the title of this song, with one space between: in the name of "

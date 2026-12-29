@@ -180,6 +180,14 @@ class TestTitlesMatch(unittest.TestCase):
                 self.assertTrue(titles_match(a, b))
                 self.assertEqual(title_key(a), title_key(b))
 
+    def test_title_key_takes_typographic_punctuation_as_ascii(self):
+        for a, b in (("Don\u2019t Wait", "Don't Wait"), ("Don\u00b4t Wait", "Don\u02bct Wait"),
+                     ("\u2018Quoted\u2019 \u201cWords\u201d\u2026", "'Quoted' \"Words\"..."),
+                     ("Long\u2010Lost Song", "Long-Lost Song"), ("One \u2013 Two Three Four", "One Two Three Four")):
+            with self.subTest(a=a, b=b):
+                self.assertEqual(title_key(a), title_key(b))
+        self.assertNotEqual(title_key("Don\u2019t Wait (Part 2)"), title_key("Don't Wait"))
+
     def test_part_numbers_do_not_make_titles_alike(self):
         # the titles are compared without their part numbers: short ones stay apart, and a number
         # after a word like "No." or "Act" is no part number

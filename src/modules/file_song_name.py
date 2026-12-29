@@ -25,6 +25,8 @@ _UPLOAD_END_RE = re.compile(r"(?:\s+(?:official|music|lyrics?|video|audio|visual
 _RELEASE_RE = re.compile(
     r"(?:(?:\d{4}\s+)?(?:digital\s+)?remaster|(?:digitally\s+)?remastered)(?:\s+(?:in|version|edition|\d{4}))*\s*(?:[(\[].*)?$"
     r"|live\s+at\b", re.IGNORECASE)
+# What is an addition, but as likely the whole title: "Radio (Official Video)", but not "Radio Edit"
+_TITLE_TOO_RE = re.compile(r"\s*(?:radio|video)\s*(?:[^\w\s]|$)", re.IGNORECASE)
 # The song's number on its album, before the artist or the title: "03. ", "1-03 ", "(03) ", as _said gives them
 _NUMBER = r"(?:\d{1,2} )?\d{1,3} "
 
@@ -57,23 +59,39 @@ def _tagged(tags: dict) -> tuple[str, str]:
     return _said(_without_additions(tags.get("artist") or "")), _said(_without_additions(tags.get("title") or ""))
 
 
+def title_without_artist(title: str, artist: str) -> str:
+    """A title that says the ``artist`` again ("Artist - Title", "Title -
+    Artist") without it. Only when nothing but a release is left of it
+    (_RELEASE_RE: "Artist - 2015 Remaster") it is a song called like its
+    artist, and keeps the name."""
+    said, parts = _said(artist), _DASH_RE.split(title)
+    again = [part for part in parts if said and _said(strip_title_additions(part)) == said]
+    if not again:
+        return title
+    others = [part for part in parts if part not in again]
+    return " - ".join(again[:1] + others if all(_RELEASE_RE.match(_UPLOAD_END_RE.sub("", part)) for part in others) else others)
+
+
+def is_after_title(part: str, additions: bool = False) -> bool:
+    """Whether the ``part`` of a name after a dash goes on with the title
+    before it ("Part 2", "Live at Some Place", "Official Video"): then it is no
+    title itself (as "1979", "Radio" and "Video" are). With ``additions`` also
+    when it is any other addition ("Acoustic", "Lyrics"): for what follows a
+    title for certain."""
+    return bool(_RELEASE_RE.match(part) or title_without_part(f"x {part}") == "x" and not part.strip().isdigit()
+                or len(part.split()) > 1 and _UPLOAD_END_RE.fullmatch(f" {part}")
+                or additions and _without_additions(f"x - {part}") == "x" and not _TITLE_TOO_RE.match(part))
+
+
 def song_tags(tags: dict) -> dict:
     """The tags of a file (``read_media_metadata``) that are not blank, on one
     line and without control characters, as a title note: they go into names
     and the chart. The title that a CD ripper gives a track it does not know
-    ("Track 13") is none, and one that says the artist again ("Artist -
-    Title", "Title - Artist") goes without. Only when nothing but a release
-    is left of it (_RELEASE_RE: "Artist - 2015 Remaster") it is a song called
-    like its artist, and keeps the name."""
+    ("Track 13") is none, and one that says the artist again goes without
+    (see title_without_artist)."""
     tags = {key: clean_title_note(value) for key, value in tags.items()}
-    title, artist = tags.get("title", ""), _said(tags.get("artist", ""))
-    parts = _DASH_RE.split(title)
-    again = [part for part in parts if artist and _said(strip_title_additions(part)) == artist]
-    others = [part for part in parts if part not in again]
-    if _RIPPED_RE.fullmatch(title):
-        tags["title"] = ""
-    elif again:
-        tags["title"] = " - ".join(again[:1] + others if all(_RELEASE_RE.match(_UPLOAD_END_RE.sub("", part)) for part in others) else others)
+    title = tags.get("title", "")
+    tags["title"] = "" if _RIPPED_RE.fullmatch(title) else title_without_artist(title, tags.get("artist", ""))
     return {key: value for key, value in tags.items() if value}
 
 
@@ -132,17 +150,19 @@ def is_song_name(artist: str, title: str, tags: dict) -> bool:
     return not re.fullmatch(rf"(?:.*\|)?(?:{_NUMBER})?{by}\|(?:.*\|)?(?:{_NUMBER})?{song}(?:[ |].*)?", name)
 
 
-def with_file_tags(song_info: SongInfo, tags: dict, name: bool = True) -> SongInfo:
+def with_file_tags(song_info: SongInfo, tags: dict, name: bool = True, report: bool = True) -> SongInfo:
     """The song with the tags of its file (see song_tags) that it has, each on
     its own: artist, title, year (of a date) and genre; the others stay as
     they are. Without ``name``, the artist and title stay too: they are those
     of the file name. Of a tag with several values (two artists) the reader
-    gives the first."""
+    gives the first. ``report`` says what named the song."""
     artist, title = (tags.get("artist"), tags.get("title")) if name else (None, None)
     year, genre = re.search(r"(?<!\d)\d{4}(?!\d)", tags.get("year") or ""), tags.get("genre")
     song_info = dataclasses.replace(song_info, artist=artist or song_info.artist, title=title or song_info.title,
                                     year=year.group() if year else song_info.year, genres=genre or song_info.genres)
     more = " and ".join(what for what, tag in (("year", year), ("genre", genre)) if tag)
+    if not report:
+        return song_info
     named_by = ("tags of the file" if artist or title else
                 "file name" + (f", with the {more} of its tags" if more else ""))
     print(f"{ULTRASINGER_HEAD} Named by the {named_by}: {blue_highlighted(song_info.artist)} - "

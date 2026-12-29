@@ -33,6 +33,7 @@ from modules.Audio.video_platform import (
 )
 from modules.console_colors import ULTRASINGER_HEAD, blue_highlighted, gold_highlighted
 from modules.errors import InputError
+from modules.given_name import GivenName
 from modules.musicbrainz_client import SongInfo, song_info_by_isrc
 from modules.name_matching import (
     MIN_MATCH_SIMILARITY,
@@ -409,21 +410,24 @@ def _download_cover(url: str, opener: Callable[..., Any] = urllib.request.urlope
         return None
 
 
-def song_of_track(track: DeezerTrack) -> SongInfo:
+def song_of_track(track: DeezerTrack, given: GivenName = GivenName()) -> SongInfo:
     """The song as the chart names it: Deezer's artist, title and cover; the
     year and genres from MusicBrainz by the track's ISRC, then from its
     search by name for what the ISRC lacked (an unknown ISRC, 404, goes
-    straight to it), the album date of Deezer last (wrong for compilations)."""
+    straight to it), the album date of Deezer last (wrong for compilations).
+    What the user has ``given`` (see ``given_name``) stands in the place of
+    Deezer's."""
+    artist, title = given.instead_of(track.artist, track.title_short, crossed=False)
     found = song_info_by_isrc(track.isrc, track.duration) if track.isrc else None
     year, genres = (found.year, found.genres) if found else (None, None)
     if not (year and genres):
         # (Deezer named the song already: a busy song database is not waited for long)
-        named = find_song(track.artist, track.title_short, track.title_short, duration=track.duration,
-                          fallback=True)
+        named = find_song(artist, title, track.title_short, duration=track.duration,
+                          fallback=True, given=given)
         if named.found:
             year, genres = year or named.year, genres or named.genres
     year = year or (track.release_date[:4] if track.release_date[:4].isdigit() else None)
-    song = SongInfo(title=track.title_short, artist=track.artist, year=year, genres=genres, found=True)
+    song = given.named(SongInfo(title=title, artist=artist, year=year, genres=genres, found=True))
     if track.cover_url:
         song.cover_image_data = _download_cover(track.cover_url)
         if song.cover_image_data:
@@ -435,11 +439,13 @@ def download_from_streaming_link(link: str, output_folder_path: str, cookiefile:
                                  keep_audio_in_video: bool = False,
                                  po_token: str | None = None,
                                  limits: DownloadLimits = DownloadLimits(),
-                                 title_note: str | None = None) -> tuple[str, str, str, MediaInfo]:
+                                 title_note: str | None = None,
+                                 given: GivenName = GivenName()) -> tuple[str, str, str, MediaInfo]:
     """The song of a Deezer track link, downloaded from the video that matches
     it (see ``matching_videos``); the same result as ``download_from_video_platform``.
     A video that fails to download (blocked in the country, age-restricted,
-    members only) gives way to the next one.
+    members only) gives way to the next one. A name that the user has ``given``
+    names the song only: the video is that of the track.
 
     Raises:
         InputError: for a link that is no track's, a track Deezer does not know,
@@ -448,7 +454,7 @@ def download_from_streaming_link(link: str, output_folder_path: str, cookiefile:
     track = get_deezer_track(deezer_track_id(link))
     print(f"{ULTRASINGER_HEAD} Deezer track: {blue_highlighted(track.artist)} - "
           f"{blue_highlighted(track.title_short)} ({track.duration:.0f} s)")
-    song = song_of_track(track)
+    song = song_of_track(track, given)
     for url, info in matching_videos(track, cookiefile, po_token):
         print(f"{ULTRASINGER_HEAD} Audio from the video {blue_highlighted(url)}")
         try:

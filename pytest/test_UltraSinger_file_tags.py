@@ -212,12 +212,6 @@ class TestAuto:
         assert lookups == [("Video Title", "Video Artist")]
         assert basename == "Video Artist - Video Title"
 
-    def test_not_with_a_name_given(self, tmp_path, monkeypatch):
-        basename, _, lookups = _infos(tmp_path, monkeypatch, TAGS, None,
-                                      "--song_artist", "Some Artist", "--song_title", "Some Title")
-        assert lookups == []
-        assert basename == "Some Artist - Some Title"
-
     def test_characters_of_no_path_left_out_of_the_names(self, tmp_path, monkeypatch):
         tags = {"title": "Why?", "artist": "Some/Artist", "year": None, "genre": None}
         basename, media_info, _ = _infos(tmp_path, monkeypatch, tags, None, name="some_file.mp3")

@@ -368,15 +368,18 @@ _Not all options working now!_
                             embedded browser (pre-downloaded audio + video platform metadata).
                             Not needed when -i is already a video URL.
                             (--youtube_url is accepted as a deprecated alias.)
-    --song_artist           The song's artist, with --song_title: the song is named as given instead of
-                            being looked up in the song database (MusicBrainz): its cover is the picture in
-                            the file, if there is one (see --metadata_source).
-                            For a local audio or video file only, not with --video_url or --title_note.
-                            The chart benchmark names a song so as the run it is compared with did
-    --song_title            The song's title, with --song_artist (see there)
-    --song_year             The song's year, with --song_artist and --song_title (written as #YEAR)
-    --song_genre            The song's genres, comma-separated, with --song_artist and --song_title
-                            (written as #GENRE)
+    --song_artist           The song's artist, when the tags, the file name or the video have it wrong: it
+                            stays exactly as given. The song is looked up in the song database (MusicBrainz)
+                            by it, for the year, the genres and the cover. Without --song_title, the title is
+                            found as usual. For a local file and a link (also with --video_url), not for an
+                            UltraStar .txt, which keeps the name of its chart. A local file is not
+                            looked up at all with --metadata_source tags
+    --song_title            The song's title, as --song_artist: exactly as given, without the mark of a live
+                            recording or a cover. Without --song_artist, the artist is found as usual
+    --song_year             The song's year (written as #YEAR), with --song_artist or --song_title: it is
+                            taken instead of the one found; "" for none
+    --song_genre            The song's genres, comma-separated (written as #GENRE), with --song_artist or
+                            --song_title: they are taken instead of those found; "" for none
     --metadata_source       auto|tags|musicbrainz - where the name of a local audio or video file
                             comes from (artist, title, year, genre) >> ((default) is auto)
                             auto: the song is looked up in the song database (MusicBrainz) by the
@@ -394,7 +397,8 @@ _Not all options working now!_
                             and no readable picture, the video's thumbnail (which comes first for a
                             live recording or a cover).
                             With --video_url the video names the song (the file, when the video's
-                            details cannot be read), with --song_title the name given
+                            details cannot be read). --song_artist and --song_title come before all of
+                            these. A link and --video_url are looked up with tags as well
     --yt_po_token           GVS Proof-of-Origin token for yt-dlp (web.gvs). Without it the
                             video platform limits downloads to a reduced format set or blocks
                             them (HTTP 403). The GUI captures this token automatically from its

@@ -25,7 +25,7 @@ Date: 2026.07.05
   - Chart confidence (with a segmentation model and a chart confidence model of your own): how far the finished chart can be trusted and which lines are doubtful; on by default when a model is there
   - `--title_note` adds a text to the folder name, file names and chart title, to tell conversions of one song apart
   - A local file is looked up by the artist and title in its tags, then by its file name (`--metadata_source`: `auto`, `tags` or `musicbrainz` as before; GUI: Settings → Post-Processing → "Song Name From"). When nothing is found, a file named "Artist - Title" keeps that name and takes the year and genre of its tags
-  - `--song_artist` and `--song_title` together (with `--song_year`, `--song_genre`) name a local file as given, without a song lookup or a cover from the song database
+  - Artist and title as given (`--song_artist`, `--song_title`; GUI: the fields "Artist" and "Title" in the settings of a song), for a file or a video with the wrong name: they stay exactly as typed, and the song is looked up by them for its year, genres and cover. For local files and links; one of the two is enough, the other one is found as usual ([details](docs/options.md#artist-and-title-as-given)). `--song_year` and `--song_genre` are taken instead of those found; a local file is not looked up with `--metadata_source tags`
   - A local file without a cover from the song database takes the picture in the file as its cover (ID3, FLAC, Ogg, MP4; not with "File name only"). Given with a video link, a file without a readable picture gets the video's thumbnail; for live recordings and covers the thumbnail still comes first
   - A cover of the song database that cannot be read no longer ends the run of a local file
 
@@ -36,6 +36,8 @@ Date: 2026.07.05
   **GUI**
   - The pitch context model has its own Train button and window; the button next to the chart confidence model explains how that one is trained
   - The settings have the new options for duets (with the token), romanized chart, line splitting, notes without lyrics, joining of held notes, chart confidence and remote speech-to-text provider; the title note is set per song
+  - The queue list shows a song under the artist and title typed in its settings, and the old name on hovering
+  - The settings of a song open wide enough for all their fields: the reset buttons at the right were outside the window
   - The GUI, its conversions and trainings start with the installed Python environment, without going through uv
 
   **Tools, installer & fixes**

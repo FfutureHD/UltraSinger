@@ -276,7 +276,10 @@ class QueueManager(QObject):
         merged = {**self._global_config, **next_item.settings_overrides}
         # Own lyrics are those of one song: a value in the global settings never applies
         merged["lyrics_text"] = next_item.settings_overrides.get("lyrics_text") or ""
-        # So is the note after its title
+        # So are its artist and title as typed (the chart of an UltraStar txt keeps its own),
+        # and the note after its title
+        for key in ("song_artist", "song_title"):
+            merged[key] = "" if next_item.keeps_chart_name else next_item.settings_overrides.get(key) or ""
         merged["title_note"] = next_item.settings_overrides.get("title_note") or ""
 
         next_item.resolved_config = dict(merged)

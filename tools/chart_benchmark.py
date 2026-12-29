@@ -1244,8 +1244,9 @@ def _as_text(data) -> str:
 def song_name_args(names_dir: Path) -> list[str] | None:
     """The UltraSinger arguments that name a song as the run in ``names_dir`` (one
     song's folder of another label) named it: the ``#ARTIST``, ``#TITLE``, ``#YEAR`` and
-    ``#GENRE`` of its chart, so the conversion makes no lookup in the song database.
-    None when that run has no chart of the song."""
+    ``#GENRE`` of its chart ("" for a year or genres that it does not have: the tags of
+    the file would add them), and ``--metadata_source tags``, so the conversion makes no
+    lookup in the song database. None when that run has no chart of the song."""
     try:
         result = json.loads((names_dir / "result.json").read_text(encoding="utf-8"))
         text = read_chart_text(result["txt"]) if result.get("txt") else ""
@@ -1261,12 +1262,9 @@ def song_name_args(names_dir: Path) -> list[str] | None:
         headers[hm.group(1).upper()] = hm.group(2).strip()
     if not headers.get("ARTIST") or not headers.get("TITLE"):
         return None
-    args = ["--song_artist", headers["ARTIST"], "--song_title", headers["TITLE"]]
-    if headers.get("YEAR"):
-        args += ["--song_year", headers["YEAR"]]
-    if headers.get("GENRE"):
-        args += ["--song_genre", headers["GENRE"]]
-    return args
+    return ["--song_artist", headers["ARTIST"], "--song_title", headers["TITLE"],
+            "--song_year", headers.get("YEAR", ""), "--song_genre", headers.get("GENRE", ""),
+            "--metadata_source", "tags"]
 
 
 def _has_title_note(args: list[str]) -> bool:

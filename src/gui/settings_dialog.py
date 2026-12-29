@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
@@ -15,7 +14,17 @@ from .models import LLMProvider
 from .settings_tab import ConversionSettingsForm
 
 # The settings that only a song has (see QueueManager._run_next)
-PER_SONG_ONLY = ("lyrics_text", "title_note")
+PER_SONG_ONLY = ("lyrics_text", "song_artist", "song_title", "title_note")
+
+
+def _show_whole_width(dialog: QDialog, scroll: QScrollArea) -> None:
+    """Open the dialog wide enough for the form in ``scroll``, and let it get no
+    narrower: the reset buttons are at the right edge of the form. (On a screen
+    that is too narrow for it, the form has a scroll bar to the side.)"""
+    needed = scroll.widget().minimumSizeHint().width() + scroll.verticalScrollBar().sizeHint().width()
+    needed = min(needed, dialog.screen().availableGeometry().width())
+    dialog.setMinimumSize(max(700, needed), 600)
+    dialog.resize(max(800, needed), 700)
 
 
 class PerSongSettingsDialog(QDialog):
@@ -34,11 +43,11 @@ class PerSongSettingsDialog(QDialog):
         llm_providers: list[LLMProvider],
         title: str = "",
         parent=None,
+        *,
+        keeps_chart_name: bool = False,
     ):
         super().__init__(parent)
         self.setWindowTitle(f"Settings: {title}" if title else "Per-Song Settings")
-        self.setMinimumSize(700, 600)
-        self.resize(800, 700)
 
         self._global_config = global_config
 
@@ -49,7 +58,6 @@ class PerSongSettingsDialog(QDialog):
         # Scroll area wrapping the form
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
 
         # Merge global + overrides for initial display
         merged = {**global_config, **overrides}
@@ -57,13 +65,14 @@ class PerSongSettingsDialog(QDialog):
         for key in PER_SONG_ONLY:
             merged[key] = overrides.get(key, _DEFAULTS[key])
 
-        self._form = ConversionSettingsForm(merged, per_song=True)
+        self._form = ConversionSettingsForm(merged, per_song=True, keeps_chart_name=keeps_chart_name)
         self._form.set_llm_providers(
             llm_providers,
             selected_id=merged.get("llm_provider_id", ""),
         )
 
         scroll.setWidget(self._form)
+        _show_whole_width(self, scroll)
         layout.addWidget(scroll, 1)
 
         # Dialog buttons — styled consistently with app theme
@@ -127,13 +136,13 @@ class ReadOnlySettingsDialog(QDialog):
         llm_providers: list[LLMProvider],
         title: str = "",
         parent=None,
+        *,
+        keeps_chart_name: bool = False,
     ):
         super().__init__(parent)
         self.setWindowTitle(
             f"Settings (read-only): {title}" if title else "Settings (read-only)"
         )
-        self.setMinimumSize(700, 600)
-        self.resize(800, 700)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -141,9 +150,8 @@ class ReadOnlySettingsDialog(QDialog):
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
 
-        form = ConversionSettingsForm(resolved_config, per_song=True)
+        form = ConversionSettingsForm(resolved_config, per_song=True, keeps_chart_name=keeps_chart_name)
         form.set_llm_providers(
             llm_providers,
             selected_id=resolved_config.get("llm_provider_id", ""),
@@ -151,6 +159,7 @@ class ReadOnlySettingsDialog(QDialog):
         form.set_read_only()  # (its help buttons stay usable)
 
         scroll.setWidget(form)
+        _show_whole_width(self, scroll)
         layout.addWidget(scroll, 1)
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)

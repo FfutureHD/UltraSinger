@@ -153,6 +153,11 @@ QLineEdit:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled {
     background-color: #1a1a2e;
 }
 
+/* (its hint says why it is switched off: as light as the hints of the other fields) */
+QLineEdit#chartNameField:disabled {
+    color: #f0dfc0;
+}
+
 QLineEdit[echoMode="2"] {
     lineedit-password-character: 9679;
 }

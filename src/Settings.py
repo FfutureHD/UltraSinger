@@ -176,11 +176,12 @@ class Settings:
     # yt-dlp
     cookiefile = None
     video_url: str | None = None  # For metadata when audio is pre-downloaded
-    # The song's name as given, instead of looking it up in the song database (a local
-    # audio/video file only; the chart benchmark names a song as its baseline did)
+    # The song's name as given, for a local audio/video file or a link: it stays as it is, and
+    # the song is looked up by it (see modules.given_name; the chart benchmark names a song as
+    # its baseline did, with metadata_source "tags": no lookup of a local file)
     song_artist: str | None = None
     song_title: str | None = None
-    song_year: str | None = None
+    song_year: str | None = None  # "" (here and below): none, whatever is found
     song_genre: str | None = None  # Comma-separated, as in #GENRE
     # Where a local file's name comes from: "auto" looks the song up by the artist and
     # title tags of the file, then by a file name "Artist - Title", which it keeps when

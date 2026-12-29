@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<!-- The page of tools/chart_page.py, which puts the songs in at the mark below. Opened as a file: nothing here may
+     need a server (no fetch, no modules) or the internet, and the sound files play in plain audio elements, as a
+     browser keeps the sound of a file from Web Audio. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Two charts</title>
+<style>
+:root {
+  --page: #2b2c42; --panel: #363750; --field: #1f2036; --text: #f2e6cf; --dim: #b4ad9f; --faint: #4b4c68;
+  --pink: #ec1f63; --hand: #9a9bb0; --one: #58a6e8; --two: #ffb04a; --sung: #e9e4f5; --band: rgba(236, 31, 99, .2);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--page); color: var(--text); font: 14px/1.4 "DejaVu Sans", "Segoe UI", Verdana, sans-serif; }
+body { min-height: 100vh; display: flex; flex-direction: column; padding: 14px 22px; gap: 12px; }
+button, input, textarea { font: inherit; color: inherit; }
+button { background: var(--panel); border: 1px solid var(--faint); border-radius: 7px; padding: 7px 14px; cursor: pointer; }
+button:hover { border-color: var(--dim); }
+button:disabled { opacity: .45; cursor: default; }
+button[aria-pressed="true"] { background: var(--text); color: var(--field); border-color: var(--text); font-weight: 600; }
+button.one { color: var(--one); } button.two { color: var(--two); } button.hand { color: #b9bacb; }
+button.one[aria-pressed="true"] { background: var(--one); color: var(--field); border-color: var(--one); }
+button.two[aria-pressed="true"] { background: var(--two); color: var(--field); border-color: var(--two); }
+button.hand[aria-pressed="true"] { background: var(--hand); color: var(--field); border-color: var(--hand); }
+:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+h1 { font-size: 18px; margin: 0; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; }
+.group { display: flex; align-items: center; gap: 6px; }
+.group > span { color: var(--dim); margin-right: 4px; }
+.right { margin-left: auto; }
+#play { background: var(--pink); border-color: var(--pink); width: 48px; font-size: 16px; }
+#time { min-width: 96px; font-variant-numeric: tabular-nums; }
+#track { position: relative; flex: 1 1 260px; height: 26px; cursor: pointer; }
+#track::before, #done { content: ""; position: absolute; left: 0; top: 10px; height: 6px; border-radius: 3px; }
+#track::before { right: 0; background: var(--faint); }
+#done { background: var(--pink); width: 0; }
+#track i { position: absolute; top: 4px; width: 2px; height: 18px; background: var(--text); opacity: .75; }
+input[type="range"] { width: 90px; accent-color: var(--text); }
+#songs button { padding: 4px 10px; } #songs button.voted::after { content: " ✓"; }
+main { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 14px; flex: 1; min-height: 420px; }
+#places { overflow-y: auto; position: relative; }
+#places h2 { font-size: 13px; color: var(--dim); margin: 0 0 6px; position: sticky; top: 0; background: var(--page); padding-bottom: 4px; }
+#list { position: absolute; inset: 26px 0 0; overflow-y: auto; padding: 2px; }
+.place { display: grid; grid-template-columns: 42px 1fr; width: 100%; text-align: left; background: none; border-color: transparent; padding: 5px 8px; }
+.place small, .place time { color: var(--dim); font-size: 12px; } .place small { grid-column: 2; }
+.place b { overflow-wrap: anywhere; }
+.place[aria-current="true"] { background: var(--panel); border-color: var(--pink); }
+#stage { position: relative; min-width: 0; }
+#scroll { overflow-x: auto; overflow-y: hidden; position: absolute; inset: 0; scrollbar-color: var(--faint) transparent; }
+#inner { position: relative; height: 100%; cursor: pointer; }
+#inner svg { position: absolute; left: 0; background: var(--field); border-radius: 8px; }
+#head { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; background: var(--pink); will-change: transform; pointer-events: none; }
+.rowname { position: absolute; right: 10px; padding: 1px 8px; border-radius: 6px; background: var(--field); font-weight: 600; font-size: 13px; pointer-events: none; }
+svg text { font-size: 13px; fill: var(--text); paint-order: stroke; stroke: var(--field); stroke-width: 3px; }
+.grid { stroke: var(--faint); stroke-width: .6; } .band { fill: var(--band); }
+.linestart { stroke: var(--dim); stroke-width: 1; stroke-dasharray: 2 4; opacity: .7; }
+.casing { fill: none; stroke: var(--field); stroke-width: 4; opacity: .55; } .voice { fill: none; stroke: var(--sung); stroke-width: 1.7; }
+.casing, .voice { stroke-linejoin: round; stroke-linecap: round; pointer-events: none; }
+#verdict { background: var(--panel); border-radius: 10px; padding: 10px 14px; }
+#note { flex: 1 1 260px; background: var(--field); border: 1px solid var(--faint); border-radius: 7px; padding: 7px 10px; }
+#save { background: var(--pink); border-color: var(--pink); }
+#told table { border-collapse: collapse; } #told td, #told th { padding: 2px 14px 2px 0; text-align: right; font-weight: 400; }
+#told td:first-child, #told th:first-child { text-align: left; color: var(--dim); } #told { display: flex; gap: 12px 36px; flex-wrap: wrap; }
+#result textarea { width: 100%; height: 190px; background: var(--field); border: 1px solid var(--faint); border-radius: 7px; padding: 10px; }
+#keys { color: var(--dim); font-size: 12px; } kbd { border: 1px solid var(--faint); border-radius: 4px; padding: 0 5px; font: inherit; }
+.warn { color: var(--two); } [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header class="bar">
+  <h1 id="name"></h1>
+  <div class="group" id="songs" role="group" aria-label="Songs"></div>
+  <div class="group right" id="singers" role="group" aria-label="Singer"></div>
+  <div class="group" role="group" aria-label="View"><span>View</span>
+    <button id="viewA" title="The charts below each other (B: the other view)">Rows</button>
+    <button id="viewB" title="All in one picture, only what differs has a colour (B: the other view)">One picture</button></div>
+  <button id="hand" class="hand" title="Show or hide the hand-made chart (H)">Hand-made chart</button>
+</header>
+<div class="bar">
+  <button id="play" title="Play or pause (space)" aria-label="Play or pause">▶</button>
+  <span id="time"></span>
+  <div id="track" title="Click: go there"><div id="done"></div></div>
+  <div class="group" role="group" aria-label="Sound"><button id="vocals" title="V: the other one">Vocals</button>
+    <button id="whole" title="V: the other one">Whole song</button>
+    <input id="volume" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="Volume of the sound" title="Volume"></div>
+  <div class="group" role="group" aria-label="Hear the notes as tones"><span>Notes as tones</span>
+    <button data-tones="off" title="0">Off</button><button data-tones="hand" class="hand" title="3">Hand-made</button>
+    <button data-tones="0" class="one" title="1">Chart 1</button><button data-tones="1" class="two" title="2">Chart 2</button>
+    <input id="toneVolume" type="range" min="0" max="1" step="0.01" value="0.5" aria-label="Volume of the tones" title="Volume of the tones"></div>
+  <div class="group"><button id="slow" title="Slower, at the same pitch (S)">Slower</button>
+    <button id="again" title="Play the chosen place again and again (R)">Repeat the place</button></div>
+</div>
+<div id="unfit" class="warn" hidden>The hand-made chart does not fit the singing of this song well (another version, or badly timed): do not go by it.</div>
+<div id="silent" class="warn" hidden></div>
+<main>
+  <div id="places"><h2>Where they differ most</h2><div id="list"></div></div>
+  <div id="stage"><div id="scroll" tabindex="-1"><div id="inner"><div id="head"></div></div></div><div id="names"></div></div>
+</main>
+<section id="verdict">
+  <div class="bar" id="vote">
+    <div class="group" role="group" aria-label="Your verdict"><span>Your ear says:</span>
+      <button data-vote="0" class="one">1 is better</button><button data-vote="same">About the same</button>
+      <button data-vote="1" class="two">2 is better</button></div>
+    <input id="note" type="text" placeholder="A note, if you like" aria-label="Note">
+    <button id="save" disabled>Save, and show which was which</button>
+  </div>
+  <div id="told" hidden></div>
+</section>
+<section id="result" hidden>
+  <div class="bar"><h1>For the chat</h1><button id="copy">Copy</button><span id="copied" role="status"></span></div>
+  <textarea id="text" readonly aria-label="Text for the chat"></textarea>
+</section>
+<footer id="keys"><kbd>space</kbd> play &nbsp; <kbd>←</kbd> <kbd>→</kbd> 2 s &nbsp; <kbd>N</kbd> <kbd>P</kbd> next, previous place &nbsp;
+  <kbd>0</kbd> no tones &nbsp; <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> tones of chart 1, 2, hand-made &nbsp; <kbd>V</kbd> vocals or whole song &nbsp;
+  <kbd>S</kbd> slower &nbsp; <kbd>R</kbd> repeat the place &nbsp; <kbd>B</kbd> view &nbsp; <kbd>H</kbd> hand-made chart</footer>
+<audio id="audio0" preload="auto"></audio><audio id="audio1" preload="auto"></audio>
+
+<script id="logic">
+"use strict";
+// What needs no page: pytest/tools/test_chart_page.py runs this script alone.
+
+/** Places for texts that would lie on each other: each at its x, at the first of its heights (ys) where it needs to
+ *  move right by no more than `most` pixels, else none (null: the text is left out). */
+function placeLabels(items, most, lineHeight) {
+  const placed = [], out = [];
+  for (const item of items) {
+    let found = null;
+    for (const y of item.ys) {
+      let x = item.x;
+      for (const other of placed)
+        if (Math.abs(other.y - y) < lineHeight && x < other.x + other.w + 4 && other.x < x + item.w + 4) x = other.x + other.w + 4;
+      if (x - item.x <= most) { found = {x: x, y: y, w: item.w}; break; }
+    }
+    if (found) { placed.push(found); if (placed.length > 12) placed.shift(); }
+    out.push(found);
+  }
+  return out;
+}
+
+/** The notes that begin between two times, or sound at the first one when `sounding`. */
+function notesBetween(notes, from, to, sounding) {
+  return notes.filter(n => n[3] !== 2 && ((n[0] >= from && n[0] < to) || (sounding && n[0] < from && n[1] > from + 0.02)));
+}
+
+function clock(seconds) {
+  const whole = Math.max(0, Math.floor(seconds));
+  return Math.floor(whole / 60) + ":" + String(whole % 60).padStart(2, "0");
+}
+
+/** The verdict in the words of the chat: "new", "old" or "about the same". `told`: what the seal of the song held. */
+function verdictWord(choice, told) {
+  return choice === "same" ? "about the same" : told.charts[Number(choice)];
+}
+
+/** The text for the chat. `votes[i]`: {choice, note} or nothing; `told[i]`: the opened seal of a song with a vote. */
+function resultText(songs, votes, told) {
+  const words = songs.map((_, i) => votes[i] ? verdictWord(votes[i].choice, told[i]) : null);
+  const count = word => words.filter(w => w === word).length;
+  const open = count(null), pairs = [];
+  told.forEach(t => {
+    if (!t) return;
+    const pair = "old: " + t.labels[t.charts.indexOf("old")] + ", new: " + t.labels[t.charts.indexOf("new")];
+    if (pairs.indexOf(pair) < 0) pairs.push(pair);
+  });
+  const lines = ["Heard blind, " + (songs.length - open) + " of " + songs.length + " songs: the new chart is better in "
+    + count("new") + ", the old one in " + count("old") + ", about the same in " + count("about the same") + "."];
+  pairs.forEach(pair => lines.push("(" + pair + ")"));
+  lines.push("");
+  songs.forEach((song, i) => lines.push((i + 1) + ". " + song.name + ": " + (words[i] || "no verdict")
+    + (votes[i] && votes[i].note ? " - " + votes[i].note : "")));
+  return lines.join("\n");
+}
+</script>
+
+<script>
+"use strict";
+const DATA = /*DATA*/null;
+const $ = id => document.getElementById(id);
+const PX = 120;        // pixels of a second
+const LEAD = 3;        // a place is played from so many seconds before it
+const SVG = "http://www.w3.org/2000/svg";
+const NAMES = ["Chart 1", "Chart 2"], COLOURS = ["var(--one)", "var(--two)"];
+const audios = [$("audio0"), $("audio1")];
+
+const state = {song: 0, part: 0, view: "A", hand: true, sound: 0, tones: "off", slow: false, again: false, place: -1};
+let votes = DATA.songs.map(() => null), told = DATA.songs.map(() => null), choice = null;
+
+// --- verdicts, kept in this browser (without the names of the songs) -------------------------------------------------
+const KEY = "chart-page-" + DATA.id;
+function openSeal(i) { return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(DATA.songs[i].sealed), c => c.charCodeAt(0)))); }
+function keep() { try { localStorage.setItem(KEY, JSON.stringify(votes)); } catch (error) { /* then a reload forgets them */ } }
+try {
+  const kept = JSON.parse(localStorage.getItem(KEY) || "null");
+  if (Array.isArray(kept) && kept.length === votes.length) votes = kept;
+} catch (error) { /* nothing kept */ }
+votes.forEach((vote, i) => { if (vote) told[i] = openSeal(i); });
+
+// --- sound ----------------------------------------------------------------------------------------------------------
+const audio = () => audios[state.sound];
+const song = () => DATA.songs[state.song];
+const part = () => song().parts[state.part];
+const rate = () => state.slow ? 0.6 : 1;
+let wanted = null;                 // where to go once the sound file is ready
+let clockAt = {song: 0, real: 0};  // the time of the sound, smoothed: currentTime moves in steps
+
+function songTime() {
+  if (wanted !== null) return wanted;
+  const element = audio();
+  if (element.paused || element.seeking) { clockAt = {song: element.currentTime, real: performance.now()}; return element.currentTime; }
+  const now = performance.now(), guess = clockAt.song + (now - clockAt.real) / 1000 * rate(), off = element.currentTime - guess;
+  clockAt = {song: Math.abs(off) > 0.12 ? element.currentTime : guess + off * 0.05, real: now};
+  return clockAt.song;
+}
+function duration() {
+  const known = audio().duration;
+  if (isFinite(known) && known > 0) return known;
+  const last = notes => notes && notes.length ? notes[notes.length - 1][1] : 0;
+  return Math.max(1, ...song().parts.map(p => Math.max(last(p.charts[0]), last(p.charts[1])))) + 2;
+}
+function seek(time) {
+  const element = audio(), to = Math.min(Math.max(0, time), Math.max(0, duration() - 0.05));
+  if (element.readyState > 0) { element.currentTime = to; wanted = null; } else wanted = to;
+  clockAt = {song: to, real: performance.now()};
+  restartTones();
+  follow(to, true);
+  draw(to);
+}
+function play() {
+  wakeTones();
+  const element = audio();
+  element.playbackRate = rate();
+  element.play().catch(error => { if (error.name !== "AbortError") trouble(); });
+}
+function trouble() {
+  $("silent").textContent = "The sound file cannot be played: " + song().sounds[state.sound] + " has to lie beside this page.";
+  $("silent").hidden = false;
+}
+function chooseSound(which) {
+  if (which === state.sound) return;
+  const time = songTime(), playing = !audio().paused;
+  audio().pause();
+  state.sound = which;
+  seek(time);
+  if (playing) play();
+  buttons();
+}
+audios.forEach((element, i) => {
+  element.addEventListener("loadedmetadata", () => {
+    if (i !== state.sound) return;
+    if (wanted !== null) { const to = wanted; wanted = null; seek(to); }
+    size(); ticks();
+  });
+  element.addEventListener("error", () => { if (element.getAttribute("src")) trouble(); });
+  for (const name of ["play", "pause", "ended", "seeked", "waiting", "playing"])
+    element.addEventListener(name, () => { if (i === state.sound) { restartTones(); $("play").textContent = element.paused ? "▶" : "❚❚"; } });
+});
+
+// The tones are made beside the sound, a moment ahead of it
+let context = null, toneVolume = null, sounding = [], toneUntil = null;
+function wakeTones() {
+  if (state.tones === "off") return;
+  if (!context) {
+    context = new AudioContext();
+    toneVolume = context.createGain();
+    toneVolume.connect(context.destination);
+    toneVolume.gain.value = $("toneVolume").value * 0.4;
+  }
+  if (context.state === "suspended") context.resume();
+}
+function restartTones() {
+  if (context) for (const tone of sounding) {
+    tone.gain.gain.cancelScheduledValues(context.currentTime);
+    tone.gain.gain.setTargetAtTime(0, context.currentTime, 0.008);
+    tone.oscillator.stop(context.currentTime + 0.05);
+  }
+  sounding = [];
+  toneUntil = null;
+}
+function toneNotes() { return state.tones === "hand" ? part().hand || [] : part().charts[Number(state.tones)]; }
+function scheduleTones() {
+  const element = audio();
+  if (state.tones === "off" || !context || context.state !== "running" || element.paused || element.seeking || wanted !== null) return;
+  const now = songTime(), until = now + 0.3 * rate(), first = toneUntil === null, from = first ? now : toneUntil;
+  if (until <= from) return;
+  toneUntil = until;
+  const heardLater = context.outputLatency || 0;
+  for (const note of notesBetween(toneNotes(), from, until, first)) {
+    const begin = Math.max(context.currentTime + 0.005, context.currentTime + (note[0] - now) / rate() - heardLater);
+    const end = Math.max(begin + 0.06, context.currentTime + (note[1] - now) / rate() - heardLater);
+    const oscillator = context.createOscillator(), gain = context.createGain();
+    oscillator.type = "triangle";
+    oscillator.frequency.value = 440 * Math.pow(2, (note[2] - 69) / 12);
+    gain.gain.setValueAtTime(0, begin);
+    gain.gain.linearRampToValueAtTime(1, begin + 0.012);
+    gain.gain.setValueAtTime(1, Math.max(begin + 0.013, end - 0.03));
+    gain.gain.linearRampToValueAtTime(0, end);
+    oscillator.connect(gain).connect(toneVolume);
+    oscillator.start(begin);
+    oscillator.stop(end + 0.02);
+    const tone = {oscillator, gain};
+    sounding.push(tone);
+    oscillator.onended = () => { sounding = sounding.filter(other => other !== tone); };
+  }
+}
+setInterval(scheduleTones, 50);
+
+// --- the picture ----------------------------------------------------------------------------------------------------
+function make(name, attributes, parent, text) {
+  const element = document.createElementNS(SVG, name);
+  for (const key in attributes) element.setAttribute(key, attributes[key]);
+  if (text !== undefined) element.textContent = text;
+  if (parent) parent.appendChild(element);
+  return element;
+}
+const measure = document.createElement("canvas").getContext("2d");
+measure.font = '13px "DejaVu Sans", "Segoe UI", Verdana, sans-serif';
+const PITCHES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+function tooltip(chart, note) {
+  return chart + ": " + (note[4] || "(no word)") + ", " + (note[3] === 2 ? "spoken" : PITCHES[note[2] % 12]) + ", "
+    + clock(note[0]) + (note[0] % 1).toFixed(2).slice(1) + ", " + (note[1] - note[0]).toFixed(2) + " s";
+}
+function bar(parent, chart, note, y, height, colour, opacity) {
+  const spoken = note[3] === 2, rect = make("rect", {x: note[0] * PX + 1, y: y - height / 2, rx: Math.min(4, height / 2), height: height,
+    width: Math.max(3, (note[1] - note[0]) * PX - 2), fill: spoken ? "none" : colour, stroke: colour, "stroke-width": spoken ? 1.6 : 0,
+    "stroke-dasharray": spoken ? "4 3" : "none", "fill-opacity": opacity, "pointer-events": "all"}, parent);
+  make("title", {}, rect, tooltip(chart, note));
+}
+function words(parent, notes, heights, colour, most) {
+  const shown = notes.filter(note => note[4] && note[4] !== "~");
+  const at = placeLabels(shown.map(note => ({x: note[0] * PX + 1, w: measure.measureText(note[4]).width, ys: heights(note)})), most, 13);
+  shown.forEach((note, i) => { if (at[i]) make("text", {x: at[i].x, y: at[i].y, style: colour ? "fill:" + colour : ""}, parent, note[4]); });
+}
+function field(top, height, space) {
+  const p = part(), width = Math.ceil(duration() * PX), svg = make("svg", {width: width, height: height, style: "top:" + top + "px"});
+  const y = pitch => space + (p.high - pitch) / (p.high - p.low) * (height - 2 * space - 14);
+  for (const place of p.places) make("rect", {class: "band", x: place.start * PX - 3, y: 0, rx: 4, height: height, width: (place.end - place.start) * PX + 6}, svg);
+  for (let pitch = Math.ceil(p.low / 3) * 3; pitch <= p.high; pitch += 3) make("line", {class: "grid", x1: 0, x2: width, y1: y(pitch), y2: y(pitch)}, svg);
+  return {svg, y};
+}
+function lineStarts(svg, starts, height, colour) {
+  for (const at of starts) make("line", {class: "linestart", x1: at * PX - 4, x2: at * PX - 4, y1: 0, y2: height, style: colour ? "stroke:" + colour : ""}, svg);
+}
+function voice(svg, y) {
+  let path = "";
+  for (const stroke of part().sung) for (let i = 0; i < stroke.length; i += 2) path += (i ? "L" : "M") + (stroke[i] * PX).toFixed(1) + " " + y(stroke[i + 1]).toFixed(1);
+  if (path) { make("path", {class: "casing", d: path}, svg); make("path", {class: "voice", d: path}, svg); }
+}
+function rowName(text, top, colour) {
+  const name = document.createElement("div");
+  name.className = "rowname";
+  name.style.cssText = "top:" + (top + 6) + "px;color:" + colour;
+  name.textContent = text;
+  $("names").appendChild(name);
+}
+function chartName(side) { const t = told[state.song]; return NAMES[side] + (t ? " (" + t.charts[side] + ")" : ""); }
+
+function drawRows(total) {
+  const p = part(), rows = [];
+  if (p.hand && state.hand) rows.push(["Hand-made", p.hand, "var(--hand)", p.handLines]);
+  [0, 1].forEach(side => rows.push([chartName(side), p.charts[side], COLOURS[side], p.lines[side]]));
+  const height = Math.floor((total - 8 * (rows.length - 1)) / rows.length);
+  rows.forEach(([name, notes, colour, lines], i) => {
+    const top = i * (height + 8), {svg, y} = field(top, height, 16);
+    lineStarts(svg, lines.map(line => line[0]), height);
+    for (const note of notes) bar(svg, name, note, y(note[2]), 11, colour, 1);
+    voice(svg, y);
+    words(svg, notes, note => [y(note[2]) + 19, y(note[2]) - 9], "", 16);
+    $("inner").appendChild(svg);
+    rowName(name, top, colour);
+  });
+}
+function drawTogether(total) {
+  const p = part(), {svg, y} = field(0, total, 20), lanes = [total - 48, total - 29, total - 10];
+  const pitchY = pitch => 20 + (y(pitch) - 20) * (total - 116) / (total - 54);  // room for the words below
+  svg.querySelectorAll(".grid").forEach((line, i) => { const at = pitchY(Math.ceil(p.low / 3) * 3 + 3 * i); line.setAttribute("y1", at); line.setAttribute("y2", at); });
+  lineStarts(svg, p.lines[0].filter(line => line[1]).map(line => line[0]), total);
+  [0, 1].forEach(side => lineStarts(svg, p.lines[side].filter(line => !line[1]).map(line => line[0]), total, COLOURS[side]));
+  if (p.hand && state.hand) for (const note of p.hand) bar(svg, "Hand-made", note, pitchY(note[2]), 24, "var(--hand)", .4);
+  for (const note of p.charts[0].filter(note => note[5])) bar(svg, "Both charts", note, pitchY(note[2]), 12, "var(--text)", .95);
+  // (side by side in their height: two bars at one place do not hide each other)
+  [0, 1].forEach(side => { for (const note of p.charts[side].filter(note => !note[5])) bar(svg, chartName(side), note, pitchY(note[2]) + (side ? 4 : -4), 8, COLOURS[side], 1); });
+  voice(svg, pitchY);
+  words(svg, p.charts[0].filter(note => !note[6]), () => [lanes[0]], COLOURS[0], 22);
+  words(svg, p.charts[0].filter(note => note[6]), () => [lanes[1]], "", 14);
+  words(svg, p.charts[1].filter(note => !note[6]), () => [lanes[2]], COLOURS[1], 22);
+  $("inner").appendChild(svg);
+  rowName("Same in both", 0, "var(--text)");
+  [0, 1].forEach(side => rowName("Only " + chartName(side).toLowerCase(), 24 * (side + 1), COLOURS[side]));
+  if (p.hand && state.hand) rowName("Grey behind: hand-made", 72, "#b9bacb");
+}
+function picture() {
+  $("inner").querySelectorAll("svg").forEach(svg => svg.remove());
+  $("names").textContent = "";
+  $("inner").style.width = duration() * PX + "px";
+  const total = $("scroll").clientHeight - 4;
+  if (state.view === "A") drawRows(total); else drawTogether(total);
+  $("inner").appendChild($("head"));
+  const time = songTime();
+  follow(time, true);
+  draw(time);
+}
+let sized = "";
+function size() {
+  const now = [$("scroll").clientHeight, Math.round(duration() * 10)].join();
+  if (now !== sized) { sized = now; picture(); }
+}
+new ResizeObserver(size).observe($("stage"));
+
+let turning = 0;
+/** Keep the place that is played in the picture: it stands still and turns like a page. */
+function follow(time, jump) {
+  const box = $("scroll"), x = time * PX, width = box.clientWidth, now = performance.now();
+  if (!jump && (now < turning || (x >= box.scrollLeft && x <= box.scrollLeft + width * .88))) return;
+  turning = now + 600;
+  if (jump && x >= box.scrollLeft + 20 && x <= box.scrollLeft + width * .6) return;
+  box.scrollTo({left: Math.max(0, x - width * (jump ? .25 : .12)), behavior: jump ? "auto" : "smooth"});
+}
+function draw(time) {
+  $("head").style.transform = "translateX(" + time * PX + "px)";
+  $("time").textContent = clock(time) + " / " + clock(duration());
+  $("done").style.width = Math.min(100, time / duration() * 100) + "%";
+}
+function ticks() {
+  $("track").querySelectorAll("i").forEach(tick => tick.remove());
+  part().places.forEach(place => { const tick = document.createElement("i"); tick.style.left = place.start / duration() * 100 + "%"; $("track").appendChild(tick); });
+}
+function frame() {
+  if (!audio().paused) {
+    const time = songTime(), place = part().places[state.place];
+    if (state.again && place && time > place.end + 0.7) seek(place.start - 1);
+    else { follow(time, false); draw(time); }
+  }
+  requestAnimationFrame(frame);
+}
+
+// --- choosing -------------------------------------------------------------------------------------------------------
+function goTo(index) {
+  const places = part().places;
+  if (!places.length) return;
+  state.place = (index + places.length) % places.length;
+  [...$("list").children].forEach((row, i) => row.setAttribute("aria-current", i === state.place));
+  $("list").children[state.place].scrollIntoView({block: "nearest"});
+  seek(places[state.place].start - LEAD);
+  if (audio().paused) play();
+}
+function listPlaces() {
+  $("list").textContent = "";
+  part().places.forEach((place, i) => {
+    const row = document.createElement("button"), time = document.createElement("time"), title = document.createElement("b"), text = document.createElement("small");
+    row.className = "place";
+    time.textContent = clock(place.start); title.textContent = place.title; text.textContent = place.text;
+    row.append(time, title, text);
+    row.addEventListener("click", () => goTo(i));
+    $("list").appendChild(row);
+  });
+  if (!part().places.length) $("list").textContent = "Nowhere.";
+}
+function press(element, on) { element.setAttribute("aria-pressed", on); }
+function buttons() {
+  const hasHand = !!part().hand, tones = $("play").parentNode.querySelectorAll("[data-tones]");
+  press($("viewA"), state.view === "A"); press($("viewB"), state.view === "B");
+  press($("vocals"), state.sound === 0); press($("whole"), state.sound === 1);
+  press($("slow"), state.slow); press($("again"), state.again); press($("hand"), state.hand);
+  $("hand").hidden = !hasHand;
+  tones.forEach(button => { press(button, button.dataset.tones === state.tones); if (button.dataset.tones === "hand") button.hidden = !hasHand; });
+  [...$("songs").children].forEach((button, i) => { press(button, i === state.song); button.classList.toggle("voted", !!votes[i]); });
+  [...$("singers").children].forEach((button, i) => press(button, i === state.part));
+}
+function chooseTones(which) {
+  if (which === "hand" && !part().hand) return;
+  state.tones = which;
+  restartTones(); wakeTones(); buttons();
+}
+function choosePart(index) {
+  state.part = index; state.place = -1;
+  if (state.tones === "hand" && !part().hand) state.tones = "off";
+  restartTones(); listPlaces(); ticks(); buttons(); picture();
+}
+function chooseSong(index) {
+  audios.forEach(element => element.pause());
+  state.song = index; choice = null; wanted = null;
+  $("silent").hidden = true;
+  audios.forEach((element, i) => { element.src = song().sounds[i]; });
+  clockAt = {song: 0, real: performance.now()};
+  $("name").textContent = song().name;
+  $("unfit").hidden = song().fits;
+  $("singers").textContent = "";
+  if (song().parts.length > 1) song().parts.forEach((_, i) => {
+    const button = document.createElement("button");
+    button.textContent = "Singer " + (i + 1);
+    button.addEventListener("click", () => choosePart(i));
+    $("singers").appendChild(button);
+  });
+  $("scroll").scrollLeft = 0;
+  choosePart(0);
+  verdict();
+}
+
+// --- the verdict ----------------------------------------------------------------------------------------------------
+function verdict() {
+  const vote = votes[state.song], truth = told[state.song];
+  document.querySelectorAll("[data-vote]").forEach(button => {
+    press(button, button.dataset.vote === (vote ? vote.choice : choice));
+    button.disabled = !!vote;
+  });
+  $("note").value = vote ? vote.note : "";
+  $("save").hidden = !!vote;
+  $("save").disabled = choice === null;
+  $("told").hidden = !vote;
+  $("told").textContent = "";
+  if (vote) {
+    const words = document.createElement("div");
+    [0, 1].forEach(side => { const line = document.createElement("div"); line.textContent = "Chart " + (side + 1) + " was the " + truth.charts[side] + " one (" + truth.labels[side] + ")."; line.style.color = COLOURS[side]; words.appendChild(line); });
+    const next = votes.findIndex(other => !other);
+    if (next >= 0) { const button = document.createElement("button"); button.id = "next"; button.textContent = "Next song"; button.style.marginTop = "8px"; button.addEventListener("click", () => chooseSong(next)); words.appendChild(button); }
+    $("told").appendChild(words);
+    if (truth.numbers.length) {
+      const table = document.createElement("table"), row = (cells, kind) => { const tr = table.insertRow(); cells.forEach((cell, i) => { const td = document.createElement(kind); td.textContent = cell; if (i) td.style.color = COLOURS[i - 1]; tr.appendChild(td); }); };
+      row(["Against the hand-made chart", chartName(0), chartName(1)], "th");
+      truth.numbers.forEach(([name, one, two]) => row([name, ...[one, two].map(value => value === null ? "-" : value.toFixed(1) + " %")], "td"));
+      $("told").appendChild(table);
+    }
+  }
+  $("result").hidden = !votes.some(Boolean);
+  $("text").value = resultText(DATA.songs, votes, told);
+  $("copied").textContent = "";
+}
+$("save").addEventListener("click", () => {
+  if (choice === null || votes[state.song]) return;
+  votes[state.song] = {choice: choice, note: $("note").value.trim()};
+  told[state.song] = openSeal(state.song);
+  keep(); buttons(); verdict(); picture();
+});
+$("note").addEventListener("input", () => {
+  const vote = votes[state.song];
+  if (vote) { vote.note = $("note").value.trim(); keep(); $("text").value = resultText(DATA.songs, votes, told); }
+});
+$("copy").addEventListener("click", async () => {
+  $("text").select();
+  let done = false;
+  try { await navigator.clipboard.writeText($("text").value); done = true; } catch (error) { done = document.execCommand("copy"); }
+  $("copied").textContent = done ? "Copied." : "Copy the marked text with Ctrl+C.";
+});
+
+// --- buttons and keys -----------------------------------------------------------------------------------------------
+const actions = {
+  play: () => { if (audio().paused) play(); else audio().pause(); },
+  view: which => { state.view = which; buttons(); picture(); },
+  hand: () => { state.hand = !state.hand; buttons(); picture(); },
+  slow: () => { state.slow = !state.slow; audios.forEach(element => { element.playbackRate = rate(); }); restartTones(); buttons(); },
+  again: () => { state.again = !state.again; buttons(); if (state.again && state.place < 0) goTo(0); },
+};
+$("play").addEventListener("click", actions.play);
+$("viewA").addEventListener("click", () => actions.view("A"));
+$("viewB").addEventListener("click", () => actions.view("B"));
+$("hand").addEventListener("click", actions.hand);
+$("slow").addEventListener("click", actions.slow);
+$("again").addEventListener("click", actions.again);
+$("vocals").addEventListener("click", () => chooseSound(0));
+$("whole").addEventListener("click", () => chooseSound(1));
+$("volume").addEventListener("input", () => audios.forEach(element => { element.volume = $("volume").value; }));
+$("toneVolume").addEventListener("input", () => { if (toneVolume) toneVolume.gain.value = $("toneVolume").value * 0.4; });
+document.querySelectorAll("[data-tones]").forEach(button => button.addEventListener("click", () => chooseTones(button.dataset.tones)));
+document.querySelectorAll("[data-vote]").forEach(button => button.addEventListener("click", () => {
+  choice = button.dataset.vote;
+  document.querySelectorAll("[data-vote]").forEach(other => press(other, other === button));
+  $("save").disabled = false;
+}));
+$("track").addEventListener("click", event => { const box = $("track").getBoundingClientRect(); seek((event.clientX - box.left) / box.width * duration()); });
+$("inner").addEventListener("click", event => seek((event.clientX - $("inner").getBoundingClientRect().left) / PX));
+document.addEventListener("click", event => {
+  // a button that was clicked does not keep the space key for itself
+  const button = event.target.closest && event.target.closest("button");
+  if (button && event.detail > 0) button.blur();
+});
+document.addEventListener("keydown", event => {
+  if (event.ctrlKey || event.metaKey || event.altKey || event.target.matches("input[type=text], textarea")) return;
+  if (event.key === " " && event.target.matches("button")) return;
+  const onRange = event.target.matches("input[type=range]");
+  const keys = {
+    " ": actions.play, n: () => goTo(state.place + 1), p: () => goTo(state.place < 0 ? -1 : state.place - 1),
+    0: () => chooseTones("off"), 1: () => chooseTones("0"), 2: () => chooseTones("1"), 3: () => chooseTones("hand"),
+    v: () => chooseSound(1 - state.sound), s: actions.slow, r: actions.again, h: () => { if (part().hand) actions.hand(); },
+    b: () => actions.view(state.view === "A" ? "B" : "A"),
+    ArrowLeft: onRange ? null : () => seek(songTime() - 2), ArrowRight: onRange ? null : () => seek(songTime() + 2),
+  };
+  const action = keys[event.key.length === 1 ? event.key.toLowerCase() : event.key];
+  if (action) { event.preventDefault(); action(); }
+});
+
+DATA.songs.forEach((_, i) => {
+  const button = document.createElement("button");
+  button.textContent = i + 1;
+  button.title = "Song " + (i + 1) + " of " + DATA.songs.length;
+  button.addEventListener("click", () => chooseSong(i));
+  $("songs").appendChild(button);
+});
+$("songs").hidden = DATA.songs.length < 2;
+audios.forEach(element => { element.volume = $("volume").value; });
+chooseSong(Math.max(0, votes.findIndex(vote => !vote)));
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

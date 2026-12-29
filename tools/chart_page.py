@@ -729,7 +729,7 @@ def build_page(songs: list[Song], out: Path, rng: random.Random, force_cpu: bool
     """Write the page of the songs, in their order; its path."""
     made = not out.exists()
     out.mkdir(parents=True, exist_ok=True)
-    data = []
+    data: list[dict] = []
     try:
         for number, song in enumerate(songs, 1):
             print(f"song {number} of {len(songs)}", flush=True)

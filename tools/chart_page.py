@@ -316,9 +316,9 @@ def compare_charts(one: list[ChartLine], two: list[ChartLine]) -> Compared:
             place = places[-1]
             place.end = max(place.end, end)
             place.count += 1
-            for side, word in enumerate((first, second)):
-                if word is not None:
-                    place.words[side].append(word.text)
+            for side, here in enumerate((first, second)):
+                if here is not None:
+                    place.words[side].append(here.text)
             place.found += found
         going = bool(found)
     places.sort(key=lambda place: (-place.size, place.start))
@@ -735,10 +735,11 @@ def main(argv: list[str] | None = None) -> int:
     try:
         out = page_folder(args.out)
         if args.runs:
-            found = [song for workdir, old, new in args.runs for song in runs_songs(Path(workdir), old, new)]
+            found = [song for workdir, before, after in args.runs for song in runs_songs(Path(workdir), before, after)]
             songs = choose_songs(found, args.songs, rng)
         else:
-            songs = [charts_song(*args.charts, args.hand_made, args.audio, args.vocals)]
+            old, new = args.charts
+            songs = [charts_song(old, new, args.hand_made, args.audio, args.vocals)]
         page = build_page(songs, out, rng, args.force_cpu)
     except (OSError, ValueError) as error:
         print(f"Error: {error}")

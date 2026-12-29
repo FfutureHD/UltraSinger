@@ -173,6 +173,11 @@ def test_a_tiny_stretch_of_another_pitch_is_none():
     assert cp.compare_charts(_lines(*SONG), two).places == []
 
 
+def test_a_run_of_short_notes_a_little_later_is_the_same():
+    run = [("oh", 0, 100, 60), ("~", 100, 200, 62), ("~", 200, 300, 60), ("~ ", 300, 400, 62)]
+    assert _places(_lines(run), _lines([(word, start + 30, end + 30, pitch) for word, start, end, pitch in run])) == []
+
+
 def test_a_short_note_on_another_pitch_and_syllables_at_other_times():
     held = [("ta", 1000, 3000, 60), ("ble ", 3000, 3300, 62)]
     assert _places(_lines(held), _lines([held[0], ("ble ", 3000, 3300, 65)])) == [("table", "3 semitones apart")]
@@ -188,6 +193,13 @@ def test_a_chart_is_shown_with_its_own_pitches():
     data = cp.part_data(one, two, None, _sung((0, 4, 60)))
     assert [[note[2] for note in chart] for chart in data["charts"]] == [[60, 64]] * 2
     assert len(data["places"]) == 1
+
+
+def test_a_note_stays_in_the_octave_of_its_partner():
+    # 90 ms later: the short note lies beside the long one, but it is the short one of chart 1
+    one, two = _lines([("oh", 0, 80, 60), ("~ ", 90, 500, 70)]), _lines([("oh", 90, 170, 60), ("~ ", 180, 590, 70)])
+    data = cp.part_data(one, two, None, _sung((0, 0.6, 62)))
+    assert [[note[2] for note in chart] for chart in data["charts"]] == [[60, 58], [60, 58]]
 
 
 def test_a_differing_note_is_as_far_away_as_the_list_says():

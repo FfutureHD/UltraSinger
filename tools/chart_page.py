@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import contextlib
 import json
 import os
 import random
@@ -68,6 +69,7 @@ from chart_benchmark import (  # noqa: E402
     load_lines,
     normalize_word,
     pitch_cache_of_run,
+    shift_lines,
     split_lines_at,
 )
 from chart_review import SAMPLE_RATE, find_chart, find_vocals, load_chart  # noqa: E402
@@ -318,7 +320,10 @@ def compare_charts(one: list[ChartLine], two: list[ChartLine]) -> Compared:
     for i, j in pairs:
         a, b = words[0][i], words[1][j]
         found = compare_words(a, b, *grids)
-        if not _mark_same_notes(a, b, compared) and not found:
+        if _mark_same_notes(a, b, compared):
+            # (notes that meet a little later, frame by frame: no other pitch)
+            found = [difference for difference in found if difference.kind != "pitch"]
+        elif not found:
             found = [_inside(a, b, *grids)]
         items.append((min(a.start, b.start), max(a.end, b.end), a, b, found))
     for side, chart in enumerate(words):
@@ -355,12 +360,13 @@ def _mark_same_notes(a: Word, b: Word, compared: Compared) -> bool:
         if other is None or abs(other.start_ms - note.start_ms) >= SAME_START_MS:
             continue
         left.remove(other)
+        compared.beside[id(other)] = note
         if normalize_word(note.word) == normalize_word(other.word):
             compared.same_text.update((id(note), id(other)))
         if (abs(other.end_ms - note.end_ms) < SAME_END_MS and note.freestyle == other.freestyle
                 and (note.freestyle or int(fold(other.midi - note.midi)) == 0)):
             compared.same_bar.update((id(note), id(other)))
-    for note in b.notes:
+    for note in left:
         compared.beside[id(note)] = max(a.notes, key=lambda n: min(n.end_ms, note.end_ms) - max(n.start_ms, note.start_ms))
     return all(id(note) in compared.same_bar and id(note) in compared.same_text for note in a.notes + b.notes)
 
@@ -655,10 +661,10 @@ def hand_lines(song: Song, sung: SungPitch) -> list[ChartLine] | None:
     if song.hand is None:
         return None
     offset = float((song.rows or ({},))[0].get("ref_offset_ms") or 0.0)
-    lines = load_lines(song.hand, offset)
+    lines = load_lines(song.hand)
     if len({line.voice for line in lines}) == 1 and sung.duration_s:
         lines, _ = split_lines_at(lines, sung.duration_s * 1000)
-    return lines
+    return shift_lines(lines, offset)
 
 
 def seal(data: dict) -> str:
@@ -727,7 +733,7 @@ def page_folder(out: Path) -> Path:
 
 def build_page(songs: list[Song], out: Path, rng: random.Random, force_cpu: bool = False) -> Path:
     """Write the page of the songs, in their order; its path."""
-    made = not out.exists()
+    page, made = out / "index.html", not out.exists()
     out.mkdir(parents=True, exist_ok=True)
     data: list[dict] = []
     try:
@@ -739,14 +745,15 @@ def build_page(songs: list[Song], out: Path, rng: random.Random, force_cpu: bool
                 print(f"left out: {error!r}", flush=True)
         if not data:
             raise ValueError("no song could be made ready")
+        page.write_text(page_html(data, secrets.token_hex(8)), encoding="utf-8")
     except BaseException:
         # (the folder was new or empty: without a page the next try finds it so again)
         shutil.rmtree(out / "sounds", ignore_errors=True)
-        if made:
-            out.rmdir()
+        with contextlib.suppress(OSError):
+            page.unlink(missing_ok=True)
+            if made:
+                out.rmdir()
         raise
-    page = out / "index.html"
-    page.write_text(page_html(data, secrets.token_hex(8)), encoding="utf-8")
     return page
 
 

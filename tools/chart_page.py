@@ -193,7 +193,7 @@ def describe(difference: Difference) -> str:
     if kind == "spoken":
         return f"spoken in {chart}, sung in the other"
     if kind == "line":
-        return f"new line only in {chart}"
+        return f"a line begins here only in {chart}"
     one, two = difference.counts
     return f"{one} note{'s' if one != 1 else ''} in chart 1, {two} in chart 2"
 
@@ -604,7 +604,7 @@ def write_pitch_track(vocals: Path, target: Path) -> Path:
 
 
 def measure(song: Song, pitch: Path, folder: Path) -> tuple[dict, dict]:
-    """The numbers of the two charts of a song that comes from no benchmark run."""
+    """The numbers of the two charts of a song, against the page's own pitch track."""
     rows = []
     for number, chart in enumerate(song.charts):
         run = folder / f"run{number}"
@@ -659,7 +659,8 @@ def add_song(song: Song, number: int, out: Path, rng: random.Random, force_cpu: 
         _ffmpeg(song.audio, whole, "-ar", "44100", "-ac", "2")
         vocals = song.vocals or separate_vocals(whole, folder, force_cpu)
         pitch = write_pitch_track(vocals, folder / "pitch.json")
-        if song.rows is None and song.hand is not None:
+        if song.hand is not None and (song.rows is None or song.rows[0].get("ref_fit_pct") is None):
+            # (a run without a pitch track did not say where the hand-made chart lies in time)
             song = replace(song, rows=measure(song, pitch, folder))
         data = song_data(song, SungPitch.from_pitch_json(pitch), rng.random() < 0.5)
         opus = ("-c:a", "libopus", "-b:a")

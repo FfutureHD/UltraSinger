@@ -357,6 +357,56 @@ is kept only in `<workdir>/songs.json`.
 
 ---
 
+## Hearing two charts blind
+
+The numbers say how far a chart is from the hand-made one, not whether it is nicer to
+sing. `tools/chart_page.py` writes a page to look at and listen to the charts of two
+runs:
+
+```commandline
+# nine songs: three that lost the most, three that gained the most and three at random
+uv run python tools/chart_page.py "D:\Page" --runs "D:\ChartBench" baseline new
+
+# every song that both runs have (--runs can be given again, for another work directory), or only these
+uv run python tools/chart_page.py "D:\Page" --runs "D:\ChartBench" baseline new --songs all
+uv run python tools/chart_page.py "D:\Page" --runs "D:\ChartBench" baseline new --songs song_007 song_042
+
+# one song of your own, converted with two settings
+uv run python tools/chart_page.py "D:\Page" --charts "D:\A\Artist - Title" "D:\B\Artist - Title" --hand-made chart.txt
+```
+
+`Page/index.html` opens with a double click: it needs no server and loads nothing from
+the internet. For each song it shows the hand-made chart and the two others with their
+lyrics and with what is sung, below each other or all in one picture where only the
+differences have a colour. It plays the separated vocals or the whole song, also slower,
+and the notes of any of the charts as tones on top. A list leads to the places where the
+two charts differ most: other words, other pitches (without octaves, as the games score),
+notes that start or end at another time, notes that only one of them has, lines that
+begin elsewhere. The singers of a duet are compared one by one.
+
+**Blind.** The two charts are called 1 and 2, shuffled for each song, and the songs come
+in a mixed order. Only once a verdict on a song is saved, the page shows which chart was
+which, with the numbers of both against the hand-made chart. The verdicts and notes are kept in the browser
+(without the names of the songs), and at the end the page has them as a short text to copy.
+
+* "Lost" and "gained" is the average change of the six numbers that decide on a chart
+  change (`chart_agreement_pct`, `chart_precision_pct`, `pitch_exact_pct`,
+  `lyrics_agreement_pct`, `line_start_500_pct`, `line_start_precision_500_pct`), both
+  runs measured against the pitch tracks of the old one. Songs with an unreliable
+  reference are not picked (with `--songs` they are taken, and the page says so), nor
+  songs whose chart is the same in both runs.
+* A run keeps no audio, so the vocals are separated again, with the model that
+  UltraSinger takes by default: about a minute for a song on a GPU, much longer with
+  `--force_cpu`. The song is read from your library (the `media` of `songs.json`). For
+  `--charts`, the sound and the vocals are the files that the charts name (`#AUDIO`,
+  `#VOCALS`), or those given with `--audio` and `--vocals`.
+* The sound files are Opus (ffmpeg with libopus writes them), about 4 MB for a song of
+  four minutes.
+* The page holds songs of your library, so it cannot be written into the repository.
+  Delete its folder after the decision.
+
+---
+
 ## Songs in more than one language
 
 A conversion takes one language for the whole song. `tools/mixed_language_benchmark.py`

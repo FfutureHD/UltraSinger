@@ -18,7 +18,7 @@ body { min-height: 100vh; display: flex; flex-direction: column; padding: 14px 2
 button, input, textarea { font: inherit; color: inherit; }
 button { background: var(--panel); border: 1px solid var(--faint); border-radius: 7px; padding: 7px 14px; cursor: pointer; }
 button:hover { border-color: var(--dim); }
-button:disabled { opacity: .45; cursor: default; }
+button:disabled { opacity: .45; cursor: default; } button:disabled[aria-pressed="true"] { opacity: 1; }
 button[aria-pressed="true"] { background: var(--text); color: var(--field); border-color: var(--text); font-weight: 600; }
 button.one { color: var(--one); } button.two { color: var(--two); } button.hand { color: #b9bacb; }
 button.one[aria-pressed="true"] { background: var(--one); color: var(--field); border-color: var(--one); }
@@ -52,7 +52,9 @@ main { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 14px; fl
 #inner { position: relative; height: 100%; cursor: pointer; }
 #inner svg { position: absolute; left: 0; background: var(--field); border-radius: 8px; }
 #head { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; background: var(--pink); will-change: transform; pointer-events: none; }
-.rowname { position: absolute; right: 10px; padding: 1px 8px; border-radius: 6px; background: var(--field); font-weight: 600; font-size: 13px; pointer-events: none; }
+#names { position: absolute; right: 8px; top: 5px; display: flex; gap: 6px; pointer-events: none; }
+.rowname { padding: 1px 8px; border-radius: 6px; background: var(--field); font-weight: 600; font-size: 13px; }
+.rows .rowname { position: absolute; right: 0; white-space: nowrap; }
 svg text { font-size: 13px; fill: var(--text); paint-order: stroke; stroke: var(--field); stroke-width: 3px; }
 .grid { stroke: var(--faint); stroke-width: .6; } .band { fill: var(--band); }
 .linestart { stroke: var(--dim); stroke-width: 1; stroke-dasharray: 2 4; opacity: .7; }
@@ -62,7 +64,7 @@ svg text { font-size: 13px; fill: var(--text); paint-order: stroke; stroke: var(
 #note { flex: 1 1 260px; background: var(--field); border: 1px solid var(--faint); border-radius: 7px; padding: 7px 10px; }
 #save { background: var(--pink); border-color: var(--pink); }
 #told table { border-collapse: collapse; } #told td, #told th { padding: 2px 14px 2px 0; text-align: right; font-weight: 400; }
-#told td:first-child, #told th:first-child { text-align: left; color: var(--dim); } #told { display: flex; gap: 12px 36px; flex-wrap: wrap; }
+#told td:first-child, #told th:first-child { text-align: left; color: var(--dim); } #told { display: flex; gap: 12px 36px; flex-wrap: wrap; margin-top: 12px; }
 #result textarea { width: 100%; height: 190px; background: var(--field); border: 1px solid var(--faint); border-radius: 7px; padding: 10px; }
 #keys { color: var(--dim); font-size: 12px; } kbd { border: 1px solid var(--faint); border-radius: 4px; padding: 0 5px; font: inherit; }
 .warn { color: var(--two); } [hidden] { display: none !important; }
@@ -85,6 +87,8 @@ svg text { font-size: 13px; fill: var(--text); paint-order: stroke; stroke: var(
   <div class="group" role="group" aria-label="Sound"><button id="vocals" title="V: the other one">Vocals</button>
     <button id="whole" title="V: the other one">Whole song</button>
     <input id="volume" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="Volume of the sound" title="Volume"></div>
+</div>
+<div class="bar">
   <div class="group" role="group" aria-label="Hear the notes as tones"><span>Notes as tones</span>
     <button data-tones="off" title="0">Off</button><button data-tones="hand" class="hand" title="3">Hand-made</button>
     <button data-tones="0" class="one" title="1">Chart 1</button><button data-tones="1" class="two" title="2">Chart 2</button>
@@ -254,7 +258,7 @@ audios.forEach((element, i) => {
   });
   element.addEventListener("error", () => { if (element.getAttribute("src")) trouble(); });
   for (const name of ["play", "pause", "ended", "seeked", "waiting", "playing"])
-    element.addEventListener(name, () => { if (i === state.sound) { restartTones(); $("play").textContent = element.paused ? "▶" : "❚❚"; } });
+    element.addEventListener(name, () => { if (i === state.sound) { clockAt = {song: element.currentTime, real: performance.now()}; restartTones(); $("play").textContent = element.paused ? "▶" : "❚❚"; } });
 });
 
 // The tones are made beside the sound, a moment ahead of it
@@ -332,9 +336,10 @@ function words(parent, notes, heights, colour, most) {
   const at = placeLabels(shown.map(note => ({x: note[0] * PX + 1, w: measure.measureText(note[4]).width, ys: heights(note)})), most, 13);
   shown.forEach((note, i) => { if (at[i]) make("text", {x: at[i].x, y: at[i].y, style: colour ? "fill:" + colour : ""}, parent, note[4]); });
 }
-function field(top, height, space) {
+/** The empty picture of a row, with so much room above and below the pitches, and where a pitch lies in it. */
+function field(top, height, above, below) {
   const p = part(), width = Math.ceil(duration() * PX), svg = make("svg", {width: width, height: height, style: "top:" + top + "px"});
-  const y = pitch => space + (p.high - pitch) / (p.high - p.low) * (height - 2 * space - 14);
+  const y = pitch => above + (p.high - pitch) / (p.high - p.low) * (height - above - below);
   for (const place of p.places) make("rect", {class: "band", x: place.start * PX - 3, y: 0, rx: 4, height: height, width: (place.end - place.start) * PX + 6}, svg);
   for (let pitch = Math.ceil(p.low / 3) * 3; pitch <= p.high; pitch += 3) make("line", {class: "grid", x1: 0, x2: width, y1: y(pitch), y2: y(pitch)}, svg);
   return {svg, y};
@@ -350,7 +355,7 @@ function voice(svg, y) {
 function rowName(text, top, colour) {
   const name = document.createElement("div");
   name.className = "rowname";
-  name.style.cssText = "top:" + (top + 6) + "px;color:" + colour;
+  name.style.cssText = "top:" + top + "px;color:" + colour;
   name.textContent = text;
   $("names").appendChild(name);
 }
@@ -362,7 +367,7 @@ function drawRows(total) {
   [0, 1].forEach(side => rows.push([chartName(side), p.charts[side], COLOURS[side], p.lines[side]]));
   const height = Math.floor((total - 8 * (rows.length - 1)) / rows.length);
   rows.forEach(([name, notes, colour, lines], i) => {
-    const top = i * (height + 8), {svg, y} = field(top, height, 16);
+    const top = i * (height + 8), {svg, y} = field(top, height, 16, 30);
     lineStarts(svg, lines.map(line => line[0]), height);
     for (const note of notes) bar(svg, name, note, y(note[2]), 11, colour, 1);
     voice(svg, y);
@@ -372,9 +377,7 @@ function drawRows(total) {
   });
 }
 function drawTogether(total) {
-  const p = part(), {svg, y} = field(0, total, 20), lanes = [total - 48, total - 29, total - 10];
-  const pitchY = pitch => 20 + (y(pitch) - 20) * (total - 116) / (total - 54);  // room for the words below
-  svg.querySelectorAll(".grid").forEach((line, i) => { const at = pitchY(Math.ceil(p.low / 3) * 3 + 3 * i); line.setAttribute("y1", at); line.setAttribute("y2", at); });
+  const p = part(), {svg, y: pitchY} = field(0, total, 44, 74), lanes = [total - 48, total - 29, total - 10];
   lineStarts(svg, p.lines[0].filter(line => line[1]).map(line => line[0]), total);
   [0, 1].forEach(side => lineStarts(svg, p.lines[side].filter(line => !line[1]).map(line => line[0]), total, COLOURS[side]));
   if (p.hand && state.hand) for (const note of p.hand) bar(svg, "Hand-made", note, pitchY(note[2]), 24, "var(--hand)", .4);
@@ -387,13 +390,14 @@ function drawTogether(total) {
   words(svg, p.charts[1].filter(note => !note[6]), () => [lanes[2]], COLOURS[1], 22);
   $("inner").appendChild(svg);
   rowName("Same in both", 0, "var(--text)");
-  [0, 1].forEach(side => rowName("Only " + chartName(side).toLowerCase(), 24 * (side + 1), COLOURS[side]));
-  if (p.hand && state.hand) rowName("Grey behind: hand-made", 72, "#b9bacb");
+  [0, 1].forEach(side => rowName("Only " + chartName(side).toLowerCase(), 0, COLOURS[side]));
+  if (p.hand && state.hand) rowName("Grey behind: hand-made", 0, "#b9bacb");
 }
 function picture() {
   $("inner").querySelectorAll("svg").forEach(svg => svg.remove());
   $("names").textContent = "";
   $("inner").style.width = duration() * PX + "px";
+  $("names").className = state.view === "A" ? "rows" : "";
   const total = $("scroll").clientHeight - 4;
   if (state.view === "A") drawRows(total); else drawTogether(total);
   $("inner").appendChild($("head"));
@@ -459,7 +463,7 @@ function listPlaces() {
 }
 function press(element, on) { element.setAttribute("aria-pressed", on); }
 function buttons() {
-  const hasHand = !!part().hand, tones = $("play").parentNode.querySelectorAll("[data-tones]");
+  const hasHand = !!part().hand, tones = document.querySelectorAll("[data-tones]");
   press($("viewA"), state.view === "A"); press($("viewB"), state.view === "B");
   press($("vocals"), state.sound === 0); press($("whole"), state.sound === 1);
   press($("slow"), state.slow); press($("again"), state.again); press($("hand"), state.hand);
@@ -514,7 +518,11 @@ function verdict() {
     const words = document.createElement("div");
     [0, 1].forEach(side => { const line = document.createElement("div"); line.textContent = "Chart " + (side + 1) + " was the " + truth.charts[side] + " one (" + truth.labels[side] + ")."; line.style.color = COLOURS[side]; words.appendChild(line); });
     const next = votes.findIndex(other => !other);
-    if (next >= 0) { const button = document.createElement("button"); button.id = "next"; button.textContent = "Next song"; button.style.marginTop = "8px"; button.addEventListener("click", () => chooseSong(next)); words.appendChild(button); }
+    const button = document.createElement("button");
+    button.textContent = next >= 0 ? "Next song" : "To the text for the chat";
+    button.style.marginTop = "8px";
+    button.addEventListener("click", () => { if (next >= 0) chooseSong(next); else $("result").scrollIntoView({behavior: "smooth"}); });
+    words.appendChild(button);
     $("told").appendChild(words);
     if (truth.numbers.length) {
       const table = document.createElement("table"), row = (cells, kind) => { const tr = table.insertRow(); cells.forEach((cell, i) => { const td = document.createElement(kind); td.textContent = cell; if (i) td.style.color = COLOURS[i - 1]; tr.appendChild(td); }); };

@@ -137,9 +137,10 @@ class QueueManager(QObject):
             logger.info("Queue: added %d item(s) from a queue file", len(items))
 
     def clone_item(self, item_id: str) -> QueueItem | None:
-        """Clone a pending item — duplicate it with the same settings."""
+        """Clone a pending or finished item — a new waiting one with the same
+        per-song settings (of a finished one nothing of its run)."""
         for item in self._items:
-            if item.id == item_id and item.status == "pending":
+            if item.id == item_id and item.status in ("pending", "done"):
                 clone = QueueItem(
                     input_source=item.input_source,
                     input_type=item.input_type,

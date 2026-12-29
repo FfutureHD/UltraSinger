@@ -29,22 +29,27 @@ def _cli(args: list[str]) -> list[str]:
 
 class TestRefineGapSetting(unittest.TestCase):
 
-    def test_default_on_and_no_flag(self):
-        self.assertTrue(_DEFAULTS["refine_gap"])
+    def test_default_off_and_no_flag(self):
+        self.assertFalse(_DEFAULTS["refine_gap"])
         config = ConversionSettingsForm({"refine_from_vocal": True}).collect_config()
-        self.assertTrue(config["refine_gap"])
+        self.assertFalse(config["refine_gap"])
         args = UltraSingerRunner().build_args(config, "test.mp3")
         self.assertIn("--refine_from_vocal", args)
-        self.assertNotIn("--disable_refine_gap", args)
-        self.assertTrue(init_settings(_cli(args)).refine_gap)
-
-    def test_off_round_trip(self):
-        form = ConversionSettingsForm({"refine_from_vocal": True, "refine_gap": False})
-        self.assertFalse(form._refine_gap.isChecked())
-        args = UltraSingerRunner().build_args(form.collect_config(), "test.mp3")
-        self.assertIn("--disable_refine_gap", args)
+        self.assertNotIn("--refine_gap", args)
         self.assertFalse(init_settings(_cli(args)).refine_gap)
+
+    def test_on_round_trip(self):
+        """Also what settings saved while it was on by default hold: they stay on."""
+        form = ConversionSettingsForm({"refine_from_vocal": True, "refine_gap": True})
+        self.assertTrue(form._refine_gap.isChecked())
+        args = UltraSingerRunner().build_args(form.collect_config(), "test.mp3")
+        self.assertIn("--refine_gap", args)
+        self.assertTrue(init_settings(_cli(args)).refine_gap)
         init_settings(["-i", "test.mp3"])  # reset the shared settings
+
+    def test_not_sent_without_the_refinement(self):
+        config = ConversionSettingsForm({"refine_from_vocal": False, "refine_gap": True}).collect_config()
+        self.assertNotIn("--refine_gap", UltraSingerRunner().build_args(config, "test.mp3"))
 
     def test_follows_the_refinement_switch(self):
         form = ConversionSettingsForm({"refine_from_vocal": False})

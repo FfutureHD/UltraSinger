@@ -87,7 +87,7 @@ Generated: <time>
   Enabled:                  True
   Pitch refinement:         True
   Timing refinement:        True
-  GAP refinement:           True
+  GAP refinement:           False
   Hit ratio threshold:      0.4
   Timing threshold:         30.0 ms
   Chart style:              singable

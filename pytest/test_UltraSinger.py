@@ -513,14 +513,19 @@ class TestTimingPassesWithModel(unittest.TestCase):
 
 
 class TestRefineGapFlag(unittest.TestCase):
-    def test_default_on(self):
-        self.assertTrue(Settings().refine_gap)
-        self.assertTrue(init_settings(["-i", "test.mp3"]).refine_gap)
+    def test_default_off(self):
+        self.assertFalse(Settings().refine_gap)
+        self.assertFalse(init_settings(["-i", "test.mp3"]).refine_gap)
 
-    def test_disable_and_reset(self):
-        settings = init_settings(["-i", "test.mp3", "--disable_refine_gap"])
-        self.assertFalse(settings.refine_gap)
-        self.assertTrue(init_settings(["-i", "test.mp3"]).refine_gap)
+    def test_enable_and_reset(self):
+        self.assertTrue(init_settings(["-i", "test.mp3", "--refine_gap"]).refine_gap)
+        self.assertFalse(init_settings(["-i", "test.mp3"]).refine_gap)
+
+    def test_the_old_flag_still_works_and_the_last_one_counts(self):
+        self.assertFalse(init_settings(["-i", "test.mp3", "--disable_refine_gap"]).refine_gap)
+        self.assertFalse(init_settings(["-i", "test.mp3", "--refine_gap", "--disable_refine_gap"]).refine_gap)
+        self.assertTrue(init_settings(["-i", "test.mp3", "--disable_refine_gap", "--refine_gap"]).refine_gap)
+        init_settings(["-i", "test.mp3"])  # reset the shared settings
 
 
 class TestHeldNoteJoiningOnRepitch(unittest.TestCase):

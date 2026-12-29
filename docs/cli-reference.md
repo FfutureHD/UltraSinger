@@ -192,9 +192,11 @@ _Not all options working now!_
                                 the sung pitch
     --disable_refine_timing     Disable timing refinement (enabled by default when refine is on; always skipped
                                 for notes from a segmentation model)
-    --disable_refine_gap        Disable the GAP sweep, which shifts all notes together by up to 70 ms to where
-                                the game scores them best (enabled by default when refine is on; always
-                                skipped for notes from a segmentation model)
+    --refine_gap                Shift all notes together by up to 70 ms to where the game scores them best (the
+                                GAP sweep). Off by default: it is made for the score, and on average it moves
+                                notes and lyrics away from where hand-made charts have them. Only when refine
+                                is on; always skipped for notes from a segmentation model
+    --disable_refine_gap        (legacy) Explicitly disable the GAP sweep (now the default)
     --refine_hit_ratio          Notes below this hit ratio are pitch-corrected (0.0-1.0) >> ((default) is 0.4)
     --refine_timing_threshold   Milliseconds threshold before correcting timing >> ((default) is 30)
     --ptakf_refit               (legacy) Explicitly enable the ptAKF chart refit (now the default)

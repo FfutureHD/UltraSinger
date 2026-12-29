@@ -54,6 +54,7 @@ CASES = {
     "en_syllable_split": ("en", NO_LYRICS, {"syllable_split": True}),
     "en_syllable_split_without_hyphenation": ("en", NO_LYRICS, {"syllable_split": True, "hyphenation": False}),
     "en_rap_notes": ("en", NO_LYRICS, {"unpitched_as_rap": True}),
+    "en_rap_notes_refine_gap": ("en", NO_LYRICS, {"unpitched_as_rap": True, "refine_gap": True}),
     "en_other_outputs": ("en", SYNCED_LYRICS, {"create_midi": True, "write_settings_info": True}),
 }
 # What the log of a run says about the way the notes were made (the stored results must be used, not models)

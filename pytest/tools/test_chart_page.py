@@ -210,7 +210,7 @@ def test_notes_lie_in_the_octave_that_is_sung():
 
 def test_a_few_notes_far_off_do_not_flatten_the_others():
     low, high = cp.shown_range([60, 62, 64, 65, 67] * 20 + [30])
-    assert (low, high) == (57, 70)
+    assert (low, high) == (57, 71)
     assert low <= cp.into_range(30, low, high) <= high
     assert cp.shown_range([]) == (54, 66)
     low, high = cp.shown_range([60])

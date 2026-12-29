@@ -69,8 +69,7 @@ from chart_benchmark import (  # noqa: E402
     pitch_cache_of_run,
     split_lines_at,
 )
-from chart_review import find_chart, find_vocals  # noqa: E402
-from compare_ultrastar import parse_ultrastar  # noqa: E402
+from chart_review import find_chart, find_vocals, load_chart  # noqa: E402
 
 TEMPLATE = Path(__file__).with_suffix(".html")
 DATA_MARK = "/*DATA*/null"
@@ -486,7 +485,7 @@ class Song:
 
 
 def chart_name(chart: Path) -> str:
-    headers = parse_ultrastar(chart).headers
+    headers = load_chart(chart).headers
     return " - ".join(filter(None, (headers.get("ARTIST"), headers.get("TITLE")))) or chart.stem
 
 
@@ -531,7 +530,7 @@ def charts_song(old: Path, new: Path, hand: Path | None, audio: Path | None, voc
     """A song of two charts: song folders or TXT files. Its sound comes from their tags when it is not given."""
     charts = find_chart(old), find_chart(new)
     for chart in charts:
-        headers = parse_ultrastar(chart).headers
+        headers = load_chart(chart).headers
         vocals = vocals or find_vocals(chart, headers)
         names = [headers[tag] for tag in ("AUDIO", "MP3", "VIDEO") if headers.get(tag)]
         audio = audio or next((chart.parent / name for name in names if (chart.parent / name).is_file()), None)

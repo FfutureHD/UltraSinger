@@ -50,11 +50,11 @@ def _places(one, two):
     return [(place.title, place.text) for place in cp.compare_charts(one, two).places]
 
 
-def _sung(*spans, shift=0.0, duration=None):
+def _sung(*spans, duration=None):
     """Sure pitch frames every 16 ms: spans of (start, end (s), pitch)."""
     times = np.concatenate([np.arange(a, b, 0.016) for a, b, _ in spans]) if spans else np.array([])
     midi = np.concatenate([np.full(len(np.arange(a, b, 0.016)), float(p)) for a, b, p in spans]) if spans else np.array([])
-    return SungPitch(times + shift, midi, duration)
+    return SungPitch(times, midi, duration)
 
 
 def _write_chart(path, song, bpm=300, gap=0, title="Paper Lantern", headers=(), base=48, version="1.2.0"):
@@ -173,6 +173,30 @@ def test_a_tiny_stretch_of_another_pitch_is_none():
     assert cp.compare_charts(_lines(*SONG), two).places == []
 
 
+def test_a_short_note_on_another_pitch_and_syllables_at_other_times():
+    held = [("ta", 1000, 3000, 60), ("ble ", 3000, 3300, 62)]
+    assert _places(_lines(held), _lines([held[0], ("ble ", 3000, 3300, 65)])) == [("table", "3 semitones apart")]
+    # (on one pitch, so that nothing else differs)
+    one, two = _lines([("hel", 1000, 1200, 60), ("lo ", 1200, 3000, 60)]), _lines([("hel", 1000, 2800, 60), ("lo ", 2800, 3000, 60)])
+    assert _places(one, two) == [("hello", "syllables at other times")]
+
+
+def test_a_chart_is_shown_with_its_own_pitches():
+    # a tenth of the word is on another pitch, and the long note of chart 2 begins near the short one of chart 1
+    one = _lines([("oh", 0, 700, 60), ("~ ", 700, 4000, 64)])
+    two = _lines([("oh", 0, 300, 60), ("~ ", 300, 4000, 64)])
+    data = cp.part_data(one, two, None, _sung((0, 4, 60)))
+    assert [[note[2] for note in chart] for chart in data["charts"]] == [[60, 64]] * 2
+    assert len(data["places"]) == 1
+
+
+def test_a_differing_note_is_as_far_away_as_the_list_says():
+    # six and seven semitones from what is sung: one would fall above it, the other below
+    data = cp.part_data(_lines([("oh ", 0, 900, 66)]), _lines([("oh ", 0, 900, 67)]), None, _sung((0, 0.9, 60.4)))
+    assert [chart[0][2] for chart in data["charts"]] == [66, 67]
+    assert data["places"][0]["text"] == "1 semitone apart"
+
+
 def test_what_is_the_same_is_known_note_by_note():
     one, two = _lines(*SONG), _changed(0, 1, pitch=65)
     compared = cp.compare_charts(one, two)
@@ -186,9 +210,9 @@ def test_what_is_the_same_is_known_note_by_note():
     assert id(one[1].notes[0]) in compared.same_bar and id(one[1].notes[0]) not in compared.same_text
 
 
-def test_every_coloured_note_lies_in_a_marked_place():
+def test_every_coloured_note_lies_in_a_marked_place_and_keeps_its_pitch():
     rng = random.Random(3)
-    for _ in range(40):
+    for _ in range(60):
         two = _lines(*[[(word if rng.random() > 0.2 else "oh ", start + rng.choice([0, 0, 40, 180]), end + rng.choice([0, 0, 90, 300]),
                          pitch + rng.choice([0, 0, 0, 1, 5])) for word, start, end, pitch in line if rng.random() > 0.15] for line in SONG])
         two = [line for line in two if line.notes]
@@ -197,6 +221,9 @@ def test_every_coloured_note_lies_in_a_marked_place():
         for note in (note for line in one + two for note in line.notes):
             if id(note) not in compared.same_bar or id(note) not in compared.same_text:
                 assert any(place.start <= note.start_ms and note.end_ms <= place.end for place in compared.places)
+        data = cp.part_data(one, two, None, _sung((1, 2.5, 62), (5, 6.5, 63)))
+        for chart, shown in zip((one, two), data["charts"]):
+            assert [note.midi % 12 for line in chart for note in line.notes] == [note[2] % 12 for note in shown]
 
 
 # ── what the page is told of a chart ─────────────────────────────────────────
@@ -359,6 +386,7 @@ def test_two_charts_of_one_song(tmp_path):
     song = cp.charts_song(old.parent, new, None, None, None)
     assert (song.charts, song.audio, song.vocals) == ((old, new), new.parent / "song.mp3", new.parent / "vocals.ogg")
     assert song.name == "Zoë Quillfeather - Paper Lantern"
+    assert song.labels == ("a", "b")  # not the paths, which the text to copy would carry along
     given = cp.charts_song(old, new, None, tmp_path / "x.wav", tmp_path / "v.wav")
     assert (given.audio, given.vocals) == (tmp_path / "x.wav", tmp_path / "v.wav")
 
@@ -415,12 +443,40 @@ def test_nothing_tells_the_new_chart_before_the_verdict(tmp_path, no_sound):
     assert names == sorted(["index.html", *(f"{i:02d}-{kind}.ogg" for i in range(1, 13) for kind in ("song", "vocals"))])
 
 
-def test_the_sound_has_one_decoding_and_no_tags(tmp_path, no_sound):
+def test_the_sound_has_one_decoding(tmp_path, no_sound):
     chart = _write_chart(tmp_path / "x.txt", SONG)
     other = _write_chart(tmp_path / "y.txt", SONG[:1])
     cp.build_page([cp.Song("x", (chart, other), ("a", "b"), tmp_path / "song.mp3")], tmp_path / "page", random.Random(1))
     assert [(source.name, target) for source, target, _ in no_sound] == [
         ("song.mp3", "song.wav"), ("separated.wav", "01-vocals.ogg"), ("song.wav", "01-song.ogg")]
+
+
+def test_the_sound_files_have_no_tags(tmp_path, monkeypatch):
+    calls = []
+
+    def run(command, **_):
+        calls.append(command)
+        return cp.subprocess.CompletedProcess(command, len(calls) - 1, "", "no such file")
+
+    monkeypatch.setattr(cp.subprocess, "run", run)
+    cp._ffmpeg(tmp_path / "song.wav", tmp_path / "01-song.ogg", "-b:a", "96k")
+    command = calls[0]
+    assert command[command.index("-map_metadata") + 1] == "-1" and command[-3:] == ["-b:a", "96k", str(tmp_path / "01-song.ogg")]
+    with pytest.raises(ValueError, match="no such file"):
+        cp._ffmpeg(tmp_path / "song.wav", tmp_path / "x.ogg")
+
+
+def test_the_vocals_are_separated_with_the_default_model(tmp_path, monkeypatch):
+    separation = pytest.importorskip("modules.Audio.separation")
+    calls = []
+
+    def separate(cache, audio, use_separated, karaoke, device, model, **options):
+        calls.append((cache, audio, use_separated, model, options))
+        return str(tmp_path / "stems")
+
+    monkeypatch.setattr(separation, "separate_vocal_from_audio", separate)
+    assert cp.separate_vocals(tmp_path / "song.wav", tmp_path, True) == tmp_path / "stems" / "vocals.wav"
+    assert calls == [(str(tmp_path), str(tmp_path / "song.wav"), True, separation.DEFAULT_AUDIO_SEPARATOR_MODEL, {"force_cpu": True})]
 
 
 def test_the_vocals_that_are_there_are_not_separated_again(tmp_path, no_sound):
@@ -433,19 +489,20 @@ def test_the_vocals_that_are_there_are_not_separated_again(tmp_path, no_sound):
 def test_a_song_that_fails_does_not_cost_the_others(tmp_path, no_sound, monkeypatch, capsys):
     def separate(song, folder, force_cpu, failing=[True, False]):  # noqa: B006
         if failing.pop(0):
-            raise RuntimeError("the separation ran out of memory")
+            raise ImportError("audio-separator is not installed")
         return folder / "separated.wav"
 
     monkeypatch.setattr(cp, "separate_vocals", separate)
     chart = _write_chart(tmp_path / "x.txt", SONG)
     songs = [cp.Song(name, (chart, chart), ("a", "b"), tmp_path / "song.mp3") for name in ("One", "Two")]
     page = cp.build_page(songs, tmp_path / "page", random.Random(1))
-    assert "left out: the separation ran out of memory" in capsys.readouterr().out
+    assert "audio-separator is not installed" in capsys.readouterr().out
     assert '"name":"Two"' in page.read_text(encoding="utf-8") and '"name":"One"' not in page.read_text(encoding="utf-8")
     assert (tmp_path / "page" / "sounds" / "01-vocals.ogg").is_file()
     monkeypatch.setattr(cp, "separate_vocals", lambda *_: (_ for _ in ()).throw(RuntimeError("again")))
     with pytest.raises(ValueError, match="no song"):
         cp.build_page(songs, tmp_path / "other", random.Random(1))
+    assert not (tmp_path / "other").exists()  # the same command can run again
 
 
 def test_the_hand_made_chart_is_moved_onto_the_singing(tmp_path, no_sound):
@@ -488,11 +545,12 @@ def test_a_song_folder_of_two_settings_from_the_command_line(tmp_path, no_sound,
     assert (tmp_path / "page" / "index.html").is_file()
 
 
-def test_songs_of_several_work_directories_from_the_command_line(tmp_path, no_sound):
-    benches = [_bench(tmp_path / name, [(_wrong(0), _wrong(9))]) for name in ("a", "b")]
+def test_songs_of_several_work_directories_from_the_command_line(tmp_path, no_sound, capsys):
+    benches = [_bench(tmp_path / name, [(_wrong(0), _wrong(9)), (_wrong(4), _wrong(4))]) for name in ("a", "b")]
     arguments = [part for bench in benches for part in ("--runs", str(bench), "before", "after")]
     assert cp.main([str(tmp_path / "page"), *arguments, "--songs", "all"]) == 0
     assert len(list((tmp_path / "page" / "sounds").iterdir())) == 4
+    assert "2 of 4 songs left out: both charts are the same" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("arguments", [[], ["--runs", "w", "a", "b", "--charts", "a", "b"],

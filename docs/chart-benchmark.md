@@ -394,12 +394,16 @@ a short text to copy.
   change (`chart_agreement_pct`, `chart_precision_pct`, `pitch_exact_pct`,
   `lyrics_agreement_pct`, `line_start_500_pct`, `line_start_precision_500_pct`), both
   runs measured against the pitch tracks of the old one. Songs with an unreliable
-  reference are not picked (with `--songs` they are taken, and the page says so), nor
-  songs whose chart is the same in both runs.
-* A run keeps no audio, so the vocals are separated again, with the model that
-  UltraSinger takes by default, on the GPU when there is one (`--force-cpu`: never). The song is read from your library (the `media` of `songs.json`). For
-  `--charts`, the sound and the vocals are the files that the charts name (`#AUDIO`,
-  `#VOCALS`), or those given with `--audio` and `--vocals`.
+  reference are not picked; with `--songs` they are taken, and the page says so. When
+  nine songs or fewer are left, all of them are on the page.
+* A song whose chart is the same in both runs is always left out; the tool says how many
+  there were.
+* An ID given with `--songs` is taken from every work directory that has it.
+* The vocals of a run are separated again, as it normally keeps no audio, with the model
+  that UltraSinger takes by default, on the GPU when there is one (`--force-cpu`: never).
+  The song is read from your library (the `media` of `songs.json`). For `--charts`, the
+  sound is the file that a chart names (`#AUDIO`, `#MP3` or `#VIDEO`) and the vocals are
+  its `#VOCALS`, separated when there are none; `--audio` and `--vocals` give others.
 * The sound files are Opus (ffmpeg with libopus writes them), about 4 MB for a song of
   four minutes.
 * The page holds songs of your library, so it cannot be written into the repository.

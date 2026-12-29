@@ -38,6 +38,7 @@ import json
 import os
 import random
 import secrets
+import shutil
 import statistics
 import subprocess
 import sys
@@ -69,7 +70,7 @@ from chart_benchmark import (  # noqa: E402
     pitch_cache_of_run,
     split_lines_at,
 )
-from chart_review import find_chart, find_vocals, load_chart  # noqa: E402
+from chart_review import SAMPLE_RATE, find_chart, find_vocals, load_chart  # noqa: E402
 
 TEMPLATE = Path(__file__).with_suffix(".html")
 DATA_MARK = "/*DATA*/null"
@@ -193,6 +194,8 @@ def describe(difference: Difference) -> str:
         return f"ends {seconds} later in {chart}"
     if kind == "spoken":
         return f"spoken in {chart}, sung in the other"
+    if kind == "inside":
+        return "syllables at other times"
     if kind == "line":
         return f"a line begins here only in {chart}"
     one, two = difference.counts
@@ -262,15 +265,10 @@ def compare_words(a: Word, b: Word, grid_a: np.ndarray, grid_b: np.ndarray) -> l
         found.append(Difference("end", min(abs(longer) / 2000, 1.0), longer, 2 if longer > 0 else 1))
     if a.spoken != b.spoken:
         found.append(Difference("spoken", seconds, chart=1 if a.spoken else 2))
-    first, last = int(max(a.start, b.start) // FRAME_MS), int(min(a.end, b.end) // FRAME_MS)
-    if last > first:
-        apart = np.abs(fold(grid_b[first:last] - grid_a[first:last]))
-        apart = apart[~np.isnan(apart)]
-        off = apart[apart >= 1]
-        if len(off) * FRAME_MS >= max(MIN_PITCH_MS, MIN_PITCH_SHARE * len(apart) * FRAME_MS):
-            # one semitone counts half: the games on Easy and Medium still give the points for it
-            found.append(Difference("pitch", float(np.minimum(off, 2).sum()) / 2 * FRAME_MS / 1000,
-                                    float(np.median(off))))
+    apart = _apart(a, b, grid_a, grid_b)
+    off = apart[apart >= 1]
+    if len(off) * FRAME_MS >= max(MIN_PITCH_MS, MIN_PITCH_SHARE * len(apart) * FRAME_MS):
+        found.append(_pitch_difference(off))
     if len(a.notes) != len(b.notes):
         found.append(Difference("notes", 0.1 * abs(len(a.notes) - len(b.notes)), counts=(len(a.notes), len(b.notes))))
     if a.new_line != b.new_line:
@@ -278,13 +276,35 @@ def compare_words(a: Word, b: Word, grid_a: np.ndarray, grid_b: np.ndarray) -> l
     return found
 
 
+def _apart(a: Word, b: Word, grid_a: np.ndarray, grid_b: np.ndarray) -> np.ndarray:
+    """How many semitones (octaves folded) two words are apart, for each frame that both sing."""
+    first, last = int(max(a.start, b.start) // FRAME_MS), int(min(a.end, b.end) // FRAME_MS)
+    apart = np.abs(fold(grid_b[first:max(first, last)] - grid_a[first:max(first, last)]))
+    return apart[~np.isnan(apart)]
+
+
+def _pitch_difference(off: np.ndarray) -> Difference:
+    # one semitone counts half: the games on Easy and Medium still give the points for it
+    return Difference("pitch", float(np.minimum(off, 2).sum()) / 2 * FRAME_MS / 1000, float(np.median(off)))
+
+
+def _inside(a: Word, b: Word, grid_a: np.ndarray, grid_b: np.ndarray) -> Difference:
+    """What differs between two words that ``compare_words`` finds alike, but not their notes: a short
+    note on another pitch, or syllables that share the word's time in another way."""
+    apart = _apart(a, b, grid_a, grid_b)
+    off = apart[apart >= 1]
+    return _pitch_difference(off) if len(off) * FRAME_MS >= MIN_PITCH_MS else Difference("inside", 0.1)
+
+
 @dataclass
 class Compared:
-    """Two charts of one part: the places where they differ, the largest first, and of each note
-    (by its ``id()``) whether the other chart has the same bar and the same word there."""
-    places: list[Place]
-    same_bar: dict[int, ChartNote]
-    same_text: set[int]
+    """Two charts of one part: the places where they differ, the largest first; the notes (by their
+    ``id()``) whose bar and whose text the other chart has too; and the note of chart 1 that a note of
+    chart 2 lies beside. A note that is not the same always lies in one of the places."""
+    places: list[Place] = field(default_factory=list)
+    same_bar: set[int] = field(default_factory=set)
+    same_text: set[int] = field(default_factory=set)
+    beside: dict[int, ChartNote] = field(default_factory=dict)
 
 
 def compare_charts(one: list[ChartLine], two: list[ChartLine]) -> Compared:
@@ -293,13 +313,13 @@ def compare_charts(one: list[ChartLine], two: list[ChartLine]) -> Compared:
     n_frames = int(max((note.end_ms for chart in notes for note in chart), default=0.0) // FRAME_MS) + 1
     grids = [frame_grid(chart, n_frames) for chart in notes]
     pairs = pair_words(*words)
-    same_bar: dict[int, ChartNote] = {}
-    same_text: set[int] = set()
+    compared = Compared()
     items: list[tuple[float, float, Word | None, Word | None, list[Difference]]] = []
     for i, j in pairs:
         a, b = words[0][i], words[1][j]
         found = compare_words(a, b, *grids)
-        _mark_same_notes(a, b, not found, same_bar, same_text)
+        if not _mark_same_notes(a, b, compared) and not found:
+            found = [_inside(a, b, *grids)]
         items.append((min(a.start, b.start), max(a.end, b.end), a, b, found))
     for side, chart in enumerate(words):
         paired = {pair[side] for pair in pairs}
@@ -307,7 +327,7 @@ def compare_charts(one: list[ChartLine], two: list[ChartLine]) -> Compared:
             if index not in paired:
                 only = [Difference("only", (word.end - word.start) / 1000, chart=side + 1)]
                 items.append((word.start, word.end, None if side else word, word if side else None, only))
-    places: list[Place] = []
+    places = compared.places
     going = False  # the word before differed too
     for start, end, first, second, found in sorted(items, key=lambda item: item[:2]):
         if found:
@@ -324,19 +344,11 @@ def compare_charts(one: list[ChartLine], two: list[ChartLine]) -> Compared:
             place.found += found
         going = bool(found)
     places.sort(key=lambda place: (-place.size, place.start))
-    return Compared(places, same_bar, same_text)
+    return compared
 
 
-def _mark_same_notes(a: Word, b: Word, whole: bool, same_bar: dict[int, ChartNote], same_text: set[int]) -> None:
-    """Which notes of a pair of words are the same in both charts (``whole``: nothing differs, so all of them)."""
-    if whole:
-        same_text.update(id(note) for note in a.notes + b.notes)
-        # chart 1's notes stand for both
-        for note in a.notes:
-            same_bar[id(note)] = note
-        for note in b.notes:
-            same_bar[id(note)] = min(a.notes, key=lambda other: abs(other.start_ms - note.start_ms))
-        return
+def _mark_same_notes(a: Word, b: Word, compared: Compared) -> bool:
+    """Which notes of a pair of words are the same in both charts; whether all of them are."""
     left = list(b.notes)
     for note in a.notes:
         other = min(left, key=lambda n: abs(n.start_ms - note.start_ms), default=None)
@@ -344,10 +356,13 @@ def _mark_same_notes(a: Word, b: Word, whole: bool, same_bar: dict[int, ChartNot
             continue
         left.remove(other)
         if normalize_word(note.word) == normalize_word(other.word):
-            same_text.update((id(note), id(other)))
+            compared.same_text.update((id(note), id(other)))
         if (abs(other.end_ms - note.end_ms) < SAME_END_MS and note.freestyle == other.freestyle
                 and (note.freestyle or int(fold(other.midi - note.midi)) == 0)):
-            same_bar[id(note)] = same_bar[id(other)] = note
+            compared.same_bar.update((id(note), id(other)))
+    for note in b.notes:
+        compared.beside[id(note)] = max(a.notes, key=lambda n: min(n.end_ms, note.end_ms) - max(n.start_ms, note.start_ms))
+    return all(id(note) in compared.same_bar and id(note) in compared.same_text for note in a.notes + b.notes)
 
 
 # ---------------------------------------------------------------------------
@@ -370,11 +385,14 @@ def to_sung_octave(notes: list[ChartNote], sung: SungPitch) -> dict[int, int]:
     return out
 
 
-def shown_range(pitches: list[int]) -> tuple[int, int]:
-    """The lowest and highest pitch the page has room for: a few notes far off do not flatten the others."""
+def shown_range(pitches: list[int], differing: list[int] | None = None) -> tuple[int, int]:
+    """The lowest and highest pitch the page has room for: a few notes far off do not flatten the others,
+    but there is room for the ``differing`` ones (up to three octaves in all)."""
     if not pitches:
         return 54, 66
     low, high = (int(v) for v in np.percentile(pitches, [2, 98]).round())
+    if max([high, *(differing or [])]) - min([low, *(differing or [])]) <= 36:
+        low, high = min([low, *(differing or [])]), max([high, *(differing or [])])
     missing = max(0, 12 - (high - low))
     return low - missing // 2 - 1, high + (missing + 1) // 2 + 1
 
@@ -436,11 +454,13 @@ def part_data(one: list[ChartLine], two: list[ChartLine], hand: list[ChartLine] 
     octaves: dict[int, int] = {}
     for chart_notes in notes:
         octaves.update(to_sung_octave(chart_notes, sung))
-    # what is the same in both charts is at one height, also half an octave from what is sung
-    pitches = {key: octaves[id(compared.same_bar[key])] if key in compared.same_bar else pitch
-               for key, pitch in octaves.items()}
-    low, high = shown_range(list(pitches.values()))
-    rows = [[_note_row(note, into_range(pitches[id(note)], low, high), id(note) in compared.same_bar,
+    for note in notes[1]:
+        # as far from the note of chart 1 as the list says, also half an octave from what is sung
+        if (other := compared.beside.get(id(note))) is not None:
+            octaves[id(note)] = note.midi + 12 * round((octaves[id(other)] - note.midi) / 12)
+    low, high = shown_range(list(octaves.values()), [octaves[id(note)] for chart_notes in notes[:2] for note in chart_notes
+                                                     if id(note) not in compared.same_bar])
+    rows = [[_note_row(note, into_range(octaves[id(note)], low, high), id(note) in compared.same_bar,
                        id(note) in compared.same_text) for note in chart_notes] for chart_notes in notes]
     starts = [[line.start_ms for line in chart] for chart in charts]
     lines = [[[round(start / 1000, 3), int(any(abs(start - other) < SAME_START_MS for other in starts[1 - side]))]
@@ -537,7 +557,12 @@ def charts_song(old: Path, new: Path, hand: Path | None, audio: Path | None, voc
     if audio is None:
         raise ValueError("neither chart names a sound file that is there: give it with --audio")
     hand = find_chart(hand) if hand else None
-    return Song(chart_name(hand) if hand else shared_name(charts), charts, (str(old), str(new)), audio, hand, vocals)
+    return Song(chart_name(hand) if hand else shared_name(charts), charts, path_labels(old, new), audio, hand, vocals)
+
+
+def path_labels(old: Path, new: Path) -> tuple[str, str]:
+    """What tells the paths of two charts apart: the first folder or file that differs, not the whole path."""
+    return next(((a, b) for a, b in zip(old.resolve().parts, new.resolve().parts) if a != b), (old.name, new.name))
 
 
 def differs(song: Song) -> bool:
@@ -602,7 +627,7 @@ def write_pitch_track(vocals: Path, target: Path) -> Path:
 
     from modules.Pitcher.Pitcher import get_pitch_with_swift_f0
 
-    audio, rate = librosa.load(str(vocals), sr=16000, mono=True)
+    audio, rate = librosa.load(str(vocals), sr=SAMPLE_RATE, mono=True)
     pitched = get_pitch_with_swift_f0(audio, int(rate))
     target.write_text(json.dumps({"times": list(pitched.times), "frequencies": list(pitched.frequencies),
                                   "confidence": list(pitched.confidence)}), encoding="utf-8")
@@ -702,16 +727,24 @@ def page_folder(out: Path) -> Path:
 
 def build_page(songs: list[Song], out: Path, rng: random.Random, force_cpu: bool = False) -> Path:
     """Write the page of the songs, in their order; its path."""
+    made = not out.exists()
     out.mkdir(parents=True, exist_ok=True)
     data = []
-    for number, song in enumerate(songs, 1):
-        print(f"song {number} of {len(songs)}", flush=True)
-        try:
-            data.append(add_song(song, len(data) + 1, out, rng, force_cpu))
-        except (OSError, ValueError, RuntimeError) as error:  # (RuntimeError: a separation that failed)
-            print(f"left out: {error}", flush=True)
-    if not data:
-        raise ValueError("no song could be made ready")
+    try:
+        for number, song in enumerate(songs, 1):
+            print(f"song {number} of {len(songs)}", flush=True)
+            try:
+                data.append(add_song(song, len(data) + 1, out, rng, force_cpu))
+            except Exception as error:  # noqa: BLE001 - one song that fails must not cost the others
+                print(f"left out: {error!r}", flush=True)
+        if not data:
+            raise ValueError("no song could be made ready")
+    except BaseException:
+        # (the folder was new or empty: without a page the next try finds it so again)
+        shutil.rmtree(out / "sounds", ignore_errors=True)
+        if made:
+            out.rmdir()
+        raise
     page = out / "index.html"
     page.write_text(page_html(data, secrets.token_hex(8)), encoding="utf-8")
     return page
@@ -725,7 +758,7 @@ def build_parser() -> argparse.ArgumentParser:
                         help="a work directory of the chart benchmark and the labels of two runs "
                              "(can be given several times: all of their songs on one page)")
     parser.add_argument("--songs", nargs="+", default=[], metavar="ID",
-                        help=f"with --runs: the IDs of the songs, or 'all' (default: {PICKED} songs that lost the most, "
+                        help=f"with --runs: the IDs of the songs (in every work directory), or 'all' (default: {PICKED} songs that lost the most, "
                              f"{PICKED} that gained the most and {PICKED} at random)")
     parser.add_argument("--charts", nargs=2, type=Path, metavar=("OLD", "NEW"),
                         help="instead of --runs: two charts of one song (song folders or UltraStar TXT)")

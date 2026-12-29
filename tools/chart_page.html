@@ -113,8 +113,8 @@ svg text { font-size: 13px; fill: var(--text); paint-order: stroke; stroke: var(
   <div id="told" hidden></div>
 </section>
 <section id="result" hidden>
-  <div class="bar"><h1>For the chat</h1><button id="copy">Copy</button><span id="copied" role="status"></span></div>
-  <textarea id="text" readonly aria-label="Text for the chat"></textarea>
+  <div class="bar"><h1>Your verdicts</h1><button id="copy">Copy</button><span id="copied" role="status"></span></div>
+  <textarea id="text" readonly aria-label="Your verdicts as a text"></textarea>
 </section>
 <footer id="keys"><kbd>space</kbd> play &nbsp; <kbd>←</kbd> <kbd>→</kbd> 2 s &nbsp; <kbd>N</kbd> <kbd>P</kbd> next, previous place &nbsp;
   <kbd>0</kbd> no tones &nbsp; <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> tones of chart 1, 2, hand-made &nbsp; <kbd>V</kbd> vocals or whole song &nbsp;
@@ -153,12 +153,12 @@ function clock(seconds) {
   return Math.floor(whole / 60) + ":" + String(whole % 60).padStart(2, "0");
 }
 
-/** The verdict in the words of the chat: "new", "old" or "about the same". `told`: what the seal of the song held. */
+/** The verdict in the words of the text to copy: "new", "old" or "about the same". `told`: what the seal of the song held. */
 function verdictWord(choice, told) {
   return choice === "same" ? "about the same" : told.charts[Number(choice)];
 }
 
-/** The text for the chat. `votes[i]`: {choice, note} or nothing; `told[i]`: the opened seal of a song with a vote. */
+/** The text to copy. `votes[i]`: {choice, note} or nothing; `told[i]`: the opened seal of a song with a vote. */
 function resultText(songs, votes, told) {
   const words = songs.map((_, i) => votes[i] ? verdictWord(votes[i].choice, told[i]) : null);
   const count = word => words.filter(w => w === word).length;
@@ -236,17 +236,19 @@ function play() {
   wakeTones();
   const element = audio();
   element.playbackRate = rate();
-  element.play().catch(error => { if (error.name !== "AbortError") trouble(); });
+  element.play().catch(trouble);
 }
+/** Says so when the sound that is chosen cannot be played. */
 function trouble() {
+  $("silent").hidden = !audio().error;
   $("silent").textContent = "The sound file cannot be played: " + song().sounds[state.sound] + " has to lie beside this page.";
-  $("silent").hidden = false;
 }
 function chooseSound(which) {
   if (which === state.sound) return;
   const time = songTime(), playing = !audio().paused;
   audio().pause();
   state.sound = which;
+  trouble();
   seek(time);
   if (playing) play();
   buttons();
@@ -257,7 +259,8 @@ audios.forEach((element, i) => {
     if (wanted !== null) { const to = wanted; wanted = null; seek(to); }
     size(); ticks();
   });
-  element.addEventListener("error", () => { if (element.getAttribute("src")) trouble(); });
+  element.addEventListener("error", trouble);
+  element.addEventListener("ended", () => { if (i === state.sound && state.again && part().places[state.place]) { seek(part().places[state.place].start - 1); play(); } });
   for (const name of ["play", "pause", "ended", "seeked", "waiting", "playing"])
     element.addEventListener(name, () => { if (i === state.sound) { clockAt = {song: element.currentTime, real: performance.now()}; restartTones(); $("play").textContent = element.paused ? "▶" : "❚❚"; } });
 });
@@ -323,7 +326,7 @@ const measure = document.createElement("canvas").getContext("2d");
 measure.font = '13px "DejaVu Sans", "Segoe UI", Verdana, sans-serif';
 const PITCHES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 function tooltip(chart, note) {
-  return chart + ": " + (note[4] || "(no word)") + ", " + (note[3] === 2 ? "spoken" : PITCHES[note[2] % 12]) + ", "
+  return chart + ": " + (note[4] || "(no word)") + ", " + (note[3] === 2 ? "spoken" : PITCHES[note[2] % 12]) + (note[3] === 1 ? ", golden" : "") + ", "
     + clock(note[0]) + (note[0] % 1).toFixed(2).slice(1) + ", " + (note[1] - note[0]).toFixed(2) + " s";
 }
 function bar(parent, chart, note, y, height, colour, opacity) {
@@ -487,8 +490,9 @@ function choosePart(index) {
 function chooseSong(index) {
   audios.forEach(element => element.pause());
   state.song = index; wanted = null;
-  $("silent").hidden = true;
   audios.forEach((element, i) => { element.src = song().sounds[i]; });
+  sized = "";  // drawn again once the length of its sound is known
+  trouble();
   clockAt = {song: 0, real: performance.now()};
   $("name").textContent = song().name;
   $("unfit").hidden = song().fits;
@@ -521,7 +525,7 @@ function verdict() {
     [0, 1].forEach(side => { const line = document.createElement("div"); line.textContent = "Chart " + (side + 1) + " was the " + truth.charts[side] + " one (" + truth.labels[side] + ")."; line.style.color = COLOURS[side]; words.appendChild(line); });
     const next = votes.findIndex(other => !other);
     const button = document.createElement("button");
-    button.textContent = next >= 0 ? "Next song" : "To the text for the chat";
+    button.textContent = next >= 0 ? "Next song" : "All verdicts";
     button.style.marginTop = "8px";
     button.addEventListener("click", () => { if (next >= 0) chooseSong(next); else $("result").scrollIntoView({behavior: "smooth"}); });
     words.appendChild(button);

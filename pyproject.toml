@@ -130,6 +130,7 @@ files = [
     "src/modules/romanization.py",
     "src/modules/romanization_vowels.py",
     "src/modules/song_lookup.py",
+    "tools/chart_page.py",
     "tools/dataset_to_ultrastar.py",
     "tools/mixed_language_benchmark.py",
     "tools/remote_benchmark.py",

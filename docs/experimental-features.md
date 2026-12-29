@@ -28,6 +28,12 @@ python tools/chart_review.py chart.txt review_folder --vocals vocals.wav --from 
 
 It needs the separated vocal that UltraSinger writes next to the chart (the file of the `#VOCALS` tag), or one given with `--vocals`.
 
+### Chart Page Tool
+
+`tools/chart_page.py` writes a page to open in the browser that lets you see and hear two charts of the same song next to each other and next to a hand-made one: the notes with their lyrics, the vocals played along, the notes as tones, and a list of the places that differ most. The two charts are shuffled, and only your verdict on a song shows which was which. For the songs of two benchmark runs, or for one song converted with two settings:
+
+* 📄 **[Hearing two charts blind](chart-benchmark.md#hearing-two-charts-blind)**
+
 ### LLM Lyric Correction (`--llm_correct`)
 
 Post-corrects WhisperX transcription using an OpenAI-compatible LLM API. The LLM sees sentence-level context and fixes misheard or misspelled words while preserving all timing data. If the API is unreachable or returns an error, the original lyrics are kept unchanged (fail-open). It corrects the words of the local transcription, so it does not run when that is skipped (synced lyrics found before it, or remote speech-to-text of the OpenAI-compatible provider).

@@ -56,7 +56,7 @@ NEWER_FLAGS = {"--romanize", "--romanize_vowels", "--duet", "--hf_token", "--dis
                "--remote_stt_provider", "--remote_stt_gemini_model", "--remote_stt_gemini_api_key",
                "--disable_line_splitting", "--title_note", "--disable_notes_without_lyrics",
                "--disable_held_note_joining", "--song_artist", "--song_title", "--song_year", "--song_genre",
-               "--remote_host", "--remote_folder", "--remote_ignore_gpu_use", "--metadata_source"}
+               "--remote_host", "--remote_folder", "--remote_ignore_gpu_use", "--metadata_source", "--refine_gap"}
 # the short ones are -a (does nothing now), -m, -v and the two of the input
 FLAGS = [flag for option in options.OPTIONS for flag in option.flags if flag != "-a" and flag not in NEWER_FLAGS]
 
@@ -353,6 +353,9 @@ def test_retired_and_deprecated_options_stay_out_of_the_help():
     ({"disable_held_note_joining": True}, "--disable_held_note_joining", ["--disable_held_note_joining"]),
     ({"disable_held_note_joining": False}, "--disable_held_note_joining", []),
     ({}, "--disable_held_note_joining", []),
+    ({"refine_gap": True}, "--refine_gap", ["--refine_gap"]),
+    ({"refine_gap": False}, "--refine_gap", []),
+    ({}, "--refine_gap", []),
 ])
 def test_gui_args(config, flag, expected):
     assert options.gui_args(config, flag) == expected

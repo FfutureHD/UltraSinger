@@ -9,7 +9,7 @@
 #VOCALS:Test Artist - Abendlied [Vocals].wav
 #INSTRUMENTAL:Test Artist - Abendlied [Instrumental].wav
 #BPM:420.0
-#GAP:385
+#GAP:384
 #TAGS:key: C major
 #CREATOR:UltraSinger [GitHub] 0.0.0-test
 : 0 9 16 Der

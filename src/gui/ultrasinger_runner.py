@@ -679,12 +679,13 @@ class UltraSingerRunner(QObject):
                 args.extend(gui_args(config, "--remote_stt_retry_wait"))
                 args.extend(gui_args(config, "--remote_stt_retry_max"))
 
-        # Refinement (on by default in the CLI, so "off" must be passed)
+        # Refinement (on by default in the CLI, so "off" must be passed; its
+        # GAP sweep is off by default, so there "on" is passed)
         if not config.get("refine_from_vocal", True):
             args.append("--disable_refine")
         else:
             args.append("--refine_from_vocal")
-            for flag in ("--disable_refine_pitch", "--disable_refine_timing", "--disable_refine_gap",
+            for flag in ("--disable_refine_pitch", "--disable_refine_timing", "--refine_gap",
                          "--refine_hit_ratio", "--refine_timing_threshold"):
                 args.extend(gui_args(config, flag))
 

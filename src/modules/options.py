@@ -820,11 +820,16 @@ OPTIONS: tuple[Option, ...] = (
             "Disable timing refinement (enabled by default when refine is on; always skipped\n"
             "for notes from a segmentation model)"
         )),
-        Option("--disable_refine_gap", "refine_gap", const=False, gui=GuiMapping("refine_gap", "off"),
+        Option("--refine_gap", "refine_gap", gui=GuiMapping("refine_gap"),
                help=(
-            "Disable the GAP sweep, which shifts all notes together by up to 70 ms to where\n"
-            "the game scores them best (enabled by default when refine is on; always\n"
-            "skipped for notes from a segmentation model)"
+            "Shift all notes together by up to 70 ms to where the game scores them best (the\n"
+            "GAP sweep). Off by default: it is made for the score, and on average it moves\n"
+            "notes and lyrics away from where hand-made charts have them. Only when refine\n"
+            "is on; always skipped for notes from a segmentation model"
+        )),
+        Option("--disable_refine_gap", "refine_gap", const=False,
+               help=(
+            "(legacy) Explicitly disable the GAP sweep (now the default)"
         )),
         Option("--refine_hit_ratio", "refine_hit_ratio", _number, gui=GuiMapping("refine_hit_ratio", "differs", 0.4),
                help=(

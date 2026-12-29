@@ -14,6 +14,7 @@ Date: 2026.07.05
   - Found lyrics lines squeezed into a place where nothing of them is heard are left out (not for Japanese and Chinese)
   - With a segmentation model (or `--octave_consistency`), a held tone keeps one octave
   - The score chart refit joins a fluttering tone into one note
+  - The whole song is no longer shifted at the end by up to 70 ms to where the game scores it best: measured on 98 songs, the notes, lyrics and word starts are closer to hand-made charts without it. `--refine_gap` (GUI: "Refine GAP") turns it on again, for the score; where settings saved in the GUI have it on, it stays on, and `--disable_refine_gap` is still accepted
   - A silence inside a word no longer breaks it into two words, and merging notes no longer shortens one
   - The key is detected from the whole song, without its silent parts
   - SwiftF0 pitches outside the singing range (C2 to C6) are ignored; a note left without any takes the pitch before it

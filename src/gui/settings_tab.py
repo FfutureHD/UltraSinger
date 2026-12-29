@@ -1370,13 +1370,15 @@ class ConversionSettingsForm(QWidget):
                                _DEFAULTS.get("refine_timing", True)))
 
         self._refine_gap = ToggleSwitch(
-            checked=self._config.get("refine_gap", True)
+            checked=self._config.get("refine_gap", False)
         )
         card.add_toggle_row("Refine GAP", self._refine_gap,
                            "Shift all notes together by up to 70 ms to where the game "
-                           "scores them best. Skipped for notes from a segmentation model.",
+                           "scores them best. Off by default: it is made for the score, and "
+                           "on average it moves notes and lyrics away from where hand-made "
+                           "charts have them. Skipped for notes from a segmentation model.",
                            reset_callback=lambda: self._refine_gap.setChecked(
-                               _DEFAULTS.get("refine_gap", True)))
+                               _DEFAULTS.get("refine_gap", False)))
 
         # Hit ratio threshold
         self._refine_hit_ratio = _NoScrollDoubleSpinBox()

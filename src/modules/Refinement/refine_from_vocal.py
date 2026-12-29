@@ -440,8 +440,15 @@ def refine_gap_with_uscore(
 
     Total: ~34 scoring runs for 1 ms accuracy.
 
-    Benchmarks show UltraSinger notes start systematically ~25-35 ms too
-    late.  This pass typically recovers +80-120 game points.
+    This pass typically recovers +80-120 game points (of 10,000).  It is off
+    by default (``--refine_gap``) because it is made for that score only:
+    measured against the hand-made charts of 98 songs, in four runs, the
+    charts agree better with them when the shift is undone (notes at the
+    right time and pitch +0.6 to +0.75 points on average, lyrics +0.65 to
+    +0.9, word starts +0.8 to +1.4).  The shifts to a later time cost notes
+    and lyrics; those to an earlier time gain a little there but cost word
+    starts, so keeping only these is no better than none.  Two equal runs
+    can also shift one song differently.
 
     Args:
         midi_segments: Notes to shift (modified in-place).
@@ -459,7 +466,7 @@ def refine_gap_with_uscore(
 
     Returns:
         Tuple of (midi_segments, best offset in ms).  Offset is negative
-        when notes were shifted earlier (the common case).
+        when notes were shifted earlier.
     """
     from ultrastar_score import score_song, Difficulty
     from ultrastar_score.parser import parse_ultrastar

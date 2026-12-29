@@ -122,6 +122,7 @@ def test_other_beats_and_another_octave_are_no_difference(tmp_path):
     (_changed(1, 2, end=7000), "away", "ends 0.5 s later in chart 2"),
     (_changed(1, 0, kind="R"), "float", "spoken in chart 2, sung in the other"),
     (_without(1, 0), "float", "only in chart 1"),
+    (_changed(1, 0, word="~"), "float", "no word in chart 2"),
 ])
 def test_what_differs_at_a_word(two, title, text):
     one = _lines(*SONG)
@@ -177,6 +178,9 @@ def test_what_is_the_same_is_known_note_by_note():
     compared = cp.compare_charts(one, two)
     assert [id(note) in compared.same_bar for line in two for note in line.notes] == [True, False] + [True] * 5
     assert all(id(note) in compared.same_text for line in one + two for note in line.notes)
+    # a comma is no other word
+    compared = cp.compare_charts(one, _changed(1, 0, word="Float, ", pitch=69))
+    assert id(one[1].notes[0]) in compared.same_text and id(one[1].notes[0]) not in compared.same_bar
     # another word on the same bar
     compared = cp.compare_charts(one, _changed(1, 0, word="gloat "))
     assert id(one[1].notes[0]) in compared.same_bar and id(one[1].notes[0]) not in compared.same_text
@@ -417,6 +421,31 @@ def test_the_sound_has_one_decoding_and_no_tags(tmp_path, no_sound):
     cp.build_page([cp.Song("x", (chart, other), ("a", "b"), tmp_path / "song.mp3")], tmp_path / "page", random.Random(1))
     assert [(source.name, target) for source, target, _ in no_sound] == [
         ("song.mp3", "song.wav"), ("separated.wav", "01-vocals.ogg"), ("song.wav", "01-song.ogg")]
+
+
+def test_the_vocals_that_are_there_are_not_separated_again(tmp_path, no_sound):
+    chart = _write_chart(tmp_path / "x.txt", SONG)
+    cp.build_page([cp.Song("x", (chart, chart), ("a", "b"), tmp_path / "song.mp3", vocals=tmp_path / "voice.ogg")],
+                  tmp_path / "page", random.Random(1))
+    assert [(source.name, target) for source, target, _ in no_sound][1:3] == [("voice.ogg", "vocals.wav"), ("vocals.wav", "01-vocals.ogg")]
+
+
+def test_a_song_that_fails_does_not_cost_the_others(tmp_path, no_sound, monkeypatch, capsys):
+    def separate(song, folder, force_cpu, failing=[True, False]):  # noqa: B006
+        if failing.pop(0):
+            raise RuntimeError("the separation ran out of memory")
+        return folder / "separated.wav"
+
+    monkeypatch.setattr(cp, "separate_vocals", separate)
+    chart = _write_chart(tmp_path / "x.txt", SONG)
+    songs = [cp.Song(name, (chart, chart), ("a", "b"), tmp_path / "song.mp3") for name in ("One", "Two")]
+    page = cp.build_page(songs, tmp_path / "page", random.Random(1))
+    assert "left out: the separation ran out of memory" in capsys.readouterr().out
+    assert '"name":"Two"' in page.read_text(encoding="utf-8") and '"name":"One"' not in page.read_text(encoding="utf-8")
+    assert (tmp_path / "page" / "sounds" / "01-vocals.ogg").is_file()
+    monkeypatch.setattr(cp, "separate_vocals", lambda *_: (_ for _ in ()).throw(RuntimeError("again")))
+    with pytest.raises(ValueError, match="no song"):
+        cp.build_page(songs, tmp_path / "other", random.Random(1))
 
 
 def test_the_hand_made_chart_is_moved_onto_the_singing(tmp_path, no_sound):

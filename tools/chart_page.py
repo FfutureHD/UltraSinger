@@ -181,6 +181,8 @@ def describe(difference: Difference) -> str:
     seconds = f"{abs(difference.amount) / 1000:.1f} s"
     if kind == "word":
         return "another word"
+    if kind == "no word":
+        return f"no word in {chart}"
     if kind == "only":
         return f"only in {chart}"
     if kind == "pitch":
@@ -251,7 +253,8 @@ def compare_words(a: Word, b: Word, grid_a: np.ndarray, grid_b: np.ndarray) -> l
     found = []
     seconds = max(a.end - a.start, b.end - b.start) / 1000
     if a.key != b.key:
-        found.append(Difference("word", seconds))
+        found.append(Difference("word", seconds) if a.key and b.key else
+                     Difference("no word", seconds, chart=2 if a.key else 1))
     later = b.start - a.start
     if abs(later) >= SAME_START_MS:
         found.append(Difference("start", min(abs(later) / 1000, 2.0), later, 2 if later > 0 else 1))
@@ -341,7 +344,7 @@ def _mark_same_notes(a: Word, b: Word, whole: bool, same_bar: dict[int, ChartNot
         if other is None or abs(other.start_ms - note.start_ms) >= SAME_START_MS:
             continue
         left.remove(other)
-        if note.word.strip().casefold() == other.word.strip().casefold():
+        if normalize_word(note.word) == normalize_word(other.word):
             same_text.update((id(note), id(other)))
         if (abs(other.end_ms - note.end_ms) < SAME_END_MS and note.freestyle == other.freestyle
                 and (note.freestyle or int(fold(other.midi - note.midi)) == 0)):
@@ -507,7 +510,11 @@ def runs_songs(workdir: Path, old: str, new: str) -> list[Song]:
         if not all((run / "result.json").exists() for run in runs):
             continue
         pitch = pitch_cache_of_run(runs[0]) or pitch_cache_of_run(runs[1])
-        rows = [evaluate_song(entry, run, MIN_REF_FIT, False, pitch) for run in runs]
+        try:
+            rows = [evaluate_song(entry, run, MIN_REF_FIT, False, pitch) for run in runs]
+        except Exception as error:  # noqa: BLE001 - one broken song must not stop the page
+            print(f"{entry['id']} left out: {error!r}")
+            continue
         if any(row["status"] == "no_output" for row in rows):
             failed += 1
             continue
@@ -657,7 +664,11 @@ def add_song(song: Song, number: int, out: Path, rng: random.Random, force_cpu: 
         # one decoding for everything that is heard, seen and measured, so that all of it has the same times
         whole = folder / "song.wav"
         _ffmpeg(song.audio, whole, "-ar", "44100", "-ac", "2")
-        vocals = song.vocals or separate_vocals(whole, folder, force_cpu)
+        if song.vocals is not None:
+            vocals = folder / "vocals.wav"
+            _ffmpeg(song.vocals, vocals, "-ar", "44100")
+        else:
+            vocals = separate_vocals(whole, folder, force_cpu)
         pitch = write_pitch_track(vocals, folder / "pitch.json")
         if song.hand is not None and (song.rows is None or song.rows[0].get("ref_fit_pct") is None):
             # (a run without a pitch track did not say where the hand-made chart lies in time)
@@ -696,7 +707,12 @@ def build_page(songs: list[Song], out: Path, rng: random.Random, force_cpu: bool
     data = []
     for number, song in enumerate(songs, 1):
         print(f"song {number} of {len(songs)}", flush=True)
-        data.append(add_song(song, number, out, rng, force_cpu))
+        try:
+            data.append(add_song(song, len(data) + 1, out, rng, force_cpu))
+        except (OSError, ValueError, RuntimeError) as error:  # (RuntimeError: a separation that failed)
+            print(f"left out: {error}", flush=True)
+    if not data:
+        raise ValueError("no song could be made ready")
     page = out / "index.html"
     page.write_text(page_html(data, secrets.token_hex(8)), encoding="utf-8")
     return page
@@ -718,7 +734,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--audio", type=Path, help="with --charts: the song (default: the file its charts name)")
     parser.add_argument("--vocals", type=Path,
                         help="with --charts: its separated vocals (default: the charts' #VOCALS file, else they are separated)")
-    parser.add_argument("--force_cpu", action="store_true", help="separate the vocals on the CPU")
+    parser.add_argument("--force-cpu", action="store_true", help="separate the vocals on the CPU")
     return parser
 
 

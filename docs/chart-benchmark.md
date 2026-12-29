@@ -386,8 +386,9 @@ begin elsewhere. The singers of a duet are compared one by one.
 
 **Blind.** The two charts are called 1 and 2, shuffled for each song, and the songs come
 in a mixed order. Only once a verdict on a song is saved, the page shows which chart was
-which, with the numbers of both against the hand-made chart. The verdicts and notes are kept in the browser
-(without the names of the songs), and at the end the page has them as a short text to copy.
+which, with the numbers of both against the hand-made chart. The verdicts and notes are
+kept in the browser (without the names of the songs), and at the end the page has them as
+a short text to copy.
 
 * "Lost" and "gained" is the average change of the six numbers that decide on a chart
   change (`chart_agreement_pct`, `chart_precision_pct`, `pitch_exact_pct`,
@@ -396,8 +397,7 @@ which, with the numbers of both against the hand-made chart. The verdicts and no
   reference are not picked (with `--songs` they are taken, and the page says so), nor
   songs whose chart is the same in both runs.
 * A run keeps no audio, so the vocals are separated again, with the model that
-  UltraSinger takes by default: about a minute for a song on a GPU, much longer with
-  `--force_cpu`. The song is read from your library (the `media` of `songs.json`). For
+  UltraSinger takes by default, on the GPU when there is one (`--force-cpu`: never). The song is read from your library (the `media` of `songs.json`). For
   `--charts`, the sound and the vocals are the files that the charts name (`#AUDIO`,
   `#VOCALS`), or those given with `--audio` and `--vocals`.
 * The sound files are Opus (ffmpeg with libopus writes them), about 4 MB for a song of

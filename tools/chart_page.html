@@ -189,7 +189,8 @@ const NAMES = ["Chart 1", "Chart 2"], COLOURS = ["var(--one)", "var(--two)"];
 const audios = [$("audio0"), $("audio1")];
 
 const state = {song: 0, part: 0, view: "A", hand: true, sound: 0, tones: "off", slow: false, again: false, place: -1};
-let votes = DATA.songs.map(() => null), told = DATA.songs.map(() => null), choice = null;
+let votes = DATA.songs.map(() => null);
+const told = DATA.songs.map(() => null), drafts = DATA.songs.map(() => ({choice: null, note: ""}));  // drafts: not saved yet
 
 // --- verdicts, kept in this browser (without the names of the songs) -------------------------------------------------
 const KEY = "chart-page-" + DATA.id;
@@ -413,13 +414,14 @@ function size() {
 new ResizeObserver(size).observe($("stage"));
 
 let turning = 0;
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
 /** Keep the place that is played in the picture: it stands still and turns like a page. */
 function follow(time, jump) {
   const box = $("scroll"), x = time * PX, width = box.clientWidth, now = performance.now();
   if (!jump && (now < turning || (x >= box.scrollLeft && x <= box.scrollLeft + width * .88))) return;
   turning = now + 600;
   if (jump && x >= box.scrollLeft + 20 && x <= box.scrollLeft + width * .6) return;
-  box.scrollTo({left: Math.max(0, x - width * (jump ? .25 : .12)), behavior: jump ? "auto" : "smooth"});
+  box.scrollTo({left: Math.max(0, x - width * (jump ? .25 : .12)), behavior: jump || calm.matches ? "auto" : "smooth"});
 }
 function draw(time) {
   $("head").style.transform = "translateX(" + time * PX + "px)";
@@ -484,7 +486,7 @@ function choosePart(index) {
 }
 function chooseSong(index) {
   audios.forEach(element => element.pause());
-  state.song = index; choice = null; wanted = null;
+  state.song = index; wanted = null;
   $("silent").hidden = true;
   audios.forEach((element, i) => { element.src = song().sounds[i]; });
   clockAt = {song: 0, real: performance.now()};
@@ -504,14 +506,14 @@ function chooseSong(index) {
 
 // --- the verdict ----------------------------------------------------------------------------------------------------
 function verdict() {
-  const vote = votes[state.song], truth = told[state.song];
+  const vote = votes[state.song], truth = told[state.song], shown = vote || drafts[state.song];
   document.querySelectorAll("[data-vote]").forEach(button => {
-    press(button, button.dataset.vote === (vote ? vote.choice : choice));
+    press(button, button.dataset.vote === shown.choice);
     button.disabled = !!vote;
   });
-  $("note").value = vote ? vote.note : "";
+  $("note").value = shown.note;
   $("save").hidden = !!vote;
-  $("save").disabled = choice === null;
+  $("save").disabled = shown.choice === null;
   $("told").hidden = !vote;
   $("told").textContent = "";
   if (vote) {
@@ -536,14 +538,16 @@ function verdict() {
   $("copied").textContent = "";
 }
 $("save").addEventListener("click", () => {
-  if (choice === null || votes[state.song]) return;
-  votes[state.song] = {choice: choice, note: $("note").value.trim()};
+  const draft = drafts[state.song];
+  if (draft.choice === null || votes[state.song]) return;
+  votes[state.song] = {choice: draft.choice, note: draft.note.trim()};
   told[state.song] = openSeal(state.song);
   keep(); buttons(); verdict(); picture();
 });
 $("note").addEventListener("input", () => {
   const vote = votes[state.song];
   if (vote) { vote.note = $("note").value.trim(); keep(); $("text").value = resultText(DATA.songs, votes, told); }
+  else drafts[state.song].note = $("note").value;
 });
 $("copy").addEventListener("click", async () => {
   $("text").select();
@@ -572,7 +576,7 @@ $("volume").addEventListener("input", () => audios.forEach(element => { element.
 $("toneVolume").addEventListener("input", () => { if (toneVolume) toneVolume.gain.value = $("toneVolume").value * 0.4; });
 document.querySelectorAll("[data-tones]").forEach(button => button.addEventListener("click", () => chooseTones(button.dataset.tones)));
 document.querySelectorAll("[data-vote]").forEach(button => button.addEventListener("click", () => {
-  choice = button.dataset.vote;
+  drafts[state.song].choice = button.dataset.vote;
   document.querySelectorAll("[data-vote]").forEach(other => press(other, other === button));
   $("save").disabled = false;
 }));

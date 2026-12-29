@@ -322,6 +322,8 @@ class ConversionSettingsForm(QWidget):
         field.setValidator(_MaxCharsValidator(self.SONG_NAME_MAX, field))
         field.setPlaceholderText("The chart keeps its own" if self._keeps_chart_name else "Empty: found as usual")
         field.setEnabled(not self._keeps_chart_name)
+        if self._keeps_chart_name:
+            field.setObjectName("chartNameField")  # (its hint can be read, see styles.qss)
         return field
 
     def _build_song_section(self):
@@ -334,7 +336,7 @@ class ConversionSettingsForm(QWidget):
             "video have it wrong. It stays exactly as typed in the chart (#ARTIST); the song folder and "
             "the file names have it as far as a file name can hold it. The lyrics are searched by it, "
             "and the song is looked up by it in the song database (MusicBrainz) for the year, the genres "
-            "and the cover (no lookup with \"Tags only, no lookup\" under Song Name From). Empty: the "
+            "and the cover (not a local file with \"Tags only, no lookup\" under Song Name From). Empty: the "
             "artist is found as usual, also when only the title is typed."),
                      reset_callback=lambda: self._song_artist.setText(_DEFAULTS["song_artist"]))
         self._song_title = self._song_name_field("song_title")
@@ -820,7 +822,7 @@ class ConversionSettingsForm(QWidget):
                      "and no readable picture, the video's thumbnail (which comes first for a live recording or "
                      "a cover). A video link names the song by its video (by the file, when the "
                      "video's details cannot be read). An artist or a title typed in the settings of a song "
-                     "comes before all of these; with one, 'Tags only' also means no lookup for a video link.",
+                     "comes before all of these. A video link is looked up with 'Tags only' as well.",
                      reset_callback=lambda: self._set_metadata_source(_DEFAULTS["metadata_source"]))
 
         # Lyrics lookup

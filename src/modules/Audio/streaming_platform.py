@@ -418,10 +418,9 @@ def song_of_track(track: DeezerTrack, given: GivenName = GivenName()) -> SongInf
     What the user has ``given`` (see ``given_name``) stands in the place of
     Deezer's."""
     artist, title = given.instead_of(track.artist, track.title_short, crossed=False)
-    look_up = given.lookup or not given
-    found = song_info_by_isrc(track.isrc, track.duration) if track.isrc and look_up else None
+    found = song_info_by_isrc(track.isrc, track.duration) if track.isrc else None
     year, genres = (found.year, found.genres) if found else (None, None)
-    if not (year and genres) and look_up:
+    if not (year and genres):
         # (Deezer named the song already: a busy song database is not waited for long)
         named = find_song(artist, title, track.title_short, duration=track.duration,
                           fallback=True, given=given)

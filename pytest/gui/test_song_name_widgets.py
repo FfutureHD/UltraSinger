@@ -101,6 +101,21 @@ class TestTheFields:
             assert form._title_note.isEnabled()
             assert _names(opened.get_overrides()) == {}
 
+    def test_the_hint_of_a_field_switched_off_can_be_read(self, request):
+        """It is as light as that of the title note, in the style of the app."""
+        request.addfinalizer(lambda: _app.setStyleSheet(""))
+        _app.setStyleSheet((Path(settings_tab.__file__).parent / "resources" / "styles.qss").read_text(encoding="utf-8"))
+        form = ConversionSettingsForm(dict(_DEFAULTS), per_song=True, keeps_chart_name=True)
+        request.addfinalizer(form.close)
+        form.show()
+        _app.processEvents()
+
+        def lightest(field):
+            image = field.grab().toImage()
+            return max(image.pixelColor(x, y).lightness() for x in range(12, image.width() // 2)
+                       for y in range(8, image.height() - 8))
+        assert min(lightest(field) for field in _fields(form)) >= lightest(form._title_note) - 12
+
 
 class TestTheWidthOfTheDialog:
     """The reset buttons at the right edge of the form are in the window as it opens."""

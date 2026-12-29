@@ -1,12 +1,14 @@
 """The song's name as given (--song_artist, --song_title, --song_year,
 --song_genre): it stays exactly as given, and the song is looked up by it for
 the year, the genres and the cover; of one alone, together with what the file
-or the video gives for the other. With --metadata_source tags there is no
-lookup: so the chart benchmark names its songs as the run it compares with."""
+or the video gives for the other. A local file is not looked up at all with
+--metadata_source tags: so the chart benchmark names its songs as the run it
+compares with."""
 
 from __future__ import annotations
 
 import io
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -46,11 +48,7 @@ class TestOptions:
 
     def test_the_options(self):
         settings = us.init_settings(["-i", "test.mp3", *NAME, "--song_year", "1999", "--song_genre", "Pop, Rock"])
-        assert us._given_name(settings) == GivenName("Some Artist", "Some Title", "1999", "Pop, Rock", lookup=True)
-
-    def test_no_lookup_with_the_tags_only(self):
-        settings = us.init_settings(["-i", "test.mp3", *ARTIST, "--metadata_source", "tags"])
-        assert us._given_name(settings) == GivenName("Some Artist", lookup=False)
+        assert us._given_name(settings) == GivenName("Some Artist", "Some Title", "1999", "Pop, Rock")
 
     def test_an_artist_with_a_dash_stays_whole(self):
         settings = us.init_settings(["-i", "test.mp3", "--song_artist", "A - B", "--song_title", "C"])
@@ -293,10 +291,12 @@ class TestFileOfAVideo(_FileInput):
         media_info, lookups = self._infos(tmp_path / "1", monkeypatch, TAGS, None, *ARTIST)
         assert lookups == [("Some Title", "Some Artist")]
         assert self._name(media_info) == ("Some Artist", "Some Title", None, None)  # (the tags are not read)
-        for source, looked_up in (("musicbrainz", [("Some Title", "Some Artist")]), ("tags", [])):
-            _, lookups = self._infos(tmp_path / source, monkeypatch, TAGS, FOUND, *ARTIST,
-                                     "--metadata_source", source)
-            assert lookups == looked_up
+        found = replace(FOUND, cover_image_data=_image("blue"))
+        for source in ("musicbrainz", "tags"):  # (they say where the name of a file comes from)
+            media_info, lookups = self._infos(tmp_path / source, monkeypatch, TAGS, found, *ARTIST,
+                                              "--metadata_source", source)
+            assert lookups == [("Some Title", "Some Artist")]
+            assert (media_info.year, media_info.genre, media_info.cover_url) == ("2001", "Pop", "https://covers/1")
 
     def test_the_names_of_the_video_are_left_alone(self, tmp_path, monkeypatch):
         """Neither is the remembered one taken, nor the one found remembered."""
@@ -341,7 +341,7 @@ class TestLink:
     @pytest.mark.parametrize("link, function", [(LINK, "download_from_video_platform"),
                                                 ("https://www.deezer.com/track/9", "download_from_streaming_link")])
     def test_the_conversion_hands_it_over(self, monkeypatch, link, function):
-        us.init_settings(["-i", link, *NAME, "--song_year", "1999"])
+        us.init_settings(["-i", link, *NAME, "--song_year", "1999", "--metadata_source", "tags"])
         download = MagicMock(return_value=("b", "f", "a", MediaInfo(title="Title", artist="Artist")))
         monkeypatch.setattr(us, function, download)
         us.InitProcessData(us.settings)

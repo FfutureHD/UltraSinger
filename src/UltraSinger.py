@@ -2873,8 +2873,7 @@ def _save_file_picture(file_path: str, basename: str, song_folder: str) -> bool:
 
 def _given_name(settings: Settings) -> GivenName:
     """The name that the user gives the song (--song_artist and the others)."""
-    return GivenName(settings.song_artist, settings.song_title, settings.song_year, settings.song_genre,
-                     lookup=settings.metadata_source != "tags")
+    return GivenName(settings.song_artist, settings.song_title, settings.song_year, settings.song_genre)
 
 
 def infos_from_audio_video_input_file(
@@ -2950,7 +2949,7 @@ def infos_from_audio_video_input_file(
     if not title:
         artist, title = (tags["artist"], tags["title"]) if looked_up_by_tags else (file_artist, file_title)
 
-    if settings.metadata_source == "tags" and (named_by_file or given):
+    if settings.metadata_source == "tags" and named_by_file:
         # No lookup, and no cover from it
         song_info = with_file_tags(SongInfo(title=title, artist=artist or "Unknown Artist"), tags, report=not given)
     else:

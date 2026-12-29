@@ -22,7 +22,7 @@ from modules.ProcessData import MediaInfo
 from modules.console_colors import ULTRASINGER_HEAD, gold_highlighted, red_highlighted
 from modules.Image.image_helper import save_image
 from modules.given_name import GivenName
-from modules.musicbrainz_client import UNKNOWN_ARTIST, SongInfo, search_musicbrainz
+from modules.musicbrainz_client import SongInfo, search_musicbrainz
 from modules.name_matching import (
     artist_from_channel,
     is_special_version,
@@ -499,11 +499,8 @@ def find_song(artist: str, title: str, video_title: str,
     if on_name is not None:
         def named(song):
             on_name(named_song(song, video_title, title, description, verbose=False))
-    if given and not given.lookup:
-        song_info = SongInfo(title=title, artist=artist or UNKNOWN_ARTIST)
-    else:
-        song_info = look_up(video_id, title, artist, duration, quiet=quiet, images=images, on_name=named,
-                            stop=stop, search=search_musicbrainz, fallback=fallback)
+    song_info = look_up(video_id, title, artist, duration, quiet=quiet, images=images, on_name=named,
+                        stop=stop, search=search_musicbrainz, fallback=fallback)
     song_info = given.asked_for(song_info, artist, title)
     return named_song(song_info, video_title, title, description, verbose=not quiet)
 

@@ -37,14 +37,12 @@ _ANY_DASH_RE = re.compile(r"(\s*)[-–—](\s*)")
 @dataclasses.dataclass(frozen=True)
 class GivenName:
     """The name given to a song; false without an artist and a title. A year or
-    genres of "" are given as well: the song has none, whatever is found.
-    ``lookup``: the song is looked up (not with --metadata_source tags)."""
+    genres of "" are given as well: the song has none, whatever is found."""
 
     artist: str | None = None
     title: str | None = None
     year: str | None = None
     genres: str | None = None
-    lookup: bool = True
 
     def __bool__(self) -> bool:
         return bool(self.artist or self.title)

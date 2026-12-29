@@ -74,13 +74,6 @@ class TestVideo:
             assert len(lookups) == 1
             assert basename == name
 
-    def test_no_lookup_with_the_tags_only(self, tmp_path, monkeypatch):
-        basename, media_info, lookups = self._download(
-            tmp_path, monkeypatch, FOUND, GivenName(artist="Some Artist", lookup=False))
-        assert lookups == []
-        assert basename == "Some Artist - Some Title (Live)"
-        assert media_info.cover_url == "https://thumbnail"
-
     @pytest.mark.parametrize("title, given, name", [
         # A long dash is one between the artist and the title too
         ("Mira Quill \u2013 Paper Boats (Official Video)", GivenName(artist="Mira Quill"), ("Mira Quill", "Paper Boats")),
@@ -142,10 +135,6 @@ class TestDeezerTrack:
         assert self._song(monkeypatch, GivenName(title="Paper Boats (Acoustic)")) == (
             ("Mira Quill", "Paper Boats (Acoustic)", "1999"), ["XX1234567890"], [("Paper Boats (Acoustic)", "Mira Quill")])
         assert self._song(monkeypatch, GivenName())[0] == ("Mira Quill", "Paper Boats", "1999")
-
-    def test_no_lookup_with_the_tags_only(self, monkeypatch):
-        assert self._song(monkeypatch, GivenName(artist="M. Quill", lookup=False)) == (
-            ("M. Quill", "Paper Boats", "2011"), [], [])
 
     def test_the_video_is_that_of_the_track(self, monkeypatch):
         seen = []

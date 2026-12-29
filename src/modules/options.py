@@ -379,8 +379,8 @@ OPTIONS: tuple[Option, ...] = (
             "stays exactly as given. The song is looked up in the song database (MusicBrainz)\n"
             "by it, for the year, the genres and the cover. Without --song_title, the title is\n"
             "found as usual. For a local file and a link (also with --video_url), not for an\n"
-            "UltraStar .txt, which keeps the name of its chart. No lookup at all with\n"
-            "--metadata_source tags"
+            "UltraStar .txt, which keeps the name of its chart. A local file is not\n"
+            "looked up at all with --metadata_source tags"
         )),
         Option("--song_title", "song_title", _song_name, gui=GuiMapping("song_title"),
                help=(
@@ -418,7 +418,7 @@ OPTIONS: tuple[Option, ...] = (
             "live recording or a cover).\n"
             "With --video_url the video names the song (the file, when the video's\n"
             "details cannot be read). --song_artist and --song_title come before all of\n"
-            "these; with them, tags also means no lookup for a link"
+            "these. A link and --video_url are looked up with tags as well"
         )),
         Option("--yt_po_token", "yt_po_token", _text,
                help=(

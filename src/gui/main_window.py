@@ -777,22 +777,13 @@ class MainWindow(QMainWindow):
     def _on_requeue_item(self, item_id: str):
         """Re-queue a completed item for re-conversion.
 
-        Creates a new pending queue item with the same source, then opens
-        the per-song settings dialog so the user can set overrides
-        (e.g. manual language) before starting.
+        Creates a new pending queue item with the same source and the same
+        per-song settings, then opens the per-song settings dialog so the user
+        can change what was wrong (e.g. the language) before starting.
         """
-        old_item = next(
-            (it for it in self._queue_mgr.items if it.id == item_id), None
-        )
-        if old_item is None:
+        new_item = self._queue_mgr.clone_item(item_id)
+        if new_item is None:
             return
-
-        # Create a new pending item with the same source
-        new_item = self._queue_mgr.add_item(
-            old_item.input_source, old_item.input_type, old_item.title,
-        )
-        if old_item.video_id:
-            new_item.video_id = old_item.video_id
 
         self._update_queue_buttons()
 

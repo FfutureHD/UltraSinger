@@ -38,6 +38,7 @@ Date: 2026.07.05
   - The pitch context model has its own Train button and window; the button next to the chart confidence model explains how that one is trained
   - The settings have the new options for duets (with the token), romanized chart, line splitting, notes without lyrics, joining of held notes, chart confidence and remote speech-to-text provider; the title note is set per song
   - The queue list shows a song under the artist and title typed in its settings, and the old name on hovering
+  - A finished song that is queued again keeps its own settings (typed name, title note, own lyrics, language, ...) instead of starting without any
   - The settings of a song open wide enough for all their fields: the reset buttons at the right were outside the window
   - The GUI, its conversions and trainings start with the installed Python environment, without going through uv
 

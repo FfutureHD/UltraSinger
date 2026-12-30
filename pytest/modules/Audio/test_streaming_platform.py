@@ -439,6 +439,15 @@ class TestSongOfTrack(unittest.TestCase):
         _, by_isrc, _ = self._song(track=_track(isrc=""))
         by_isrc.assert_not_called()
 
+    def test_without_a_lookup(self):
+        with patch.object(sp, "song_info_by_isrc") as by_isrc, patch.object(sp, "find_song") as by_name, \
+                patch.object(sp, "_download_cover", return_value=b"IMAGE"):
+            song = sp.song_of_track(_track(), look_up=False)
+        by_isrc.assert_not_called()
+        by_name.assert_not_called()
+        self.assertEqual((song.artist, song.title, song.year, song.genres, song.cover_image_data),
+                         ("Test Band", "Blue Harbour", "2011", None, b"IMAGE"))
+
     def test_without_a_cover(self):
         song, _, _ = self._song(cover=None)
         self.assertEqual((song.cover_image_data, song.cover_url), (None, None))
@@ -502,6 +511,7 @@ class TestDownloadFromStreamingLink(unittest.TestCase):
         message = str(caught.exception)
         self.assertIn("Test Band - Blue Harbour", message)
         self.assertIn("local file", message)
+        self.assertIn("--streaming_url", message)
 
     def test_any_failure_of_a_download_gives_way_to_the_next(self):
         result, _, _, _, _ = self._download(
@@ -512,6 +522,15 @@ class TestDownloadFromStreamingLink(unittest.TestCase):
     def test_every_video_failing_is_the_same_error(self):
         with self.assertRaisesRegex(InputError, "local file"):
             self._download([("https://v/1", {})], [yt_dlp.utils.DownloadError("members only")])
+
+
+class TestOtherLength(unittest.TestCase):
+    def test_from_ten_seconds_on(self):
+        for audio_s in (190.1, 200.0, 209.9, None, 0.0):
+            self.assertIsNone(sp.other_length(_track(), audio_s))
+        self.assertIsNone(sp.other_length(_track(duration=0.0), 200.0))
+        self.assertIn("10 s longer than the Deezer track (210 s, the track 200 s)", sp.other_length(_track(), 210.0))
+        self.assertIn("25 s shorter than the Deezer track (175 s, the track 200 s)", sp.other_length(_track(), 175.2))
 
 
 class TestDeezerLinkKind(unittest.TestCase):

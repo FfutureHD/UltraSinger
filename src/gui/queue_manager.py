@@ -546,8 +546,8 @@ class QueueManager(QObject):
             info["failure_lines"].append(m.group(1))
             return
 
-        # The audio is not as long as the Deezer track that names the song (told twice: at once and at the end)
-        m = re.match(r"\[UltraSinger\] Warning: (the audio is \d+ s (?:longer|shorter) than the Deezer track .+)$", clean)
+        # The audio is not as long as the Deezer track that names the song (told at once and at the end)
+        m = re.match(r"\[UltraSinger\] Warning: (the audio is \d+ s \w+ than the Deezer track .+)$", clean)
         if m:
             info["other_length"] = m.group(1)
             return

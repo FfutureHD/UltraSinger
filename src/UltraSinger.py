@@ -648,8 +648,6 @@ def run(settings: Settings) -> tuple[str, Score, Score]:
     finish_cache_folder(process_data, settings)
 
     _print_failures(process_data)
-    if process_data.other_length:
-        print(f"{ULTRASINGER_HEAD} {gold_highlighted('Warning:')} {process_data.other_length}")
 
     # Print Support
     print_support()
@@ -657,7 +655,10 @@ def run(settings: Settings) -> tuple[str, Score, Score]:
 
 
 def _print_failures(process_data: ProcessData) -> None:
-    """The steps that failed and the conversion went on, as the last lines of the run (the GUI counts them)."""
+    """The steps that failed and the conversion went on, as the last lines of the run (the GUI counts them);
+    before them again that the audio is not as long as the Deezer track that names the song."""
+    if process_data.other_length:
+        print(f"{ULTRASINGER_HEAD} {gold_highlighted('Warning:')} {process_data.other_length}")
     failures = process_data.failures
     if not failures:
         return

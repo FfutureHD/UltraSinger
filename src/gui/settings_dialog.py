@@ -32,8 +32,9 @@ class PerSongSettingsDialog(QDialog):
 
     Shows the full ``ConversionSettingsForm`` pre-populated with the
     global config merged with any existing per-song overrides.  On
-    accept, the caller can retrieve the *overrides-only* dict (values
-    that differ from the global config).
+    accept, the caller can retrieve the *overrides-only* dict: the values
+    that differ from the global config, and the language once it was set by
+    hand for the song, also when it equals the global one.
     """
 
     def __init__(
@@ -50,6 +51,8 @@ class PerSongSettingsDialog(QDialog):
         self.setWindowTitle(f"Settings: {title}" if title else "Per-Song Settings")
 
         self._global_config = global_config
+        # A language set by hand in an earlier visit stays set
+        self._had_language = "language_mode" in overrides or "language" in overrides
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -103,7 +106,8 @@ class PerSongSettingsDialog(QDialog):
         self._cleared = False
 
     def get_overrides(self) -> dict:
-        """Return only the settings that differ from the global config.
+        """Return the settings of the song: those that differ from the global
+        config, and a language set by hand (mode and language).
 
         If the user clicked "Restore Defaults", returns an empty dict.
         """
@@ -116,6 +120,9 @@ class PerSongSettingsDialog(QDialog):
             global_value = _DEFAULTS[key] if key in PER_SONG_ONLY else self._global_config.get(key)
             if value != global_value:
                 overrides[key] = value
+        if self._had_language or self._form.language_set_by_hand:
+            for key in ("language_mode", "language"):
+                overrides[key] = form_values[key]
         return overrides
 
     def _restore_defaults(self):

@@ -2,6 +2,9 @@
 Date: 2026.07.05
 - New since 2 December 2026:
 
+  **A song's own language**
+  - GUI: a language mode or language chosen in the settings of a song now stays, also when it equals the general setting; before, such a song followed a later change of the general setting
+
   **Songs by link**
   - A Deezer track link works as input: Deezer names the song, the audio comes from the matching video on YouTube Music or YouTube
   - GUI: paste or drop a Deezer track, playlist or album link into the queue, one song per track

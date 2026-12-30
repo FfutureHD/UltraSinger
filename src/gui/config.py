@@ -99,6 +99,8 @@ _DEFAULTS = {
     # Artist and title of one song as the user types them ("": found as usual; per-song settings)
     "song_artist": "",
     "song_title": "",
+    # Link of the Deezer track that names one song ("": named as usual; per-song setting)
+    "streaming_url": "",
     # Text added after the title of one song in its folder name and #TITLE (per-song setting)
     "title_note": "",
     "disable_reference_lyrics": False,

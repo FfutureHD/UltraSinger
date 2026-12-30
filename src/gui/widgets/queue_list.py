@@ -186,7 +186,8 @@ class QueueItemWidget(QWidget):
         )
         info_layout.addWidget(self._lyrics_label, 1)
 
-        # Steps that failed while the conversion went on (hidden when none did)
+        # Steps that failed while the conversion went on, and an audio that is not as long
+        # as the Deezer track of the song (hidden when there is nothing to tell)
         self._failures_label = QLabel("")
         self._failures_label.setStyleSheet(
             "font-size: 9px; font-weight: bold; color: #ffa726; background: transparent;"
@@ -386,13 +387,19 @@ class QueueItemWidget(QWidget):
             self._lang_badge.setVisible(True)
 
         failures = info.get("failures", 0)
+        warnings = []
         if failures:
-            self._failures_label.setText(f"\u26A0 {failures}")
-            self._failures_label.setToolTip(
+            warnings.append(
                 f"{failures} step{'s' if failures != 1 else ''} failed, the chart was made without "
                 + ("them:\n" if failures != 1 else "it:\n")
                 + "\n".join(info.get("failure_lines", []))
             )
+        other_length = info.get("other_length", "")
+        if other_length:
+            warnings.append(other_length[0].upper() + other_length[1:])
+        if warnings:
+            self._failures_label.setText(f"\u26A0 {failures + bool(other_length)}")
+            self._failures_label.setToolTip("\n\n".join(warnings))
             self._failures_label.setVisible(True)
 
         # Folder button — show whenever output_folder is known

@@ -56,7 +56,7 @@ NEWER_FLAGS = {"--romanize", "--romanize_vowels", "--duet", "--hf_token", "--dis
                "--remote_stt_provider", "--remote_stt_gemini_model", "--remote_stt_gemini_api_key",
                "--disable_line_splitting", "--title_note", "--disable_notes_without_lyrics",
                "--disable_held_note_joining", "--song_artist", "--song_title", "--song_year", "--song_genre",
-               "--remote_host", "--remote_folder", "--remote_ignore_gpu_use", "--metadata_source"}
+               "--remote_host", "--remote_folder", "--remote_ignore_gpu_use", "--metadata_source", "--streaming_url"}
 # the short ones are -a (does nothing now), -m, -v and the two of the input
 FLAGS = [flag for option in options.OPTIONS for flag in option.flags if flag != "-a" and flag not in NEWER_FLAGS]
 
@@ -278,7 +278,7 @@ def test_help_holds_every_option_but_the_hidden_ones():
 
 
 # Options with a free text that names no path: any other needs its on_pc
-NO_PATH = {"--video_url", "--youtube_url", "--yt_po_token", "--language", "--whisper_compute_type", "--segmentation_model_repo",
+NO_PATH = {"--video_url", "--youtube_url", "--streaming_url", "--yt_po_token", "--language", "--whisper_compute_type", "--segmentation_model_repo",
            "--segmentation_model_token", "--pitch_context_model_repo", "--hf_token", "--llm_api_base_url",
            "--llm_api_key", "--llm_model", "--remote_stt_gemini_api_key", "--remote_stt_api_base_url",
            "--remote_stt_api_key", "--remote_stt_model", *options.RETIRED_FREESTYLE_OPTIONS}
@@ -346,6 +346,9 @@ def test_retired_and_deprecated_options_stay_out_of_the_help():
     ({"title_note": ""}, "--title_note", []),
     ({"song_artist": "Some Artist"}, "--song_artist", ["--song_artist", "Some Artist"]),
     ({"song_title": ""}, "--song_title", []),
+    ({"streaming_url": "https://www.deezer.com/track/9"}, "--streaming_url",
+     ["--streaming_url", "https://www.deezer.com/track/9"]),
+    ({"streaming_url": ""}, "--streaming_url", []),
     ({}, "--title_note", []),
     ({"disable_notes_without_lyrics": True}, "--disable_notes_without_lyrics", ["--disable_notes_without_lyrics"]),
     ({"disable_notes_without_lyrics": False}, "--disable_notes_without_lyrics", []),

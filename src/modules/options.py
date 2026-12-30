@@ -373,6 +373,18 @@ OPTIONS: tuple[Option, ...] = (
             "Not needed when -i is already a video URL.\n"
             "(--youtube_url is accepted as a deprecated alias.)"
         )),
+        Option("--streaming_url", "streaming_url", _or_none, gui=GuiMapping("streaming_url"),
+               help=(
+            "Link of a Deezer track that names the song of the input (-i), a local audio/video\n"
+            "file or a video link: for a track without a matching video, or a video of your\n"
+            "own choice. Artist, title and cover are the track's, not those of the tags, the\n"
+            "file name or the video (also with --video_url); the year and the genres come from\n"
+            "MusicBrainz (not for a local file with --metadata_source tags: only the year, from\n"
+            "Deezer). --song_artist and --song_title come before its name. The audio is that of\n"
+            "the input: no audio comes from Deezer. When its length differs from the track's by\n"
+            "10 seconds or more, a warning says so. Not for an UltraStar .txt, which keeps the\n"
+            "name of its chart, nor with a Deezer link as the input, which names the song itself"
+        )),
         Option("--song_artist", "song_artist", _song_name, gui=GuiMapping("song_artist"),
                help=(
             "The song's artist, when the tags, the file name or the video have it wrong: it\n"

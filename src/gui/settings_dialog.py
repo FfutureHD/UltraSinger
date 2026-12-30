@@ -14,7 +14,7 @@ from .models import LLMProvider
 from .settings_tab import ConversionSettingsForm
 
 # The settings that only a song has (see QueueManager._run_next)
-PER_SONG_ONLY = ("lyrics_text", "song_artist", "song_title", "title_note")
+PER_SONG_ONLY = ("lyrics_text", "song_artist", "song_title", "streaming_url", "title_note")
 
 
 def _show_whole_width(dialog: QDialog, scroll: QScrollArea) -> None:
@@ -45,6 +45,7 @@ class PerSongSettingsDialog(QDialog):
         parent=None,
         *,
         keeps_chart_name: bool = False,
+        named_by_link: bool = False,
     ):
         super().__init__(parent)
         self.setWindowTitle(f"Settings: {title}" if title else "Per-Song Settings")
@@ -65,7 +66,8 @@ class PerSongSettingsDialog(QDialog):
         for key in PER_SONG_ONLY:
             merged[key] = overrides.get(key, _DEFAULTS[key])
 
-        self._form = ConversionSettingsForm(merged, per_song=True, keeps_chart_name=keeps_chart_name)
+        self._form = ConversionSettingsForm(merged, per_song=True, keeps_chart_name=keeps_chart_name,
+                                            named_by_link=named_by_link)
         self._form.set_llm_providers(
             llm_providers,
             selected_id=merged.get("llm_provider_id", ""),
@@ -138,6 +140,7 @@ class ReadOnlySettingsDialog(QDialog):
         parent=None,
         *,
         keeps_chart_name: bool = False,
+        named_by_link: bool = False,
     ):
         super().__init__(parent)
         self.setWindowTitle(
@@ -151,7 +154,8 @@ class ReadOnlySettingsDialog(QDialog):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
 
-        form = ConversionSettingsForm(resolved_config, per_song=True, keeps_chart_name=keeps_chart_name)
+        form = ConversionSettingsForm(resolved_config, per_song=True, keeps_chart_name=keeps_chart_name,
+                                      named_by_link=named_by_link)
         form.set_llm_providers(
             llm_providers,
             selected_id=resolved_config.get("llm_provider_id", ""),

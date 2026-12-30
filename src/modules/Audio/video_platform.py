@@ -863,6 +863,7 @@ def download_from_video_platform(input_url: str, output_folder_path: str, cookie
             language=yt_language or None,
             cover_url=cover_url or "",
             cover_from_video=cover_from_video,
+            cover_stays=song_is_known and bool(cover_url) and not cover_from_video,
             # (tried once: a failed thumbnail is not asked for again)
             video_thumbnail_tried=thumbnail_tried,
             video_thumbnail_url=thumbnail_url,

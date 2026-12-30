@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass, field
 
+from modules.Audio.streaming_platform import is_streaming_link
 from modules.given_name import GivenName
 
 from .config import clean_song_name
@@ -71,6 +72,7 @@ class QueueItem:
     #   whisper_fallback: bool — True if reference pipeline failed
     #   failures: int          — how many steps failed while the conversion went on
     #   failure_lines: list    — one "step: error -> used instead" line each
+    #   other_length: str      — that the audio is much longer or shorter than the Deezer track of the song
     #   output_folder: str     — path to the song output folder
 
     @property
@@ -78,6 +80,12 @@ class QueueItem:
         """Whether the song is an UltraStar txt: it keeps the artist and title of
         its chart, so the typed ones (``song_artist``, ``song_title``) do not apply."""
         return self.input_source.lower().endswith(".txt")
+
+    @property
+    def named_by_link(self) -> bool:
+        """Whether the song is a Deezer link: it names its track itself, so another
+        one (``streaming_url``) does not apply."""
+        return is_streaming_link(self.input_source)
 
     @property
     def shown_title(self) -> str:

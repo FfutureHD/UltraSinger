@@ -49,9 +49,25 @@ Downloads with an account's cookies can get that account restricted or locked by
 -i https://www.deezer.com/track/3135556
 ```
 
-The link names the song: artist, title, length, ISRC and cover come from Deezer's public API (no account or key), the year and genres from MusicBrainz by the ISRC (a busy song database is waited for 1 minute at most per lookup, two lookups in all, since the song has its name already). No audio comes from Deezer, and nothing is decrypted: the audio of a streaming service is protected, and taking it from there breaks its terms and the law against circumventing copy protection. The audio is the video of the same recording on YouTube Music, then YouTube, taken when its title and artist match, it is no live take and its length is within 3 seconds of the track's (`--cookiefile` and the PO token work as for a video link). A video that cannot be downloaded (blocked in your country, age-restricted, members only) gives way to the next. The run says which video it took; when none matches, it ends with an error: give the audio as a local file instead.
+The link names the song: artist, title, length, ISRC and cover come from Deezer's public API (no account or key), the year and genres from MusicBrainz by the ISRC (a busy song database is waited for 1 minute at most per lookup, two lookups in all, since the song has its name already). No audio comes from Deezer, and nothing is decrypted: the audio of a streaming service is protected, and taking it from there breaks its terms and the law against circumventing copy protection. The audio is the video of the same recording on YouTube Music, then YouTube, taken when its title and artist match, it is no live take and its length is within 3 seconds of the track's (`--cookiefile` and the PO token work as for a video link). A video that cannot be downloaded (blocked in your country, age-restricted, members only) gives way to the next. The run says which video it took; when none matches, it ends with an error: give the audio as a file or a video link of your own instead, and the track link with [`--streaming_url`](#a-file-or-a-video-named-by-a-deezer-link).
 
 Links with or without `www.` and a language (`deezer.com/en/track/<id>`) and short links (`link.deezer.com/s/…`) work; the old `deezer.page.link` links do not, and artist, podcast, album and playlist links are not tracks: the command line ends with an error for an album or playlist, which the GUI queues track by track (**Add link** under the queue).
+
+#### A file or a video named by a Deezer link
+
+```commandline
+-i "03 track.mp3" --streaming_url https://www.deezer.com/track/3135556
+-i https://www.youtube.com/watch?v=YwNs1Z0qRY0 --streaming_url https://www.deezer.com/track/3135556
+```
+
+For a Deezer track without a matching video, for a video that you want to choose yourself, and for a file whose tags and name are wrong: `-i` gives the audio, a local audio/video file or a video link, and `--streaming_url` the link of the Deezer track that names the song.
+
+- **Artist, title and cover are those of the track**, not of the tags, the file name or the video (also with `--video_url`). A video or a file that is marked as live or as a cover does not change them. An artist or a title [as given](#artist-and-title-as-given) comes before the track's name; the cover stays the track's. When Deezer has no cover, the song gets the picture in the file (not with `--metadata_source musicbrainz`), then the thumbnail of its video.
+- **The year and the genres** are found as for a [track link](#deezer-track-link): from MusicBrainz by the ISRC, then by the name, the year from Deezer when there is none. With `--metadata_source tags`, MusicBrainz is not asked for a local file: the song has the year of the track's album on Deezer and no genres. A link and a file with `--video_url` are looked up all the same.
+- **The audio is that of the input**; none comes from Deezer. When it is 10 seconds or more longer or shorter than the track, the song is converted all the same, and a warning says so at once and at the end of the console: it may be another version of the song.
+- A link that names no track (a playlist, another website) and a Deezer that does not answer end the conversion with an error. So does the option with an UltraStar txt, which keeps the name of its chart, and with a Deezer link as `-i`, which names the song itself.
+
+**In the GUI:** the settings of a song in the queue have the field **Deezer Link** under **Artist** and **Title**. It belongs to that song only; a saved queue keeps it, an imported queue file never sets it. The warning about the length is on the row of the song (**⚠**, hover for its text). The queue list goes on showing the name of the file or the video. The settings info file has the link (`Streaming link:`) and the warning (`Length warning:`).
 
 #### Artist and title as given
 
@@ -59,7 +75,7 @@ Links with or without `www.` and a language (`deezer.com/en/track/<id>`) and sho
 -i "03 track.mp3" --song_artist "Some Artist" --song_title "Some Title"
 ```
 
-When the tags and the file name are both wrong (swapped, a channel as the artist), or a video names its song in its own way, give the right artist and title. They work for a local file, a video link, a Deezer track link and a file with `--video_url`.
+When the tags and the file name are both wrong (swapped, a channel as the artist), or a video names its song in its own way, give the right artist and title. They work for a local file, a video link, a Deezer track link and a file with `--video_url`, also with a [Deezer link that names the song](#a-file-or-a-video-named-by-a-deezer-link).
 
 - **They stay exactly as given**, a typing mistake too: in the chart (`#ARTIST` and `#TITLE`), and the lyrics are searched by them. The song folder and the file names have them as far as a file name can hold them (`AC/DX` becomes `AC-DX`, and a long name is shortened). No `(Live)` and no cover mark is added to a title that is given; a [title note](#title-note) still is.
 - **The song is looked up by them** in the song database, for the year, the genres and the cover. When nothing is found, a local file has the year and genre of its tags and the picture in it (with `--video_url` only the picture, with `--metadata_source musicbrainz` neither). For a live recording or a cover, by the title of its video, the video's thumbnail still comes first. A Deezer link keeps the cover of its track and the video that matches it; its year and genres are those of the recording (by its ISRC), and only what is missing there is looked up by the name given.

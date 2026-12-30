@@ -368,6 +368,15 @@ _Not all options working now!_
                             embedded browser (pre-downloaded audio + video platform metadata).
                             Not needed when -i is already a video URL.
                             (--youtube_url is accepted as a deprecated alias.)
+    --streaming_url         Link of a Deezer track that names the song of the input (-i), a local audio/video
+                            file or a video link: for a track without a matching video, or a video of your
+                            own choice. Artist, title and cover are the track's, not those of the tags, the
+                            file name or the video (also with --video_url); the year and the genres come from
+                            MusicBrainz (not for a local file with --metadata_source tags: only the year, from
+                            Deezer). --song_artist and --song_title come before its name. The audio is that of
+                            the input: no audio comes from Deezer. When its length differs from the track's by
+                            10 seconds or more, a warning says so. Not for an UltraStar .txt, which keeps the
+                            name of its chart, nor with a Deezer link as the input, which names the song itself
     --song_artist           The song's artist, when the tags, the file name or the video have it wrong: it
                             stays exactly as given. The song is looked up in the song database (MusicBrainz)
                             by it, for the year, the genres and the cover. Without --song_title, the title is

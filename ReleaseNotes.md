@@ -5,6 +5,7 @@ Date: 2026.07.05
   **Songs by link**
   - A Deezer track link works as input: Deezer names the song, the audio comes from the matching video on YouTube Music or YouTube
   - GUI: paste or drop a Deezer track, playlist or album link into the queue, one song per track
+  - A Deezer track link also names a file or a video of your own (`--streaming_url`; GUI: the field "Deezer Link" in the settings of a song), for a track without a matching video or a video of your choice: artist, title and cover come from the track, the audio from the file or video. A warning tells when the audio is 10 seconds or more longer or shorter than the track ([details](docs/options.md#a-file-or-a-video-named-by-a-deezer-link))
   - The song lookup waits much longer for a busy song database, remembers its answers for a day and looks a video up while the GUI shows it; a cover keeps its cover mark in the name. Requests to the song database now carry a random id of your installation
 
   **Lyrics, lines and notes**

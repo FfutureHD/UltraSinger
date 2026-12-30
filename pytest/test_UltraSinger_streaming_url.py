@@ -59,7 +59,7 @@ class TestOption:
 
     def test_also_for_the_input_of_the_interactive_mode(self, tmp_path, monkeypatch):
         """That is asked for after the options were read."""
-        monkeypatch.setattr(us, "track_of_link", lambda link: pytest.fail("asked Deezer for a chart"))
+        monkeypatch.setattr(us, "track_of_link", lambda link, own_audio: pytest.fail("asked Deezer for a chart"))
         us.init_settings(["--interactive", "--streaming_url", DEEZER])
         (chart := tmp_path / "song.txt").write_text("")
         us.settings.input_file_path = str(chart)
@@ -172,7 +172,7 @@ class TestLocalFile(_Song):
         assert not (self.folder / "out").exists()
 
     def test_without_the_option_nothing_is_asked_of_deezer(self, monkeypatch):
-        monkeypatch.setattr(us, "track_of_link", lambda link: pytest.fail("asked Deezer"))
+        monkeypatch.setattr(us, "track_of_link", lambda link, own_audio: pytest.fail("asked Deezer"))
         monkeypatch.setattr(us, "search_musicbrainz", lambda title, artist, **kwargs: SongInfo(title=title, artist=artist))
         (source := self.folder / "Some Artist - Song.mp3").write_bytes(b"ID3")
         us.init_settings(["-i", str(source), "-o", str(self.folder / "out")])

@@ -407,7 +407,7 @@ _Not all options working now!_
                             live recording or a cover).
                             With --video_url the video names the song (the file, when the video's
                             details cannot be read). --song_artist and --song_title come before all of
-                            these. A link and --video_url are looked up with tags as well
+                            these, then --streaming_url. A link and --video_url are looked up with tags as well
     --yt_po_token           GVS Proof-of-Origin token for yt-dlp (web.gvs). Without it the
                             video platform limits downloads to a reduced format set or blocks
                             them (HTTP 403). The GUI captures this token automatically from its

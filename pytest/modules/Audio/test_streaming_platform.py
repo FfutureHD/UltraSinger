@@ -2,6 +2,7 @@
 made-up songs replayed from here: no test goes online."""
 
 import contextlib
+import http.client
 import io
 import json
 import unittest
@@ -464,10 +465,10 @@ class TestDownloadCover(unittest.TestCase):
                          b"IMAGE")
 
     def test_failure_is_no_cover(self):
-        with contextlib.redirect_stdout(io.StringIO()) as log:
-            self.assertIsNone(sp._download_cover("https://cdn.invalid/c.jpg", opener=MagicMock(
-                side_effect=urllib.error.URLError("offline"))))
-        self.assertIn("could not be loaded", log.getvalue())
+        for error in (urllib.error.URLError("offline"), http.client.IncompleteRead(b"IM")):
+            with self.subTest(error=error), contextlib.redirect_stdout(io.StringIO()) as log:
+                self.assertIsNone(sp._download_cover("https://cdn.invalid/c.jpg", opener=MagicMock(side_effect=error)))
+                self.assertIn("could not be loaded", log.getvalue())
 
 
 class TestDownloadFromStreamingLink(unittest.TestCase):
@@ -522,6 +523,14 @@ class TestDownloadFromStreamingLink(unittest.TestCase):
     def test_every_video_failing_is_the_same_error(self):
         with self.assertRaisesRegex(InputError, "local file"):
             self._download([("https://v/1", {})], [yt_dlp.utils.DownloadError("members only")])
+
+
+class TestTrackOfLink(unittest.TestCase):
+    def test_an_album_does_not_name_a_file(self):
+        """The advice is another one than for a link as the input."""
+        for own_audio, advice in ((True, "give the link of that track"), (False, "add the album in the GUI")):
+            with self.assertRaisesRegex(InputError, advice):
+                sp.track_of_link("https://www.deezer.com/album/7", own_audio)
 
 
 class TestOtherLength(unittest.TestCase):

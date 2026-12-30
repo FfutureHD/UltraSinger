@@ -11,7 +11,6 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QObject, QThread, Qt, Signal
 
-
 from .models import QueueItem
 from .own_lyrics import write_own_lyrics
 from .ultrasinger_runner import UltraSingerRunner

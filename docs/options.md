@@ -26,7 +26,7 @@ When nothing is found at all, a file named `Artist - Title` keeps this name and 
 - `tags`: the tags name the song, the file name what they lack; no lookup, and so no cover from it (the picture in the file is still taken).
 - `musicbrainz`: the tags and the picture in the file are ignored and the file name is looked up, for badly tagged files.
 
-With `--video_url` the video names the song (the file as above, when the video's details cannot be read), and the tags are not read. An artist or a title [as given](#artist-and-title-as-given) comes before all of these. Control characters and line breaks in tags are left out. Of a tag with several values (two artists) the first is taken. Live and cover marks are checked against the file name and the title tag both (`Artist - Song (Live).mp3` tagged `Song` stays `Song (Live)`); a song that keeps the file name because nothing is found has only the marks of that name.
+With `--video_url` the video names the song (the file as above, when the video's details cannot be read), and the tags are not read. An artist or a title [as given](#artist-and-title-as-given) comes before all of these, then a [Deezer link that names the song](#a-file-or-a-video-named-by-a-deezer-link). Control characters and line breaks in tags are left out. Of a tag with several values (two artists) the first is taken. Live and cover marks are checked against the file name and the title tag both (`Artist - Song (Live).mp3` tagged `Song` stays `Song (Live)`); a song that keeps the file name because nothing is found has only the marks of that name.
 
 #### Video URL
 
@@ -67,7 +67,7 @@ For a Deezer track without a matching video, for a video that you want to choose
 - **The audio is that of the input**; none comes from Deezer. When it is 10 seconds or more longer or shorter than the track, the song is converted all the same, and a warning says so at once and at the end of the console: it may be another version of the song.
 - A link that names no track (a playlist, another website) and a Deezer that does not answer end the conversion with an error. So does the option with an UltraStar txt, which keeps the name of its chart, and with a Deezer link as `-i`, which names the song itself.
 
-**In the GUI:** the settings of a song in the queue have the field **Deezer Link** under **Artist** and **Title**. It belongs to that song only; a saved queue keeps it, an imported queue file never sets it. The warning about the length is on the row of the song (**⚠**, hover for its text). The queue list goes on showing the name of the file or the video. The settings info file has the link (`Streaming link:`) and the warning (`Length warning:`).
+**In the GUI:** the settings of a song in the queue have the field **Deezer Link** under **Artist** and **Title**. It belongs to that song only; a saved queue keeps it, an imported queue file never sets it. It is switched off for an UltraStar txt and for a song that is a Deezer link: they have their name. The warning about the length is on the row of the song (**⚠**, hover for its text). The queue list goes on showing the name of the file or the video. The settings info file has the link (`Streaming link:`) and the warning (`Length warning:`).
 
 #### Artist and title as given
 

@@ -318,6 +318,7 @@ class ConversionSettingsForm(QWidget):
     # The longest title note, artist and title (queue_file allows no longer ones in an imported file)
     TITLE_NOTE_MAX = 120
     SONG_NAME_MAX = 200
+    # The longest Deezer link: far longer than one with all its query parameters
     STREAMING_URL_MAX = 500
 
     def _song_name_field(self, key: str) -> QLineEdit:
@@ -854,7 +855,7 @@ class ConversionSettingsForm(QWidget):
                      "and no readable picture, the video's thumbnail (which comes first for a live recording or "
                      "a cover). A video link names the song by its video (by the file, when the "
                      "video's details cannot be read). An artist or a title typed in the settings of a song "
-                     "comes before all of these. A video link is looked up with 'Tags only' as well.",
+                     "comes before all of these, then a Deezer Link there. A video link is looked up with 'Tags only' as well.",
                      reset_callback=lambda: self._set_metadata_source(_DEFAULTS["metadata_source"]))
 
         # Lyrics lookup

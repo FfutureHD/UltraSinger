@@ -143,15 +143,20 @@ def deezer_link_kind(link: str) -> tuple[str, int]:
                      f"or album" + (f" (a Deezer {kind} cannot be converted)" if kind else ""))
 
 
-def deezer_track_id(link: str) -> int:
+def deezer_track_id(link: str, own_audio: bool = False) -> int:
     """The id of the track that a Deezer link names (``deezer.com/<lang>/track/<id>``,
     with or without ``www.`` and the language, query parameters dropped); a
     short link (``link.deezer.com/s/...``) is resolved first.
 
     Raises:
         InputError: for a link that names no track (a playlist or album
-            link says to use the GUI, which queues their tracks)."""
+            link says to use the GUI, which queues their tracks; with
+            ``own_audio``, the user's file or video that the link names, to
+            give the link of its track)."""
     kind, track_id = deezer_link_kind(link)
+    if kind != "track" and own_audio:
+        raise InputError(f"{ULTRASINGER_HEAD} {blue_highlighted(link.strip())} is a Deezer {kind}: to name your file or "
+                         f"video by it, open its song on Deezer and give the link of that track")
     if kind != "track":
         raise InputError(f"{ULTRASINGER_HEAD} {blue_highlighted(link.strip())} is a Deezer {kind}: the command "
                          f"line converts one song, give the link of a track, or add the {kind} in the GUI, "
@@ -244,13 +249,14 @@ def get_deezer_track(track_id: int, **kwargs: Any) -> DeezerTrack:
     )
 
 
-def track_of_link(link: str) -> DeezerTrack:
-    """The track that a Deezer link names, told in the console.
+def track_of_link(link: str, own_audio: bool = False) -> DeezerTrack:
+    """The track that a Deezer link names, told in the console (``own_audio``:
+    see ``deezer_track_id``).
 
     Raises:
         InputError: for a link that is no track's, a track that Deezer does not
             know and a server that does not answer."""
-    track = get_deezer_track(deezer_track_id(link))
+    track = get_deezer_track(deezer_track_id(link, own_audio))
     print(f"{ULTRASINGER_HEAD} Deezer track: {blue_highlighted(track.artist)} - "
           f"{blue_highlighted(track.title_short)} ({track.duration:.0f} s)")
     return track
@@ -432,7 +438,7 @@ def _download_cover(url: str, opener: Callable[..., Any] = urllib.request.urlope
         with opener(urllib.request.Request(url, headers={"User-Agent": "UltraSinger/1.0"}),
                     timeout=_REQUEST_TIMEOUT_S) as response:
             return response.read() or None
-    except (urllib.error.URLError, TimeoutError, OSError) as error:
+    except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as error:
         print(f"{ULTRASINGER_HEAD} {gold_highlighted('Warning:')} the cover of Deezer could not be loaded ({error})")
         return None
 
@@ -492,4 +498,5 @@ def download_from_streaming_link(link: str, output_folder_path: str, cookiefile:
     raise InputError(
         f"{ULTRASINGER_HEAD} no video on YouTube Music or YouTube matches {track.artist} - {track.title_short} "
         f"({track.duration:.0f} s): give the audio as a local file or a video link of your own (-i) and this link "
-        f"with --streaming_url, which takes the name and the cover from it")
+        f"with --streaming_url, which takes the name and the cover from it (in the GUI: the field Deezer Link in "
+        f"the settings of that song)")

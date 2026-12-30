@@ -55,7 +55,7 @@ groups onto the pinned icon.
 - **Conversion Queue** — Real-time color-coded log output with stage detection (Separating Vocals → Transcribing → Pitching → …), elapsed timer, and cancel support. After conversion, each song shows an **info line** with:
   - **Language badge** — detected language code with color-coded background: green = synced lyrics (best quality), orange = plain lyrics or fallback, red = transcribed only
   - **Lyrics source** — "Synced lyrics", "Plain lyrics", or "Transcribed"
-  - **⚠ N** — steps that failed while the conversion went on; hover for each step, its error and what was used instead. An audio that is not as long as the Deezer track that names its song counts too
+  - **⚠ N** — steps that failed while the conversion went on; hover for each step, its error and what was used instead. An audio 10 seconds or more longer or shorter than the Deezer track that names its song counts too
   - **Info button** — view the settings used for this conversion
   - **Folder button** — open the output folder in your system file manager (hover to see the path)
   - **Re-queue button** — re-queue the song with its own per-song settings (typed name, title note, own lyrics, …) and open them, so that you change only what was wrong, e.g. a wrongly detected language. What you changed in the general settings since then applies; **Restore Defaults** in the dialog clears the settings of the song

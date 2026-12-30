@@ -2034,11 +2034,11 @@ def InitProcessData(settings: Settings):
     if not is_url(settings.input_file_path) and not os.path.isfile(settings.input_file_path):
         raise InputError(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} the input file "
               f"{blue_highlighted(settings.input_file_path)} does not exist")
-    _check_streaming_url(settings)
+    _check_streaming_url(settings)  # (the interactive mode asks for the input after the options were checked)
     # The Deezer track that names the song of the input, and that song
     track, track_song = None, None
     if settings.streaming_url:
-        track = track_of_link(settings.streaming_url)
+        track = track_of_link(settings.streaming_url, own_audio=True)
         # (as without the track: --metadata_source tags is no lookup of a local file, but of a link and --video_url)
         track_song = song_of_track(track, _given_name(settings), look_up=(
             settings.metadata_source != "tags" or bool(settings.video_url) or is_url(settings.input_file_path)))

@@ -430,7 +430,7 @@ OPTIONS: tuple[Option, ...] = (
             "live recording or a cover).\n"
             "With --video_url the video names the song (the file, when the video's\n"
             "details cannot be read). --song_artist and --song_title come before all of\n"
-            "these. A link and --video_url are looked up with tags as well"
+            "these, then --streaming_url. A link and --video_url are looked up with tags as well"
         )),
         Option("--yt_po_token", "yt_po_token", _text,
                help=(

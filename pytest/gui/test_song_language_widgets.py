@@ -75,9 +75,15 @@ class TestLanguageOfOneSong:
         dialog = _dialog(mode="manual", overrides=dict(MANUAL_EN))
         assert _language(dialog) == MANUAL_EN
 
-    def test_a_language_stored_alone_is_completed(self):
-        dialog = _dialog(mode="manual", overrides={"language": "de"})
-        assert _language(dialog) == {"language_mode": "manual", "language": "de"}
+    def test_a_language_stored_alone_pins_nothing_more_by_saving(self):
+        # (as saved by an earlier version; the general mode is auto by now)
+        dialog = _dialog(overrides={"language": "de"})
+        assert _language(dialog) == {"language": "de"}
+
+    def test_reset_in_auto_detect_sets_nothing(self):
+        dialog = _dialog()
+        dialog._form._reset_language()
+        assert _language(dialog) == {}
 
     def test_restore_defaults_clears_it(self):
         dialog = _dialog(overrides=dict(MANUAL_EN))

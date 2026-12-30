@@ -51,8 +51,8 @@ class PerSongSettingsDialog(QDialog):
         self.setWindowTitle(f"Settings: {title}" if title else "Per-Song Settings")
 
         self._global_config = global_config
-        # A language set by hand in an earlier visit stays set
-        self._had_language = "language_mode" in overrides or "language" in overrides
+        # What an earlier visit stored of the language stays stored
+        self._stored_language = [key for key in ("language_mode", "language") if key in overrides]
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -120,9 +120,10 @@ class PerSongSettingsDialog(QDialog):
             global_value = _DEFAULTS[key] if key in PER_SONG_ONLY else self._global_config.get(key)
             if value != global_value:
                 overrides[key] = value
-        if self._had_language or self._form.language_set_by_hand:
-            for key in ("language_mode", "language"):
-                overrides[key] = form_values[key]
+        # Set by hand now: mode and language, which are one choice
+        keys = ("language_mode", "language") if self._form.language_set_by_hand else self._stored_language
+        for key in keys:
+            overrides[key] = form_values[key]
         return overrides
 
     def _restore_defaults(self):

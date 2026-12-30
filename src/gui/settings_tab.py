@@ -621,7 +621,9 @@ class ConversionSettingsForm(QWidget):
 
     def _reset_language(self):
         self._language_combo.setCurrentText(_DEFAULTS["language"])
-        self._note_language_by_hand()
+        # (in Auto-detect the dropdown is off: nothing is chosen by this)
+        if self._lang_manual.isChecked():
+            self._note_language_by_hand()
 
     # ─── Post-processing ──────────────────────────────────────────────────
 

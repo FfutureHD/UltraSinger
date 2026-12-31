@@ -3,13 +3,15 @@ asks whether it can, and decides song by song where the queue converts."""
 
 from __future__ import annotations
 
+import functools
 import logging
 import re
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 
-from PySide6.QtCore import QObject, QThread, QTimer, Signal
+from PySide6.QtCore import QObject, Qt, QTimer, Signal
 
 from modules.errors import (
     PC_BUSY,
@@ -92,52 +94,38 @@ def _ready(host: str, used: float | None, note: str) -> PcAnswer:
     return PcAnswer(pc_name(host), 0, short, text[:1].upper() + text[1:], _now())
 
 
-class PcCheck(QThread):
-    """Asks the PC once, without a job (it can take a minute); ``stop`` ends it."""
+class PcCheck:
+    """One question to the PC, without a job. ``ask`` waits for the answer (up to
+    a minute); ``stop`` ends it from another thread. ``said`` gets the lines of
+    ssh, e.g. the link that confirms the login."""
 
-    answered = Signal(object, object)  # this check, PcAnswer; not when it was stopped
-    said = Signal(str)  # a line of ssh, e.g. the link that confirms the login
-
-    # ssh waits as long for a login that is confirmed in a browser
     LIMIT_S = 60.0
 
-    def __init__(self, host: str, folder: str, needs_gpu: bool, parent=None):
-        super().__init__(parent)
-        self._host, self._folder, self._needs_gpu = host, folder, needs_gpu
+    def __init__(self, host: str, folder: str, needs_gpu: bool, said: Callable[[str], None]):
+        self._host, self._folder, self._needs_gpu, self._said = host, folder, needs_gpu, said
         self._stopped, self._timed_out = threading.Event(), threading.Event()
         self._pc: PcConnection | None = None
 
-    def stop(self):
+    def stop(self) -> None:
         self._stopped.set()
         self._end_connection()
 
-    def _end_connection(self):
-        if self._pc is not None:
-            self._pc.stop()
-
-    def _time_out(self):
+    def _time_out(self) -> None:
         self._timed_out.set()
         self._end_connection()
 
-    def _say(self, line: str):
-        try:
-            self.said.emit(line.rstrip("\n"))
-        except RuntimeError:
-            pass  # (from the thread that reads ssh) this check is gone already
+    def _end_connection(self) -> None:
+        if self._pc is not None:
+            self._pc.stop()
 
-    def run(self):
-        answer = self._ask()
-        if not self._stopped.is_set():
-            self.answered.emit(self, answer)
-
-    def _ask(self) -> PcAnswer:
+    def ask(self) -> PcAnswer:
         limit = threading.Timer(self.LIMIT_S, self._time_out)
         limit.daemon = True
         limit.start()
         try:
-            self._pc = PcConnection(self._host, self._folder, said=self._say)
+            self._pc = PcConnection(self._host, self._folder, said=lambda line: self._said(line.rstrip("\n")))
             if self._stopped.is_set() or self._timed_out.is_set():
-                self._pc.stop()  # it came before there was a connection to end
+                self._pc.stop()  # the end came before there was a connection
             with self._pc as pc:
                 from modules.remote_conversion_host import installed_version
                 note = check_pc(pc.hello, self._host, installed_version(), self._needs_gpu)
@@ -161,44 +149,51 @@ class PcAsker(QObject):
     answered = Signal(object)  # PcAnswer
     said = Signal(str)
 
+    _came = Signal(int, object)  # from the thread: the number of the question, PcAnswer
+
     def __init__(self, parent=None):
         super().__init__(parent)
+        self._number = 0  # of the last question; only its answer counts
         self._check: PcCheck | None = None
-        self._running: list[PcCheck] = []
+        self._threads: list[threading.Thread] = []
+        self._came.connect(self._on_came, Qt.ConnectionType.QueuedConnection)
 
     def ask(self, host: str, folder: str, needs_gpu: bool = True):
         self.stop()
-        check = PcCheck(host, folder, needs_gpu, self)
-        check.answered.connect(self._on_answered)
-        check.said.connect(self.said)
-        check.finished.connect(lambda: self._on_finished(check))
+        check = PcCheck(host, folder, needs_gpu, functools.partial(self._emit, self.said))
         self._check = check
-        self._running.append(check)
-        check.start()
+        thread = threading.Thread(target=self._run, args=(check, self._number), daemon=True)
+        self._threads = [other for other in self._threads if other.is_alive()] + [thread]
+        thread.start()
+
+    def _run(self, check: PcCheck, number: int):
+        self._emit(self._came, number, check.ask())
+
+    @staticmethod
+    def _emit(signal, *values):
+        """``signal`` from a thread that may outlive this object."""
+        try:
+            signal.emit(*values)
+        except RuntimeError:
+            logger.debug("An answer of the PC came after the window was closed")
 
     def stop(self):
         """End the question; no answer comes any more."""
+        self._number += 1
         if self._check is not None:
             self._check.stop()
             self._check = None
 
     def shutdown(self):
-        """End all questions and wait for their threads (a QThread destroyed
-        while it runs aborts the application)."""
+        """End the question and wait until its connection is closed."""
         self.stop()
-        for check in list(self._running):
-            check.wait()
+        for thread in self._threads:
+            thread.join(timeout=10)
 
-    def _on_answered(self, check: PcCheck, answer: PcAnswer):
-        if check is self._check:
+    def _on_came(self, number: int, answer: PcAnswer):
+        if number == self._number:
             self._check = None
             self.answered.emit(answer)
-
-    def _on_finished(self, check: PcCheck):
-        if check in self._running:
-            self._running.remove(check)
-            check.wait()
-            check.deleteLater()
 
 
 # Where a song is converted (PcGate.decided); STOP: nowhere, the queue ends
@@ -281,9 +276,10 @@ class PcGate(QObject):
         if now < self._until:
             self._wait("connection lost")
         else:
-            self._cannot_convert(PcAnswer(self.name, PC_LOST, "the connection was lost",
-                                          f"The connection to {self.name} was lost again in the middle of the song",
-                                          _now()))
+            answer = PcAnswer(self.name, PC_LOST, "the connection was lost",
+                              f"The connection to {self.name} was lost again in the middle of the song", _now())
+            self.line_changed.emit(answer.line, answer.text)
+            self._cannot_convert(answer)
 
     def answer(self, choice: str):
         """The answer of the window."""
@@ -346,7 +342,6 @@ class PcGate(QObject):
             self._cannot_convert(answer)
 
     def _cannot_convert(self, answer: PcAnswer):
-        self.line_changed.emit(answer.line, answer.text)
         self.said.emit(f"[Queue] {answer.text}")
         if self._window_was_shown and not self._show_again:
             self._decide(HERE)

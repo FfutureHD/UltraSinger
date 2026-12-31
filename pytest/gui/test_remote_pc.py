@@ -18,8 +18,9 @@ pytest.importorskip("PySide6.QtWidgets", exc_type=ImportError)
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QLabel, QWidget
 
 import modules.remote_conversion as remote
 from modules.errors import PC_BUSY, PC_LOST, PC_NOT_SET_UP, PC_UNREACHABLE
@@ -239,6 +240,9 @@ class TestWhereASongIsConverted:
         args = q.started()
         assert _on_pc(args) and "--remote_ignore_gpu_use" not in args
         assert q.states == [READY.line]
+        with patch.object(type(q.manager.runner), "is_running", True):
+            assert q.manager.is_converting_on_pc
+        assert not q.manager.is_converting_on_pc
         infos = []
         q.manager.item_result_info.connect(lambda _id, info: infos.append(info))
         q.ends(0)
@@ -373,6 +377,19 @@ class TestAPcThatCannotConvert:
         q.answers(OFF)
         assert len(q.questions) == 2 and "--remote_host" not in q.started()
 
+    def test_another_pc_saved_while_the_old_one_is_asked(self, queue):
+        q = queue(songs=1)
+        q.manager.start_all()
+        q.manager.set_pc(HOST, FOLDER, True)  # the same: no new question
+        assert q.asked == 1
+        q.manager.set_pc("me@other", FOLDER, True)
+        assert q.asked == 2
+        q.gate._asker.ask.assert_called_with("me@other", FOLDER, True)
+        q.answers(READY)
+        assert "me@other" in q.started()
+        q.manager.set_pc(HOST, FOLDER, True)  # a song runs: it is for the next one
+        assert q.asked == 2
+
     def test_cancel_leaves_the_songs_waiting(self, queue):
         q = queue(songs=2)
         q.manager.start_all()
@@ -471,16 +488,65 @@ class TestTheConnectionIsLost:
         q.answers(OTHER_VERSION)
         assert q.questions == [OTHER_VERSION]
 
-    def test_a_pc_that_refuses_after_it_said_yes_is_asked_again(self, queue):
+    @pytest.mark.parametrize("exit_code", [PC_UNREACHABLE, PC_BUSY, PC_NOT_SET_UP])
+    def test_a_pc_that_refuses_after_it_said_yes_is_asked_once_more(self, queue, exit_code):
+        """No connection was lost, so nothing is waited for."""
         q = queue(songs=1)
         q.manager.start_all()
         q.answers(READY)
         q.started()
-        q.ends(PC_BUSY)
-        assert q.statuses == ["running"]
-        q.pause_is_over()
+        q.ends(exit_code)
+        assert q.statuses == ["running"] and q.asked == 2 and not q.gate._pause.isActive()
         q.answers(READY)
         assert _on_pc(q.started())
+        q.ends(exit_code)  # this could go on for ever
+        assert q.asked == 2 and [question.code for question in q.questions] == [exit_code]
+        assert "did not take the song" in q.states[-1]
+
+    def test_a_connection_that_breaks_while_the_pc_is_asked_again(self, queue):
+        q = queue(songs=1)
+        q.manager.start_all()
+        q.answers(READY)
+        q.started()
+        q.ends(PC_LOST)
+        q.pause_is_over()
+        q.answers(PcAnswer("my-pc", PC_LOST, "the connection was lost", "The connection was lost", "14:32"))
+        assert not q.questions and q.gate._pause.isActive()
+
+    @pytest.mark.parametrize("host", [HOST, ""])
+    def test_this_computer_chosen_before_the_connection_was_lost(self, queue, host):
+        q = queue(songs=2)
+        q.manager.start_all()
+        q.answers(READY)
+        q.started()
+        q.manager.set_pc(host, FOLDER, False)
+        q.ends(PC_LOST)
+        assert not _on_pc(q.started()) and q.asked == 1 and q.statuses == ["running", "pending"]
+
+    def test_this_computer_chosen_while_the_pc_is_waited_for(self, queue):
+        q = queue(songs=1)
+        q.manager.start_all()
+        q.answers(READY)
+        q.started()
+        q.ends(PC_LOST)
+        q.manager.set_pc(HOST, FOLDER, False)
+        assert not _on_pc(q.started())
+        assert "connection lost" in q.states[-1] and "trying until" not in q.states[-1]
+
+    def test_cancelled_while_the_loss_is_on_its_way(self, queue):
+        q = queue(songs=2)
+        q.manager.start_all()
+        q.answers(READY)
+        q.started()
+        q.manager.cancel_all()
+        q.ends(PC_LOST)
+        assert q.statuses == ["cancelled", "cancelled"] and q.finished and q.nothing_started()
+        q.manager.retry_item(q.items[0].id)
+        q.manager.start_all()  # the cancel was for the last run
+        q.answers(READY)
+        q.started()
+        q.ends(PC_LOST)
+        assert q.statuses[0] == "running" and q.gate._pause.isActive()
 
 
 class TestCancel:
@@ -504,7 +570,8 @@ class TestCancel:
         getattr(q.manager, how)()
         _until(lambda: q.finished)
         assert q.finished == [(0, True)] and q.statuses == ["cancelled", "cancelled"]
-        assert not q.manager.is_running and not q.gate.is_deciding and not q.gate._pause.isActive()
+        assert not q.manager.is_running and not q.gate._deciding and not q.gate._pause.isActive()
+        assert not q.states or "trying until" not in q.states[-1]
         assert bool(q.over) == (state == "_window")  # the window closes
         # What comes too late starts nothing
         q.answers(READY)
@@ -664,6 +731,12 @@ class TestTheWindow:
         dialog._tick()
         assert answers == [CONVERT_HERE] and not dialog.isVisible()
 
+    def test_enter_converts_here(self):
+        """It may come from somebody who types while the window opens."""
+        dialog, answers = self._dialog(BUSY)
+        QTest.keyClick(dialog.focusWidget(), Qt.Key.Key_Return)
+        assert answers == [CONVERT_HERE]
+
     @pytest.mark.parametrize("how", ["close", "reject"])
     def test_closing_it_is_cancel(self, how):
         dialog, answers = self._dialog(OFF)
@@ -680,8 +753,6 @@ class TestTheWindow:
 
     def test_what_ssh_said_is_no_markup(self):
         dialog, _ = self._dialog(PcAnswer("my-pc", PC_UNREACHABLE, "x", "<b>the connection failed</b>", "14:32"))
-        from PySide6.QtCore import Qt
-        from PySide6.QtWidgets import QLabel
         label = next(label for label in dialog.findChildren(QLabel) if "<b>" in label.text())
         assert label.textFormat() == Qt.TextFormat.PlainText
 
@@ -774,12 +845,11 @@ class TestTheCard:
         path = tmp_path / "queue.json"
         queue_file.write_queue_file(path, [item])
         # also from one that was made by hand
-        data = json.loads(path.read_text(encoding="utf-8"))
         text = path.read_text(encoding="utf-8")
         assert "their-pc" not in text
         path.write_text(text.replace('"octave_shift"', '"remote_host": "them@their-pc", "octave_shift"'),
                         encoding="utf-8")
-        assert data and "their-pc" in path.read_text(encoding="utf-8")
+        assert "their-pc" in path.read_text(encoding="utf-8")
         items, _problems = queue_file.read_queue_file(path, imported=imported)
         assert items[0].settings_overrides == {"octave_shift": "1"}
 

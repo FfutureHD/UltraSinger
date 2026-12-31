@@ -51,6 +51,20 @@ class TestFailuresLabel(unittest.TestCase):
         self.assertIn("a: b -> c\nd: e -> f", label.toolTip())
 
 
+class TestConvertedOnAnotherPc(unittest.TestCase):
+    def test_the_tooltip_of_the_song_names_the_pc_of_the_last_conversion(self):
+        item = QueueItem(input_source="https://example.com/video", input_type="url",
+                         title="Song Title", status="done")
+        widget = QueueItemWidget(item)
+        here = widget.toolTip()
+        info = {"language": "en", "pipeline": "whisper", "lyrics_source": "transcribed"}
+        widget.set_result_info({**info, "converted_on": "my-pc"})
+        widget.set_shown_title("Song Title")
+        self.assertEqual(widget.toolTip(), f"{here}\nConverted on my-pc")
+        widget.set_result_info(info)
+        self.assertEqual(widget.toolTip(), here)
+
+
 class TestLyricsOfAnotherVersion(unittest.TestCase):
     """Lyrics of a version much shorter than the audio (a live one) get their own label."""
 

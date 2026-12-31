@@ -429,8 +429,9 @@ class PreferencesTab(QWidget):
         card.add_row(
             "PC", self._pc_host,
             "The PC as ssh takes it: user@host, or a name of your SSH configuration (~/.ssh/config). "
-            "Songs, their lyrics files and your API keys go there for a conversion, over the encrypted "
-            "connection: only name a PC you trust. Empty: everything is converted on this computer.",
+            "Songs, their lyrics files, your API keys and, with signing in allowed, the cookies of the browser go "
+            "there for a conversion, over the encrypted connection: only name a PC you trust. Empty: everything is "
+            "converted on this computer.",
             reset_callback=lambda: self._reset_pc_field(self._pc_host, "remote_host"),
         )
         self._pc_folder = QLineEdit(self._config.get("remote_folder", _DEFAULTS["remote_folder"]))

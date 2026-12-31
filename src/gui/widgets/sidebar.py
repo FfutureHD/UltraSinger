@@ -200,7 +200,8 @@ class Sidebar(QWidget):
         buttons.setSpacing(4)
         self._here_btn = QPushButton()
         self._here_btn.setToolTip(
-            "Convert the queue on this computer. While the queue runs, it counts from the next song on."
+            "Convert the queue on this computer. While the queue runs, a song that is on the PC is finished there; "
+            "one that waits for the PC is converted here at once."
         )
         self._pc_btn = QPushButton()
         self._place_group = QButtonGroup(self)
@@ -233,7 +234,7 @@ class Sidebar(QWidget):
             self.set_pc_line(f"{name}: not asked yet", f"{name} is asked when a song starts, or with a click on it")
             self._pc_btn.setToolTip(
                 f"Convert the queue on {name} (Settings \u2192 Convert on Another PC). A click asks whether it is "
-                "ready. While the queue runs, it counts from the next song on."
+                f"ready. While the queue runs, it counts from the next song on, before which {name} is asked."
             )
         self._place_row.setVisible(bool(name))
         (self._pc_btn if chosen else self._here_btn).setChecked(True)

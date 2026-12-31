@@ -841,7 +841,6 @@ class MainWindow(QMainWindow):
 
         # Set global config on queue manager and start
         self._queue_mgr.set_global_config(self._config)
-        self._apply_pc()
 
         # Set output folder for the Open Folder button
         self._queue_tab.set_output_folder(self._config.get("output_folder", ""))

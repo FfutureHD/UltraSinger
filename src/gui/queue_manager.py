@@ -60,6 +60,8 @@ class QueueManager(QObject):
 
     # Whether the current song is on the PC
     _on_pc = False
+    # Whether it was cancelled (its end may be under way already)
+    _cancel_asked = False
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -129,9 +131,9 @@ class QueueManager(QObject):
         to the songs a running queue has not started yet, and at once to one
         that waits for the PC."""
         self._global_config.update(remote_host=host, remote_folder=folder, convert_on_pc=chosen)
-        self._gate.set_pc(host, folder)
         if not self._pc_chosen:
             self._gate.convert_here()
+        self._gate.set_pc(host, folder)
 
     @property
     def _pc_chosen(self) -> bool:
@@ -265,6 +267,7 @@ class QueueManager(QObject):
 
         A cancelled pre-download ends the item in _on_predownload_finished.
         """
+        self._cancel_asked = True
         if self._gate.stop() and self._current_item is not None:
             self._item_cancelled.emit(self._current_item.id)
         if self._download_worker is not None:
@@ -318,7 +321,7 @@ class QueueManager(QObject):
         # initial_language, etc.) into the new run.
         next_item.result_info = {}
         self._downloaded_audio = None
-        self._on_pc = False
+        self._on_pc = self._cancel_asked = False
 
         self.item_status_changed.emit(next_item.id, "running")
         merged = self._merged_config(next_item)
@@ -816,8 +819,14 @@ class QueueManager(QObject):
             return
         if self._on_pc and exit_code in PC_EXIT_CODES:
             # Not about the song: it starts again when the PC is back, or here
-            self._gate.lost(exit_code)
-            return
+            if self._cancel_asked:
+                exit_code = -2
+            elif self._pc_chosen:
+                self._gate.lost(exit_code)
+                return
+            else:
+                self._on_place_decided(HERE)
+                return
 
         item.exit_code = exit_code
         if exit_code == 0:

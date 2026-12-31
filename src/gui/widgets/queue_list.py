@@ -68,6 +68,7 @@ class QueueItemWidget(QWidget):
         self._shown_title = item.shown_title
         self._tooltip_title = item.title
         self._tooltip_source = item.input_source
+        self._converted_on = ""
         self._update_item_tooltip()
 
         outer = QVBoxLayout(self)
@@ -254,11 +255,13 @@ class QueueItemWidget(QWidget):
 
     def _update_item_tooltip(self):
         """Build a two-line tooltip: full title + source URL/path (a line more with a
-        typed name)."""
+        typed name, and for a song that another PC converted)."""
         lines = [self._shown_title] if self._shown_title != self._tooltip_title else []
         lines.append(self._tooltip_title)
         if self._tooltip_source and self._tooltip_source != self._tooltip_title:
             lines.append(self._tooltip_source)
+        if self._converted_on:
+            lines.append(f"Converted on {self._converted_on}")
         self.setToolTip("\n".join(lines))
 
     def set_shown_title(self, title: str):
@@ -402,9 +405,8 @@ class QueueItemWidget(QWidget):
             self._failures_label.setToolTip("\n\n".join(warnings))
             self._failures_label.setVisible(True)
 
-        converted_on = info.get("converted_on", "")
-        if converted_on:
-            self.setToolTip(f"{self.toolTip()}\nConverted on {converted_on}")
+        self._converted_on = info.get("converted_on", "")
+        self._update_item_tooltip()
 
         # Folder button — show whenever output_folder is known
         output_folder = info.get("output_folder", "")

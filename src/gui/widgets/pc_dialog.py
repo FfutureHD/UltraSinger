@@ -55,6 +55,7 @@ class PcDialog(QDialog):
                          "again, without this window; when it is ready, it goes on there.")
         layout.addLayout(row)
         self.buttons[CONVERT_HERE].setDefault(True)
+        self.buttons[CONVERT_HERE].setFocus()  # (Enter would press the first button, Cancel)
         # (a layout may squeeze a button below the width its text and the style's padding need)
         for button in self.buttons.values():
             button.ensurePolished()

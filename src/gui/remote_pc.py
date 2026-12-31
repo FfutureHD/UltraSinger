@@ -208,8 +208,8 @@ class PcGate(QObject):
     ``begin`` asks the PC for a song and ``decided`` says where it is converted.
     A PC that cannot convert is asked about in a window, once in a run
     (``question``, ``answer``); the songs after it go to this computer without
-    one, until the PC is ready again. ``lost`` is for a song whose PC was gone
-    in the middle: the PC is asked again for 10 minutes first.
+    one, until the PC is ready again. ``lost`` is for a song that the PC did not
+    finish: one that was gone in the middle is asked again for 10 minutes first.
     """
 
     decided = Signal(str)  # ON_PC, HERE or STOP
@@ -233,6 +233,8 @@ class PcGate(QObject):
         self._window_was_shown = False
         self._show_again = False  # "Try again": its result comes into a window too
         self._until: float | None = None  # a lost PC is asked again up to then
+        self._refused = False  # the PC said yes to this song and did not take it
+        self._line_after = ""  # the line when a wait for the PC ends without an answer
         self.ignore_gpu_use = False  # "Use the PC anyway", for the rest of the run
         self._asker = PcAsker(self)
         self._asker.answered.connect(self._on_answered)
@@ -242,16 +244,19 @@ class PcGate(QObject):
         self._pause.timeout.connect(self._ask)
 
     @property
-    def is_deciding(self) -> bool:
-        return self._deciding
-
-    @property
     def name(self) -> str:
         return pc_name(self._host)
 
     def set_pc(self, host: str, folder: str):
-        """The PC of the settings; one changed while the window is open is asked with "Try again"."""
+        """The PC of the settings. One that is changed while the old one is asked is
+        asked at once; while the window is open, with "Try again"."""
+        if (host, folder) == (self._host, self._folder):
+            return
+        if host != self._host:
+            self._line_after = ""
         self._host, self._folder = host, folder
+        if self._deciding and not self._window_open and not self._pause.isActive():
+            self._ask()
 
     def start_run(self):
         """A new run of the queue: nothing of the last one counts."""
@@ -259,7 +264,7 @@ class PcGate(QObject):
 
     def begin(self, needs_gpu: bool):
         """Decide for the next song."""
-        self._needs_gpu, self._until, self._deciding = needs_gpu, None, True
+        self._needs_gpu, self._until, self._refused, self._deciding = needs_gpu, None, False, True
         self._ask()
 
     def lost(self, exit_code: int):
@@ -267,18 +272,25 @@ class PcGate(QObject):
         finished: decide again."""
         self._deciding = True
         now = time.monotonic()
-        if self._until is None:
-            self._until = now + self.TRY_AGAIN_S
-            what = (f"The connection to {self.name} was lost" if exit_code == PC_LOST
-                    else f"{self.name} did not take the song")
-            self.said.emit(f"[Queue] {what}. {self.name} is asked again for {self.TRY_AGAIN_S / 60:.0f} minutes; "
-                           "the song then starts from its beginning.")
-        if now < self._until:
-            self._wait("connection lost")
+        if exit_code == PC_LOST:
+            short, text = "connection lost", f"The connection to {self.name} was lost again in the middle of the song"
+            if self._until is None:
+                self._until = now + self.TRY_AGAIN_S
+                self.said.emit(f"[Queue] The connection to {self.name} was lost. {self.name} is asked again for "
+                               f"{self.TRY_AGAIN_S / 60:.0f} minutes; the song then starts from its beginning.")
         else:
-            answer = PcAnswer(self.name, PC_LOST, "the connection was lost",
-                              f"The connection to {self.name} was lost again in the middle of the song", _now())
-            self.line_changed.emit(answer.line, answer.text)
+            short, text = "did not take the song", f"{self.name} did not take the song, the console says why"
+            if self._until is None and not self._refused:
+                # Its card may have been taken since it was asked: one more question tells
+                self._refused = True
+                self.said.emit(f"[Queue] {self.name} did not take the song. It is asked again.")
+                self._ask()
+                return
+        if self._until is not None and now < self._until:
+            self._wait(short)
+        else:
+            answer = PcAnswer(self.name, exit_code, short, text, _now())
+            self._show(answer)
             self._cannot_convert(answer)
 
     def answer(self, choice: str):
@@ -287,7 +299,7 @@ class PcGate(QObject):
             return
         self._close_window()
         if choice == TRY_AGAIN:
-            self._show_again, self._until = True, None
+            self._show_again, self._until, self._refused = True, None, False
             self._ask()
         elif choice == CANCEL:
             self._decide(STOP)
@@ -308,6 +320,9 @@ class PcGate(QObject):
         self._asker.stop()
         self._pause.stop()
         self._close_window()
+        if self._line_after:  # nobody tries any more
+            line, self._line_after = self._line_after, ""
+            self.line_changed.emit(line, "")
         return was_deciding
 
     def shutdown(self):
@@ -321,21 +336,27 @@ class PcGate(QObject):
     def _wait(self, short: str):
         assert self._until is not None
         until = time.strftime("%H:%M", time.localtime(time.time() + self._until - time.monotonic()))
+        then = "it is converted on this computer" if self._window_was_shown else "a window asks what to do"
         self.stage_changed.emit(f"Waiting for {self.name}...")
         self.line_changed.emit(f"{self.name}: {short}, trying until {until}",
-                               f"The song starts again when {self.name} is back. After {until} UltraSinger asks "
-                               "what to do")
+                               f"The song starts again when {self.name} is back. After {until}, {then}")
+        self._line_after = f"{self.name}: {short} \u00B7 {_now()}"
         self._pause.start(self.PAUSE_MS)
+
+    def _show(self, answer: PcAnswer):
+        self._line_after = ""
+        self.line_changed.emit(answer.line, answer.text)
 
     def _on_answered(self, answer: PcAnswer):
         if not self._deciding:
             return
         # (within the 10 minutes a card in use may be held by the lost song: the
         # PC ends it only when it has heard nothing from here for a minute)
-        if self._until is not None and answer.code in (PC_UNREACHABLE, PC_BUSY) and time.monotonic() < self._until:
+        if (self._until is not None and answer.code in (PC_UNREACHABLE, PC_BUSY, PC_LOST)
+                and time.monotonic() < self._until):
             self._wait(answer.short)
             return
-        self.line_changed.emit(answer.line, answer.text)
+        self._show(answer)
         if answer.ready:
             self._decide(ON_PC)
         else:

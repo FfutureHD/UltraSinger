@@ -18,6 +18,8 @@ The other options work as they do without it, except `--interactive`, which is r
 [remote speech-to-text](experimental-features.md#remote-speech-to-text---remote_stt), which sends the audio to a
 service on the internet and gets only the lyrics back.
 
+The GUI converts there too, see [In the GUI](#in-the-gui).
+
 ## Set up the PC
 
 The PC has to run Linux; the laptop can run Windows, macOS or Linux.
@@ -35,6 +37,35 @@ The PC has to run Linux; the laptop can run Windows, macOS or Linux.
 A PC that goes to sleep cannot be reached, and may also fall asleep during a conversion: SSH alone does not keep it
 awake.
 
+## In the GUI
+
+Set the PC up as above, then type it under **Settings → Convert on Another PC** (**PC** and **UltraSinger folder
+there**, as the two options take them). **Test Connection** asks whether it is reachable, has the same version and a free
+graphics card, without converting anything.
+
+With a PC there, two buttons appear above **Start All**: **This computer** and the PC. The chosen one converts the
+whole queue and stays chosen; it is no setting of a single song, and a queue file never sets it. Chosen while the queue
+runs, it counts from the next song on: a song is finished where it started. The line below shows what the PC answered last,
+and when.
+
+The PC is asked only when it is needed: before each song of the queue, and with a click on its button or on
+**Test Connection**. When it cannot convert (it is off, its card is in use, it has another version, ...):
+
+- A window says why and offers **Convert Here**, **Try Again**, **Cancel** (the queue stops, its songs go on
+  waiting) and, when its graphics card is in use, **Use the PC Anyway** (until the queue ends). Without an answer in
+  60 seconds, the song is converted on this computer.
+- The window comes once while the queue runs. After it, the PC is still asked before each song, and the queue goes back to it
+  as soon as it is ready; the songs until then are converted on this computer.
+- When the connection is lost in the middle of a song, the PC is asked again for 10 minutes, and the song starts from its
+  beginning when it is back. After that, or when something has to be set up on the PC first, it goes on as above. A song that
+  fails by itself is not started again.
+- The next **Start All** begins with the PC again.
+
+**Cancel All** ends the wait for the PC, and a conversion there, at once.
+
+A video whose sound the embedded browser has caught is downloaded on this computer, and the sound is sent; the PC downloads
+all other links. The PO-token provider that the GUI starts helps only the downloads of this computer.
+
 ## What goes where
 
 - **To the PC:** the input file, with the lyrics file next to it (`Song.lrc`, `Song.txt`), or an UltraStar `.txt` with
@@ -45,6 +76,8 @@ awake.
   the laptop has none, those of the PC are asked.
 - **Links** are downloaded by the PC, over its internet connection. For full quality a PO-token provider has to run
   there (see [Run the GUI](gui.md)), or give `--yt_po_token`.
+- **Addresses** in the options (`--llm_api_base_url`, `--remote_stt_api_base_url`) are called by the PC: `localhost` is
+  then the PC, not the laptop.
 - **Of the PC itself:** FFmpeg and MuseScore (`--ffmpeg` and `--musescore_path` are not used) and its cache of models.
   The intermediate files lie in the job's folder there, so `--cache_folder` is not used either.
   The programs have to be found by a command that SSH runs: check with `ssh me@my-pc ffmpeg -version`,
@@ -69,5 +102,9 @@ removes the folder. Such a song has to be started again.
 | there is no UltraSinger in … | Give its folder with `--remote_folder` |
 | has UltraSinger x, this computer y | Update the older one |
 | the GPU is in use | Something else runs on it, e.g. a game; wait, or `--remote_ignore_gpu_use` |
+
+For scripts, the exit code tells these errors from a song that failed: 101 when the PC cannot be reached, 102 when its
+GPU is in use, 103 when something has to be set up first (login, host key, folder, version), and 104 when the connection
+ended in the middle of the song. A conversion that failed on the PC keeps its own exit code.
 
 With `--write_settings_info`, the paths in the info file are those of the PC.

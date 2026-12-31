@@ -58,6 +58,9 @@ class QueueManager(QObject):
     # Cancelled while its PC was asked or waited for: item_id
     _item_cancelled = Signal(str)
 
+    # Whether the current song is on the PC
+    _on_pc = False
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self._items: list[QueueItem] = []
@@ -73,8 +76,7 @@ class QueueManager(QObject):
         self._predownload: tuple[QueueItem, dict, str] | None = None
         # The browser audio of the current song, once downloaded: a second try takes it
         self._downloaded_audio: str | None = None
-        # The other PC (see remote_pc.PcGate), and whether the current song is there
-        self._on_pc = False
+        # The other PC (see remote_pc.PcGate)
         self._gate = PcGate(self)
         self._gate.decided.connect(self._on_place_decided)
         self._gate.question.connect(self.pc_question)

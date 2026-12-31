@@ -40,14 +40,14 @@ def pc_name(host: str) -> str:
     return host.rpartition("@")[2].strip()
 
 
-def plain_error(message: str) -> str:
-    """An error of the command line as a sentence for a window: without its
-    colours, its head and the options it names."""
+def plain_error(message: str, host: str) -> str:
+    """An error of the command line about the PC ``host`` as a sentence for a
+    window: without its colours, its head and the options it names."""
     text = re.sub(r"\x1b\[[0-9;]*m", "", message)
     text = re.sub(r"^\s*\[UltraSinger\]\s*(Error:\s*)?", "", text)
     for option, gui in _IN_THE_GUI:
         text = text.replace(option, gui)
-    return text[:1].upper() + text[1:]
+    return text if text.startswith(host) else text[:1].upper() + text[1:]
 
 
 @dataclass(frozen=True)
@@ -77,7 +77,7 @@ def _not_ready(host: str, error: UltraSingerError) -> PcAnswer:
     # (an error of another kind, e.g. a host that is none or no ssh here, is for the user to set right)
     code = error.exit_code if error.exit_code in PC_EXIT_CODES else PC_NOT_SET_UP
     short = error.short if isinstance(error, RemotePcError) and error.short else "not set up"
-    return PcAnswer(pc_name(host), code, short, plain_error(error.message), _now())
+    return PcAnswer(pc_name(host), code, short, plain_error(error.message, host), _now())
 
 
 def _ready(host: str, used: float | None, note: str) -> PcAnswer:
@@ -88,7 +88,7 @@ def _ready(host: str, used: float | None, note: str) -> PcAnswer:
         short = f"ready, {card}"
         text = f"ready: same version, {card} ({used:.0f} % in use)"
     if note:
-        text = f"{text.replace('same version, ', '')}. {plain_error(note)}"
+        text = f"{text.replace('same version, ', '')}. {plain_error(note, host)}"
     return PcAnswer(pc_name(host), 0, short, text[:1].upper() + text[1:], _now())
 
 

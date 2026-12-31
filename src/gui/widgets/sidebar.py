@@ -253,7 +253,7 @@ class Sidebar(QWidget):
         for button, text in ((self._here_btn, "This computer"), (self._pc_btn, self._pc_name)):
             # (a "&" of a name would become an underline)
             text = text.replace("&", "&&")
-            button.setText(f"\u25CF  {text}" if button.isChecked() else text)
+            button.setText(f"\u25CF {text}" if button.isChecked() else text)
 
     @property
     def queue_list(self) -> QueueListWidget:

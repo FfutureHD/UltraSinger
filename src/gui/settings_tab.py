@@ -290,6 +290,8 @@ class ConversionSettingsForm(QWidget):
         self._allow_training = allow_training
         # In the settings of one song: with the field for its own lyrics
         self._per_song = per_song
+        # The user chose the language mode or the language in this form (see PerSongSettingsDialog)
+        self.language_set_by_hand = False
         # That song is an UltraStar txt (see QueueItem.keeps_chart_name)
         self._keeps_chart_name = keeps_chart_name
         # Or a Deezer link (see QueueItem.named_by_link)
@@ -626,12 +628,14 @@ class ConversionSettingsForm(QWidget):
         card.add_row("Language", self._language_combo,
                      "The language of the song lyrics. "
                      "Only used when 'Manual selection' is chosen above.",
-                     reset_callback=lambda: self._language_combo.setCurrentText(
-                         _DEFAULTS["language"]))
+                     reset_callback=self._reset_language)
 
         self._lang_mode_group.idClicked.connect(
             lambda mid: self._language_combo.setEnabled(mid == 1)
         )
+        # (user actions only, also choosing what is shown already)
+        self._lang_mode_group.idClicked.connect(self._note_language_by_hand)
+        self._language_combo.activated.connect(self._note_language_by_hand)
 
         card.add_info(
             "Manual selection always wins. With Auto-detect the language detected from "
@@ -642,6 +646,15 @@ class ConversionSettingsForm(QWidget):
         )
 
         self._main_layout.addWidget(card)
+
+    def _note_language_by_hand(self, _index=None):
+        self.language_set_by_hand = True
+
+    def _reset_language(self):
+        self._language_combo.setCurrentText(_DEFAULTS["language"])
+        # (in Auto-detect the dropdown is off: nothing is chosen by this)
+        if self._lang_manual.isChecked():
+            self._note_language_by_hand()
 
     # ─── Post-processing ──────────────────────────────────────────────────
 

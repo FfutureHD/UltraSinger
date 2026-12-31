@@ -8,6 +8,7 @@ import logging
 import os
 import sys
 import warnings
+from functools import partial
 
 # Suppress noisy third-party warnings that fire at import time.
 # Must run before any transitive imports of requests, torchaudio, pyannote, etc.
@@ -56,7 +57,9 @@ from modules.Audio.video_platform import (
     download_from_video_platform,
     strip_unmatched_suffixes,
 )
-from modules.Audio.streaming_platform import download_from_streaming_link, is_streaming_link
+from modules.Audio.streaming_platform import (
+    download_from_streaming_link, is_streaming_link, other_length, song_of_track, track_of_link,
+)
 from modules.Audio.bpm import get_bpm_from_file
 from modules.file_song_name import is_song_name, same_name, song_tags, split_file_name, with_file_tags
 from modules.given_name import GivenName
@@ -652,7 +655,10 @@ def run(settings: Settings) -> tuple[str, Score, Score]:
 
 
 def _print_failures(process_data: ProcessData) -> None:
-    """The steps that failed and the conversion went on, as the last lines of the run (the GUI counts them)."""
+    """The steps that failed and the conversion went on, as the last lines of the run (the GUI counts them);
+    before them again that the audio is not as long as the Deezer track that names the song."""
+    if process_data.other_length:
+        print(f"{ULTRASINGER_HEAD} {gold_highlighted('Warning:')} {process_data.other_length}")
     failures = process_data.failures
     if not failures:
         return
@@ -955,16 +961,17 @@ def _cover_of_special_version(process_data: ProcessData, settings: Settings) -> 
     their text was used without their times (taken for another recording's).
 
     Only with a video (its URL), and once per run: not when the thumbnail
-    was taken or tried already. The cover the song has (of the song database,
-    or the picture in the file) stays when the thumbnail cannot be had. With
-    the thumbnail's URL from the video's info, only the image is requested.
+    was taken or tried already, nor when a Deezer track gave the cover. The
+    cover the song has (of the song database, or the picture in the file)
+    stays when the thumbnail cannot be had. With the thumbnail's URL from the
+    video's info, only the image is requested.
     """
     from modules.lrclib_client import other_recording
     media = process_data.media_info
     lyrics_used = process_data.synced_lyrics or (process_data.synced_lyrics_other_recording
                                                  and process_data.plain_lyrics)
     if (process_data.input_file_is_ultrastar_txt or media is None or not media.video_url or media.cover_from_video
-            or media.video_thumbnail_tried or not lyrics_used or not process_data.basename):
+            or media.video_thumbnail_tried or media.cover_stays or not lyrics_used or not process_data.basename):
         return
     audio_s = audio_length(process_data.process_data_paths.whisper_audio_path)
     if not other_recording(process_data.synced_lyrics_length, audio_s):
@@ -1212,6 +1219,10 @@ def _write_settings_info_file(
             f.write("[Input / Output]\n")
             f.write(f"  Input:                    {settings.input_file_path}\n")
             f.write(f"  Output folder:            {process_data.output_folder_path}\n")
+            if settings.streaming_url:
+                f.write(f"  Streaming link:           {settings.streaming_url}\n")
+            if process_data.other_length:
+                f.write(f"  Length warning:           {process_data.other_length}\n")
             if settings.song_artist:
                 f.write(f"  Artist as given:          {settings.song_artist}\n")
             if settings.song_title:
@@ -2023,6 +2034,14 @@ def InitProcessData(settings: Settings):
     if not is_url(settings.input_file_path) and not os.path.isfile(settings.input_file_path):
         raise InputError(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} the input file "
               f"{blue_highlighted(settings.input_file_path)} does not exist")
+    _check_streaming_url(settings)  # (the interactive mode asks for the input after the options were checked)
+    # The Deezer track that names the song of the input, and that song
+    track, track_song = None, None
+    if settings.streaming_url:
+        track = track_of_link(settings.streaming_url, own_audio=True)
+        # (as without the track: --metadata_source tags is no lookup of a local file, but of a link and --video_url)
+        track_song = song_of_track(track, _given_name(settings), look_up=(
+            settings.metadata_source != "tags" or bool(settings.video_url) or is_url(settings.input_file_path)))
     input_is_ultrastar_txt = settings.input_file_path.lower().endswith(".txt")
     if input_is_ultrastar_txt:
         # Parse Ultrastar txt
@@ -2056,6 +2075,8 @@ def InitProcessData(settings: Settings):
         process_data = ProcessData(ignore_audio=settings.ignore_audio)
         download = (download_from_streaming_link if is_streaming_link(settings.input_file_path)
                     else download_from_video_platform)
+        if track_song is not None:
+            download = partial(download_from_video_platform, song_info=track_song)
         (
             process_data.basename,
             process_data.output_folder_path,
@@ -2079,7 +2100,8 @@ def InitProcessData(settings: Settings):
         # fetch metadata BEFORE deriving the local song identity so that
         # the song is looked up, and the output folder and all its files are
         # named, by the video's artist/title instead of the temporary
-        # intercepted filename.
+        # intercepted filename. (The song of a Deezer track has its name: only the
+        # language and the thumbnail are the video's then.)
         yt_artist, yt_title, yt_video_title, yt_language, yt_duration = None, None, None, None, None
         video_description, video_thumbnail_url, video_id = "", None, ""
         if settings.video_url:
@@ -2094,16 +2116,18 @@ def InitProcessData(settings: Settings):
                 video_thumbnail_url = info.get("thumbnail") or None
                 from modules.song_name_memory import video_key
                 video_id = video_key(info)
-                print(
-                    f"{ULTRASINGER_HEAD} Video platform metadata: "
-                    f"{yt_artist} - {yt_title}"
-                )
+                if track_song is None:
+                    print(
+                        f"{ULTRASINGER_HEAD} Video platform metadata: "
+                        f"{yt_artist} - {yt_title}"
+                    )
             except Exception as e:
                 print(
                     f"{ULTRASINGER_HEAD} Warning: video platform metadata lookup "
                     f"failed: {e}"
                 )
-                process_data.record_failure("video platform metadata", e, "the title and artist of the input")
+                process_data.record_failure("video platform metadata", e, "the title and artist of the input"
+                                            if track_song is None else "the song's name from Deezer alone")
 
         (
             process_data.basename,
@@ -2111,13 +2135,19 @@ def InitProcessData(settings: Settings):
             process_data.process_data_paths.audio_output_file_path,
             process_data.media_info,
         ) = infos_from_audio_video_input_file(settings, yt_artist, yt_title, yt_video_title, yt_duration,
-                                              video_description, video_thumbnail_url, video_id=video_id)
+                                              video_description, video_thumbnail_url, video_id=video_id,
+                                              track_song=track_song)
 
         if yt_language and not process_data.media_info.language:
             process_data.media_info.language = yt_language
         if settings.video_url:
             process_data.media_info.video_url = settings.video_url
 
+    if track is not None:
+        process_data.other_length = other_length(
+            track, get_duration(process_data.process_data_paths.audio_output_file_path))
+        if process_data.other_length:
+            print(f"{ULTRASINGER_HEAD} {gold_highlighted('Warning:')} {process_data.other_length}")
     return process_data
 
 
@@ -2876,17 +2906,18 @@ def _given_name(settings: Settings) -> GivenName:
     return GivenName(settings.song_artist, settings.song_title, settings.song_year, settings.song_genre)
 
 
-def infos_from_audio_video_input_file(
+def _song_of_input_file(
         settings: Settings,
-        artist: str | None = None,
-        title: str | None = None,
-        video_title: str | None = None,
-        duration: float | None = None,
-        description: str = "",
-        thumbnail_url: str | None = None,
-        video_id: str = "",
-) -> tuple[str, str, str, MediaInfo]:
-    """Infos from audio/video input file
+        artist: str | None,
+        title: str | None,
+        video_title: str | None,
+        duration: float | None,
+        description: str,
+        video_id: str,
+) -> tuple[SongInfo, bool]:
+    """The song of a local audio/video file, named by the file or its video,
+    and whether it is a live recording or a cover (see
+    ``infos_from_audio_video_input_file``, whose parameters these are).
 
     The song is looked up by ``artist`` and ``title`` when a title is given
     (the metadata of the --video_url video, whose raw title is
@@ -2896,18 +2927,12 @@ def infos_from_audio_video_input_file(
     tags, it is asked for a file name "Artist - Title" too; when it finds
     nothing at all, the song keeps such a name, with the year and genre of
     its tags, and is named by each tag of the file otherwise (see
-    ``file_song_name``). The song folder and its files are named after what the
-    lookup finds. An artist or a title that is given (--song_artist,
+    ``file_song_name``). An artist or a title that is given (--song_artist,
     --song_title) stands in the place of the file's in all of this (in that of
     the video's already, see ``video_title_from_info``), and in the end of
     that found (see ``given_name``).
     The lookup gets the length of the audio: ``duration``,
     the length of the --video_url video, or else the length of the file.
-    The cover of a live recording is the video's thumbnail (at
-    ``thumbnail_url``, from the video's info), as for a video URL input. When
-    there is neither a thumbnail nor a cover of the song database, the picture
-    in the file is the cover (not with --metadata_source musicbrainz), and
-    without one the thumbnail of the --video_url video.
     The lookup is that of ``song_lookup.look_up`` for the --video_url
     video (its key ``video_id``, see ``song_name_memory.video_key``): not
     made again within a day, and a name found for the video before is taken
@@ -2917,8 +2942,7 @@ def infos_from_audio_video_input_file(
     given = _given_name(settings)
     if given:
         video_id = ""  # (what is found by it is not the name of the video)
-    basename = os.path.basename(settings.input_file_path)
-    basename_without_ext = os.path.splitext(basename)[0]
+    basename_without_ext = os.path.splitext(os.path.basename(settings.input_file_path))[0]
     # The tags of the file (--metadata_source): without the video's metadata
     named_by_file = not title
     tags = {}
@@ -2984,9 +3008,41 @@ def infos_from_audio_video_input_file(
     song_info.title = with_cover_mark(song_info.title, video_title, title, *own_titles)
     for own in checked_titles:
         song_info.title = with_live_mark(song_info.title, own, description)
-    # (these marks tell below which cover the song gets: a title that is given has none)
-    marked_title = song_info.title
-    song_info = given.named(song_info)
+    # (these marks tell which cover the song gets: a title that is given has none)
+    special_version = any(is_special_version(own, song_info.title, description) for own in checked_titles)
+    return given.named(song_info), special_version
+
+
+def infos_from_audio_video_input_file(
+        settings: Settings,
+        artist: str | None = None,
+        title: str | None = None,
+        video_title: str | None = None,
+        duration: float | None = None,
+        description: str = "",
+        thumbnail_url: str | None = None,
+        video_id: str = "",
+        track_song: SongInfo | None = None,
+) -> tuple[str, str, str, MediaInfo]:
+    """Infos from audio/video input file
+
+    The song is that of a Deezer track (``track_song``, see --streaming_url),
+    which is taken as it is, or it is looked up and named by the file or by the
+    video of --video_url (see ``_song_of_input_file``). The song folder and its
+    files are named after it.
+    The cover of a live recording is the video's thumbnail (at
+    ``thumbnail_url``, from the video's info), as for a video URL input; that
+    of a Deezer track stays. When there is neither a thumbnail nor a cover of
+    the song database, the picture in the file is the cover (not with
+    --metadata_source musicbrainz), and without one the thumbnail of the
+    --video_url video.
+    """
+    if track_song is not None:
+        song_info, special_version = track_song, False
+    else:
+        song_info, special_version = _song_of_input_file(settings, artist, title, video_title, duration,
+                                                         description, video_id)
+    basename = os.path.basename(settings.input_file_path)
     # Metadata titles may contain characters that are invalid in paths (e.g. "?" or "/");
     # the title note only goes into the names (song_info keeps the title for lookups)
     basename_without_ext = os_helper.song_basename(song_info.artist, song_info.title, settings.title_note)
@@ -3029,7 +3085,7 @@ def infos_from_audio_video_input_file(
     # is the video's thumbnail, the song database's only when there is no
     # thumbnail (without the video's metadata, the file name tells)
     cover_url, cover_from_video, thumbnail_tried = song_info.cover_url, False, False
-    if settings.video_url and any(is_special_version(own, marked_title, description) for own in checked_titles):
+    if settings.video_url and special_version:
         from modules.Audio.video_platform import download_thumbnail
         thumbnail_tried = True
         downloaded_url = download_thumbnail(
@@ -3045,7 +3101,8 @@ def infos_from_audio_video_input_file(
     database_cover_saved = False
     if song_info.cover_image_data is not None and not cover_from_video:
         database_cover_saved = _save_cover(song_info.cover_image_data, basename_without_ext,
-                                           song_folder_output_path, "the cover from the song database")
+                                           song_folder_output_path, "the cover from the song database"
+                                           if track_song is None else "the cover of Deezer")
         if not database_cover_saved:
             cover_url = None
     if not database_cover_saved and not cover_from_video:
@@ -3074,6 +3131,7 @@ def infos_from_audio_video_input_file(
             genre=song_info.genres,
             cover_url=cover_url,
             cover_from_video=cover_from_video,
+            cover_stays=track_song is not None and database_cover_saved,
             video_thumbnail_tried=thumbnail_tried,
             video_thumbnail_url=thumbnail_url,
             audio_extension=audio_ext,
@@ -3243,6 +3301,7 @@ def init_settings(argv: list[str]) -> Settings:
         raise UsageError(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} no input given: use -i with an audio or "
               f"video file, an UltraStar .txt or a video link (see -h for the options)")
     _check_song_name(settings)
+    _check_streaming_url(settings)
 
     if settings.output_folder_path == "":
         if is_url(settings.input_file_path):
@@ -3271,6 +3330,25 @@ def _check_song_name(settings: Settings) -> None:
         return
     raise UsageError(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} the song's name ({', '.join(given)}) "
                      f"{problem} (see -h for the options)")
+
+
+def _check_streaming_url(settings: Settings) -> None:
+    """An InputError when the link that names the song (--streaming_url) is not
+    one of Deezer, or the input has its name already: an UltraStar .txt, which
+    keeps that of its chart, and a Deezer link."""
+    if not settings.streaming_url:
+        return
+    source = settings.input_file_path or ""
+    if not is_streaming_link(settings.streaming_url):
+        problem = f"needs the link of a Deezer track (https://www.deezer.com/track/<id>), got " \
+                  f"{blue_highlighted(settings.streaming_url)}"
+    elif source.lower().endswith(".txt"):
+        problem = "cannot be used with an UltraStar .txt, which keeps the name of its chart"
+    elif is_streaming_link(source):
+        problem = "cannot be used with a Deezer link as the input (-i), which names the song itself"
+    else:
+        return
+    raise InputError(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} --streaming_url {problem}")
 
 
 def _print_remote_stt_option(settings: Settings) -> None:

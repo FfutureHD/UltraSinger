@@ -745,6 +745,7 @@ class MainWindow(QMainWindow):
                 llm_providers=providers,
                 title=item.title,
                 keeps_chart_name=item.keeps_chart_name,
+                named_by_link=item.named_by_link,
                 parent=self,
             ).exec()
             return
@@ -758,6 +759,7 @@ class MainWindow(QMainWindow):
             llm_providers=providers,
             title=item.title,
             keeps_chart_name=item.keeps_chart_name,
+            named_by_link=item.named_by_link,
             parent=self,
         )
 

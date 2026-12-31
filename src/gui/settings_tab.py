@@ -284,7 +284,7 @@ class ConversionSettingsForm(QWidget):
     training_requested = Signal(str)
 
     def __init__(self, config: dict, parent=None, *, allow_training: bool = False, per_song: bool = False,
-                 keeps_chart_name: bool = False):
+                 keeps_chart_name: bool = False, named_by_link: bool = False):
         super().__init__(parent)
         self._config = config
         self._allow_training = allow_training
@@ -294,6 +294,8 @@ class ConversionSettingsForm(QWidget):
         self.language_set_by_hand = False
         # That song is an UltraStar txt (see QueueItem.keeps_chart_name)
         self._keeps_chart_name = keeps_chart_name
+        # Or a Deezer link (see QueueItem.named_by_link)
+        self._named_by_link = named_by_link
 
         self._main_layout = QVBoxLayout(self)
         self._main_layout.setContentsMargins(0, 0, 0, 0)
@@ -301,6 +303,7 @@ class ConversionSettingsForm(QWidget):
 
         self._song_artist: QLineEdit | None = None
         self._song_title: QLineEdit | None = None
+        self._streaming_url: QLineEdit | None = None
         self._title_note: QLineEdit | None = None
         if self._per_song:
             self._build_song_section()
@@ -317,6 +320,8 @@ class ConversionSettingsForm(QWidget):
     # The longest title note, artist and title (queue_file allows no longer ones in an imported file)
     TITLE_NOTE_MAX = 120
     SONG_NAME_MAX = 200
+    # The longest Deezer link: far longer than one with all its query parameters
+    STREAMING_URL_MAX = 500
 
     def _song_name_field(self, key: str) -> QLineEdit:
         """The field of the song's artist or title, switched off for an UltraStar txt."""
@@ -325,6 +330,18 @@ class ConversionSettingsForm(QWidget):
         field.setPlaceholderText("The chart keeps its own" if self._keeps_chart_name else "Empty: found as usual")
         field.setEnabled(not self._keeps_chart_name)
         if self._keeps_chart_name:
+            field.setObjectName("chartNameField")  # (its hint can be read, see styles.qss)
+        return field
+
+    def _streaming_url_field(self) -> QLineEdit:
+        """The field of the Deezer link that names the song, switched off for a song that has its name."""
+        why_off = ("The chart keeps its own name" if self._keeps_chart_name
+                   else "This song is a Deezer link already" if self._named_by_link else "")
+        field = QLineEdit("" if why_off else clean_song_name(self._config.get("streaming_url")))
+        field.setValidator(_MaxCharsValidator(self.STREAMING_URL_MAX, field))
+        field.setPlaceholderText(why_off or "Optional, e.g. https://www.deezer.com/track/3135556")
+        field.setEnabled(not why_off)
+        if why_off:
             field.setObjectName("chartNameField")  # (its hint can be read, see styles.qss)
         return field
 
@@ -350,6 +367,20 @@ class ConversionSettingsForm(QWidget):
             "only the artist is typed: then look at the name in the queue list, and type both when it is "
             "wrong."),
                      reset_callback=lambda: self._song_title.setText(_DEFAULTS["song_title"]))
+        self._streaming_url = self._streaming_url_field()
+        card.add_row("Deezer Link", self._streaming_url, for_a_chart if self._keeps_chart_name else (
+            "Not for a song that is a Deezer link: it takes its artist, title and cover from that track." if
+            self._named_by_link else
+            "The link of a Deezer track that this song is, for a file or a video with a wrong or unclear "
+            "name: artist, title and cover are taken from the track, not from the tags, the file name or the "
+            "video, and the year and the genres from the song database (MusicBrainz; for a local file with "
+            "\"Tags only, no lookup\" under Song Name From only the year, from Deezer). An Artist or Title "
+            "typed above comes before the track's; the cover stays the track's. The audio is that of the file "
+            "or video: none comes from Deezer. When its length differs from the track's by 10 seconds or more, "
+            "the song is converted all the same, and a warning (⚠) on its row in the queue says so. "
+            "To find the link: open the song on deezer.com and copy the address, or Share → Copy link. "
+            "Empty: the song is named as usual."),
+                     reset_callback=lambda: self._streaming_url.setText(_DEFAULTS["streaming_url"]))
         tooltip = (
             "Text added after the title of this song, with one space between: in the name of "
             "its song folder, the names of the files in it and the chart's #TITLE. So the same "
@@ -837,7 +868,7 @@ class ConversionSettingsForm(QWidget):
                      "and no readable picture, the video's thumbnail (which comes first for a live recording or "
                      "a cover). A video link names the song by its video (by the file, when the "
                      "video's details cannot be read). An artist or a title typed in the settings of a song "
-                     "comes before all of these. A video link is looked up with 'Tags only' as well.",
+                     "comes before all of these, then a Deezer Link there. A video link is looked up with 'Tags only' as well.",
                      reset_callback=lambda: self._set_metadata_source(_DEFAULTS["metadata_source"]))
 
         # Lyrics lookup
@@ -2392,11 +2423,13 @@ class ConversionSettingsForm(QWidget):
             # (the lyrics of one song: only its own settings have the field)
             "lyrics_text": (self._lyrics_text.toPlainText().strip() if self._lyrics_text is not None
                             else self._config.get("lyrics_text") or ""),
-            # (artist, title and the note after it of one song: only its own settings have the fields)
+            # (artist, title, Deezer link and title note of one song: only its own settings have the fields)
             "song_artist": (clean_song_name(self._song_artist.text()) if self._song_artist is not None
                             else self._config.get("song_artist") or ""),
             "song_title": (clean_song_name(self._song_title.text()) if self._song_title is not None
                            else self._config.get("song_title") or ""),
+            "streaming_url": (clean_song_name(self._streaming_url.text()) if self._streaming_url is not None
+                              else self._config.get("streaming_url") or ""),
             "title_note": (clean_title_note(self._title_note.text()) if self._title_note is not None
                            else self._config.get("title_note") or ""),
             "whisper_model": self._whisper_model.currentText(),

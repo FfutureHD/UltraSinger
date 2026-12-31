@@ -1443,13 +1443,14 @@ class TestCoverOfSpecialVersion(unittest.TestCase):
     _THUMBNAIL = "https://thumb.example/t.jpg"
 
     def _swap(self, lyrics_length=236.0, audio_s=391.0, video_url=_URL, cover_from_video=False,
-              thumbnail=_THUMBNAIL, synced="[00:01.00] hello world", **data):
+              thumbnail=_THUMBNAIL, synced="[00:01.00] hello world", cover_stays=False, **data):
         """_cover_of_special_version for synced lyrics of ``lyrics_length`` s and audio of
         ``audio_s`` s. Returns the media info, the thumbnail download and the console."""
         process_data = _process_data()
         process_data.media_info.cover_url = "https://cover.example/c.jpg"
         process_data.media_info.video_url = video_url
         process_data.media_info.cover_from_video = cover_from_video
+        process_data.media_info.cover_stays = cover_stays
         process_data.synced_lyrics = synced
         process_data.synced_lyrics_length = lyrics_length
         for name, value in data.items():
@@ -1494,6 +1495,11 @@ class TestCoverOfSpecialVersion(unittest.TestCase):
 
     def test_the_cover_is_the_thumbnail_already(self):
         _, download, _ = self._swap(cover_from_video=True)
+        download.assert_not_called()
+
+    def test_the_cover_of_a_deezer_track_stays(self):
+        media, download, _ = self._swap(cover_stays=True)
+        self.assertEqual(media.cover_url, "https://cover.example/c.jpg")
         download.assert_not_called()
 
     def test_the_thumbnail_is_tried_once(self):

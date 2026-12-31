@@ -176,6 +176,9 @@ class Settings:
     # yt-dlp
     cookiefile = None
     video_url: str | None = None  # For metadata when audio is pre-downloaded
+    # Link of a Deezer track that names the song of a local file or a video link: artist, title
+    # and cover are the track's, the audio is that of the input (see modules.Audio.streaming_platform)
+    streaming_url: str | None = None
     # The song's name as given, for a local audio/video file or a link: it stays as it is, and
     # the song is looked up by it (see modules.given_name; the chart benchmark names a song as
     # its baseline did, with metadata_source "tags": no lookup of a local file)

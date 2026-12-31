@@ -11,8 +11,6 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QObject, QThread, Qt, Signal
 
-from modules.Audio.streaming_platform import is_streaming_link
-
 from .models import QueueItem
 from .own_lyrics import write_own_lyrics
 from .ultrasinger_runner import UltraSingerRunner
@@ -282,6 +280,9 @@ class QueueManager(QObject):
         for key in ("song_artist", "song_title"):
             merged[key] = "" if next_item.keeps_chart_name else next_item.settings_overrides.get(key) or ""
         merged["title_note"] = next_item.settings_overrides.get("title_note") or ""
+        # And the Deezer track that names it (a chart, and a song that is a Deezer link, has its name)
+        merged["streaming_url"] = ("" if next_item.keeps_chart_name or next_item.named_by_link
+                                   else next_item.settings_overrides.get("streaming_url") or "")
 
         next_item.resolved_config = dict(merged)
 
@@ -347,7 +348,7 @@ class QueueManager(QObject):
         # resolved by the CLI (N6a), so there is nothing to intercept
         if (
             next_item.input_type == "url"
-            and not is_streaming_link(next_item.input_source)
+            and not next_item.named_by_link
             and self._media_interceptor is not None
             and not self._potoken_available
             and not po_token
@@ -542,6 +543,12 @@ class QueueManager(QObject):
         m = re.match(r"\[UltraSinger\]   (\S.* -> .+)$", clean)
         if m and len(info.get("failure_lines", [])) < info.get("failures", 0):
             info["failure_lines"].append(m.group(1))
+            return
+
+        # The audio is not as long as the Deezer track that names the song (told at once and at the end)
+        m = re.match(r"\[UltraSinger\] Warning: (the audio is \d+ s \w+ than the Deezer track .+)$", clean)
+        if m:
+            info["other_length"] = m.group(1)
             return
 
         # Real game score (ptAKF via ultrastar-score)

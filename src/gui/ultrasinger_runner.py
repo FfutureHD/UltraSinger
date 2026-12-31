@@ -561,6 +561,8 @@ class UltraSingerRunner(QObject):
         # The song's artist and title as typed (per-song settings)
         for key in ("song_artist", "song_title"):
             args.extend(gui_args({key: clean_song_name(config.get(key))}, f"--{key}"))
+        # The Deezer track that names the song (per-song setting)
+        args.extend(gui_args({"streaming_url": clean_song_name(config.get("streaming_url"))}, "--streaming_url"))
         # The note after the song's title (per-song setting): folder name and #TITLE only
         args.extend(gui_args({"title_note": clean_title_note(config.get("title_note"))}, "--title_note"))
         for flag in ("--disable_reference_lyrics", "--disable_synced_lyrics_check"):

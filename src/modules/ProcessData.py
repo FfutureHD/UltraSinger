@@ -27,6 +27,7 @@ class MediaInfo:
     language: Optional[str] = None
     cover_url: Optional[str] = None
     cover_from_video: bool = False  # Whether the cover is the video's thumbnail (not the song database's or the file's)
+    cover_stays: bool = False  # Whether the cover is that of a Deezer track: no thumbnail takes its place
     video_thumbnail_tried: bool = False  # Whether the video's thumbnail was downloaded or tried (once per run)
     video_thumbnail_url: Optional[str] = None  # The URL of the video's thumbnail, from the video's info
     video_url: Optional[str] = None
@@ -98,6 +99,9 @@ class ProcessData:
     synced_lyrics_check: Optional[object] = None
     # The transcription made to check them (TranscriptionResult): a later full transcription reuses it
     check_transcription: Optional[object] = None
+    # What the user is told about an audio much longer or shorter than the Deezer track it is named by
+    # (--streaming_url, see streaming_platform.other_length); None when it is not
+    other_length: Optional[str] = None
     # The steps that failed while the conversion went on (record_failure): listed at the end of the
     # console output and in the settings info file, counted in the GUI queue
     failures: List[Failure] = field(default_factory=list)

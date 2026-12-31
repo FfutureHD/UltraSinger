@@ -78,7 +78,8 @@ class PcDialog(QDialog):
         self.buttons[choice] = button
 
     def _show_countdown(self):
-        self._countdown.setText(f"Without an answer, the song is converted on this computer in {self._left} seconds.")
+        seconds = "1 second" if self._left == 1 else f"{self._left} seconds"
+        self._countdown.setText(f"Without an answer, the song is converted on this computer in {seconds}.")
 
     def _tick(self):
         self._left -= 1

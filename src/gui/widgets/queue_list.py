@@ -402,6 +402,10 @@ class QueueItemWidget(QWidget):
             self._failures_label.setToolTip("\n\n".join(warnings))
             self._failures_label.setVisible(True)
 
+        converted_on = info.get("converted_on", "")
+        if converted_on:
+            self.setToolTip(f"{self.toolTip()}\nConverted on {converted_on}")
+
         # Folder button — show whenever output_folder is known
         output_folder = info.get("output_folder", "")
         if output_folder:

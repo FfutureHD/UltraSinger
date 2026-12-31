@@ -61,6 +61,8 @@ _GLOBAL_ONLY = frozenset({
     "llm_legacy_provider_id", "training_library", "training_workdir",
     "training_exclude", "training_model", "training_epochs", "training_pitch_context_model",
     "check_for_updates", "update_skipped_commit", "queue_files_folder",
+    # (a file of someone else would send songs and keys to their PC)
+    "remote_host", "remote_folder", "convert_on_pc",
 })
 
 # The settings an item can override (those of the per-song settings dialog),

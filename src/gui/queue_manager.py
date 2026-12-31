@@ -13,6 +13,7 @@ from PySide6.QtCore import QObject, QThread, Qt, Signal
 
 from .models import QueueItem
 from .own_lyrics import write_own_lyrics
+from .remote_pc import HERE, ON_PC, PC_EXIT_CODES, PcGate, pc_name
 from .ultrasinger_runner import UltraSingerRunner
 
 if TYPE_CHECKING:
@@ -46,8 +47,16 @@ class QueueManager(QObject):
     stage_changed = Signal(str)
     item_result_info = Signal(str, dict)  # item_id, result_info dict
 
+    # The PC cannot convert (PcAnswer): a window asks what to do (see answer_pc);
+    # and that no answer is needed any more
+    pc_question = Signal(object)
+    pc_question_over = Signal()
+    pc_line_changed = Signal(str, str)  # what the PC answered last, and its tooltip
+
     # A song that could not be started (see _run_next): item_id
     _item_not_started = Signal(str)
+    # Cancelled while its PC was asked or waited for: item_id
+    _item_cancelled = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -62,6 +71,17 @@ class QueueManager(QObject):
         self._download_worker = None  # MediaDownloadWorker | None
         # Item, merged config and target path of the running pre-download
         self._predownload: tuple[QueueItem, dict, str] | None = None
+        # The browser audio of the current song, once downloaded: a second try takes it
+        self._downloaded_audio: str | None = None
+        # The other PC (see remote_pc.PcGate), and whether the current song is there
+        self._on_pc = False
+        self._gate = PcGate(self)
+        self._gate.decided.connect(self._on_place_decided)
+        self._gate.question.connect(self.pc_question)
+        self._gate.question_over.connect(self.pc_question_over)
+        self._gate.line_changed.connect(self.pc_line_changed)
+        self._gate.said.connect(self.line_output)
+        self._gate.stage_changed.connect(self.stage_changed)
 
         self._runner.line_output.connect(self.line_output.emit)
         self._runner.line_output.connect(self._parse_output_line)
@@ -75,6 +95,9 @@ class QueueManager(QObject):
         # one whose conversion ended (many of them in a row are no call in a call)
         self._item_not_started.connect(
             self._on_item_not_started, Qt.ConnectionType.QueuedConnection
+        )
+        self._item_cancelled.connect(
+            self._on_item_cancelled, Qt.ConnectionType.QueuedConnection
         )
 
     @property
@@ -98,6 +121,28 @@ class QueueManager(QObject):
         "Allow signing in" setting). Applies at once, also to the songs a
         running queue has not started yet."""
         self._global_config["allow_platform_signin"] = allowed
+
+    def set_pc(self, host: str, folder: str, chosen: bool):
+        """The PC of the settings, and whether the queue converts there. Applies
+        to the songs a running queue has not started yet, and at once to one
+        that waits for the PC."""
+        self._global_config.update(remote_host=host, remote_folder=folder, convert_on_pc=chosen)
+        self._gate.set_pc(host, folder)
+        if not self._pc_chosen:
+            self._gate.convert_here()
+
+    @property
+    def _pc_chosen(self) -> bool:
+        return self._global_config.get("convert_on_pc") is True and bool(self._global_config.get("remote_host"))
+
+    @property
+    def is_converting_on_pc(self) -> bool:
+        """Whether a song is on the PC now: its graphics card is in use by this queue."""
+        return self._on_pc and self._runner.is_running
+
+    def answer_pc(self, choice: str):
+        """The answer to ``pc_question`` (one of remote_pc.CONVERT_HERE, ...)."""
+        self._gate.answer(choice)
 
     def set_media_interceptor(self, interceptor: MediaInterceptor):
         """Set the media interceptor for capturing browser audio URLs."""
@@ -208,14 +253,18 @@ class QueueManager(QObject):
             return
 
         self._running = True
+        self._gate.start_run()
         self.queue_started.emit()
         self._run_next()
 
     def cancel_current(self):
-        """Cancel the currently running item (runner or pre-download).
+        """Cancel the currently running item (runner, pre-download or the wait
+        for the PC).
 
         A cancelled pre-download ends the item in _on_predownload_finished.
         """
+        if self._gate.stop() and self._current_item is not None:
+            self._item_cancelled.emit(self._current_item.id)
         if self._download_worker is not None:
             self._download_worker.cancel()
         if self._current_item and self._runner.is_running:
@@ -240,6 +289,7 @@ class QueueManager(QObject):
             thread.quit()
             # No timeout: cancel() has killed the ffmpeg process run() waits for
             thread.wait()
+        self._gate.shutdown()
         self._runner.shutdown()
 
     def _emit_finished(self, cancelled: bool = False):
@@ -265,37 +315,12 @@ class QueueManager(QObject):
         # retry/restart paths don't carry stale flags (reference_recovered,
         # initial_language, etc.) into the new run.
         next_item.result_info = {}
+        self._downloaded_audio = None
+        self._on_pc = False
 
         self.item_status_changed.emit(next_item.id, "running")
-
-        # Merge global config with per-song overrides. In auto language mode
-        # the CLI reads the video platform's language itself (from the URL, or
-        # from --video_url for an intercepted download) and, unlike a
-        # --language, does not trust it to reject lyrics.
-        merged = {**self._global_config, **next_item.settings_overrides}
-        # Own lyrics are those of one song: a value in the global settings never applies
-        merged["lyrics_text"] = next_item.settings_overrides.get("lyrics_text") or ""
-        # So are its artist and title as typed (the chart of an UltraStar txt keeps its own),
-        # and the note after its title
-        for key in ("song_artist", "song_title"):
-            merged[key] = "" if next_item.keeps_chart_name else next_item.settings_overrides.get(key) or ""
-        merged["title_note"] = next_item.settings_overrides.get("title_note") or ""
-        # And the Deezer track that names it (a chart, and a song that is a Deezer link, has its name)
-        merged["streaming_url"] = ("" if next_item.keeps_chart_name or next_item.named_by_link
-                                   else next_item.settings_overrides.get("streaming_url") or "")
-
+        merged = self._merged_config(next_item)
         next_item.resolved_config = dict(merged)
-
-        # Ensure per-provider API keys are available for build_args
-        provider_id = merged.get("llm_provider_id", "")
-        if provider_id and f"llm_api_key_{provider_id}" not in merged:
-            try:
-                from .secrets import get_secret
-                key = get_secret(f"llm_api_key_{provider_id}", merged)
-                if key:
-                    merged[f"llm_api_key_{provider_id}"] = key
-            except ImportError:
-                pass
 
         self.line_output.emit(
             f"[Queue] Starting: {next_item.title}"
@@ -317,10 +342,96 @@ class QueueManager(QObject):
                 self._item_not_started.emit(next_item.id)
                 return
 
+        if self._pc_chosen:
+            # The PC is asked first: nothing is downloaded for one that is off
+            self._gate.set_pc(self._global_config["remote_host"], self._global_config.get("remote_folder", ""))
+            self._gate.begin(needs_gpu=not merged.get("force_cpu"))
+        else:
+            self._start_item(on_pc=False)
+
+    def _on_place_decided(self, where: str):
+        """Convert the current song on the PC or here, or stop the queue."""
+        if self._current_item is None:
+            return
+        if where in (ON_PC, HERE):
+            if where == HERE:
+                self.line_output.emit("[Queue] Converting on this computer")
+            self._start_item(on_pc=where == ON_PC)
+            return
+        # "Cancel" in the window: this song and those after it go on waiting
+        item = self._current_item
+        item.status = "pending"
+        self.item_status_changed.emit(item.id, item.status)
+        self.line_output.emit("[Queue] Stopped. The songs that are not converted yet go on waiting.")
+        self._running = False
+        self._current_item = None
+        self._emit_finished(cancelled=True)
+
+    def _merged_config(self, next_item: QueueItem) -> dict:
+        """The settings of one song: the global ones with its own over them. In auto
+        language mode the CLI reads the video platform's language itself (from the
+        URL, or from --video_url for an intercepted download) and, unlike a
+        --language, does not trust it to reject lyrics."""
+        merged = {**self._global_config, **next_item.settings_overrides}
+        # Own lyrics are those of one song: a value in the global settings never applies
+        merged["lyrics_text"] = next_item.settings_overrides.get("lyrics_text") or ""
+        # So are its artist and title as typed (the chart of an UltraStar txt keeps its own),
+        # and the note after its title
+        for key in ("song_artist", "song_title"):
+            merged[key] = "" if next_item.keeps_chart_name else next_item.settings_overrides.get(key) or ""
+        merged["title_note"] = next_item.settings_overrides.get("title_note") or ""
+        # And the Deezer track that names it (a chart, and a song that is a Deezer link, has its name)
+        merged["streaming_url"] = ("" if next_item.keeps_chart_name or next_item.named_by_link
+                                   else next_item.settings_overrides.get("streaming_url") or "")
+        # The PC is that of the general settings, for the whole queue (_start_item says whether)
+        for key in ("remote_host", "remote_folder"):
+            merged[key] = self._global_config.get(key) or ""
+        merged["convert_on_pc"] = merged["remote_ignore_gpu_use"] = False
+        return merged
+
+    def _start_item(self, on_pc: bool):
+        """Start the conversion of the current song, on the PC or here (also
+        again, when the PC was gone in the middle of it)."""
+        next_item = self._current_item
+        assert next_item is not None
+        next_item.result_info = {}  # nothing of a first try counts
+        self._on_pc = on_pc
+        merged = self._merged_config(next_item)
+        merged["convert_on_pc"] = on_pc
+        merged["remote_ignore_gpu_use"] = on_pc and self._gate.ignore_gpu_use
+        next_item.resolved_config = dict(merged)
+
+        # Ensure per-provider API keys are available for build_args
+        provider_id = merged.get("llm_provider_id", "")
+        if provider_id and f"llm_api_key_{provider_id}" not in merged:
+            try:
+                from .secrets import get_secret
+                key = get_secret(f"llm_api_key_{provider_id}", merged)
+                if key:
+                    merged[f"llm_api_key_{provider_id}"] = key
+            except ImportError:
+                pass
+
+        # On the PC: sound that the browser has caught is downloaded here and sent, every
+        # other link is downloaded by the PC, which the provider of this computer cannot help
+        if on_pc and next_item.input_type == "url" and not next_item.named_by_link:
+            if self._downloaded_audio and Path(self._downloaded_audio).exists():
+                self._run_downloaded_audio(next_item, merged, self._downloaded_audio)
+                return
+            stream = self._media_interceptor.get_stream(next_item.video_id) if (
+                self._media_interceptor is not None and next_item.video_id) else None
+            if stream:
+                self.line_output.emit(
+                    "[Queue] The browser has caught the sound of this video - "
+                    f"downloading it here for {pc_name(merged['remote_host'])}"
+                )
+                self._start_intercepted_download(next_item, merged, stream)
+                return
+
         # Preferred path: the bgutil PO-token provider. When it runs, plain
         # yt-dlp (with the plugin; no cookies needed) downloads any URL in
         # full quality — no interception needed.
-        if next_item.input_type == "url" and self._potoken_available:
+        if next_item.input_type == "url" and self._potoken_available and not on_pc:
             self.line_output.emit(
                 "[Queue] Using yt-dlp with the PO-token provider - "
                 "full-quality download"
@@ -342,6 +453,9 @@ class QueueManager(QObject):
                     "full-quality formats"
                 )
 
+        if next_item.input_type == "url" and on_pc:
+            self.line_output.emit(f"[Queue] The link is downloaded by {pc_name(merged['remote_host'])}")
+
         # Interceptor stream path for URL items (fallback when no provider
         # and no PO token)
         # A link of a streaming service names no video of the browser: it is
@@ -352,12 +466,17 @@ class QueueManager(QObject):
             and self._media_interceptor is not None
             and not self._potoken_available
             and not po_token
+            and not on_pc
         ):
             if not next_item.video_id:
                 self.line_output.emit(
                     "[Queue] No video ID on this item - browser interception "
                     "unavailable, falling back to yt-dlp"
                 )
+            elif self._downloaded_audio and Path(self._downloaded_audio).exists():
+                # Downloaded for the PC, which then could not convert it
+                self._run_downloaded_audio(next_item, merged, self._downloaded_audio)
+                return
             else:
                 stream, status = self._media_interceptor.get_stream_with_status(
                     next_item.video_id
@@ -483,17 +602,8 @@ class QueueManager(QObject):
             self.line_output.emit(
                 "[Queue] Using browser-intercepted audio (yt-dlp bypassed)"
             )
-            # Run UltraSinger with the local audio file as input, but pass
-            # the original video URL so metadata (title, artist)
-            # can still be fetched via yt-dlp extract_info(download=False).
-            merged["video_url"] = item.input_source
-            # Keep the stored snapshot in sync with the config actually passed
-            # to build_args (video_url is injected only on the intercepted path).
-            item.resolved_config = dict(merged)
-            args = self._runner.build_args(merged, audio_path)
-            self._runner.start(
-                args, proxy_config=merged, extra_env=self._runner.build_env(merged)
-            )
+            self._downloaded_audio = audio_path
+            self._run_downloaded_audio(item, merged, audio_path)
         else:
             # Fallback to yt-dlp
             self.line_output.emit(
@@ -513,6 +623,19 @@ class QueueManager(QObject):
             self._runner.start(
                 args, proxy_config=merged, extra_env=self._runner.build_env(merged)
             )
+
+    def _run_downloaded_audio(self, item: QueueItem, merged: dict, audio_path: str):
+        """Run UltraSinger with the audio of the browser as input, but pass the
+        original video URL so metadata (title, artist) can still be fetched via
+        yt-dlp extract_info(download=False)."""
+        merged["video_url"] = item.input_source
+        # Keep the stored snapshot in sync with the config actually passed
+        # to build_args (video_url is injected only on the intercepted path).
+        item.resolved_config = dict(merged)
+        args = self._runner.build_args(merged, audio_path)
+        self._runner.start(
+            args, proxy_config=merged, extra_env=self._runner.build_env(merged)
+        )
 
     def _log_cookie_file(self, args: list[str], item: QueueItem):
         """Name the cookie file in the console when the download of a video gets
@@ -678,10 +801,20 @@ class QueueManager(QObject):
         if item is not None and item.id == item_id and item.status == "running":
             self._on_item_finished(1)
 
+    def _on_item_cancelled(self, item_id: str):
+        """End the song that was cancelled while its PC was asked or waited for."""
+        item = self._current_item
+        if item is not None and item.id == item_id and item.status == "running":
+            self._on_item_finished(-2)
+
     def _on_item_finished(self, exit_code: int):
         """Handle completion of a single item, then run next."""
         item = self._current_item
         if item is None:
+            return
+        if self._on_pc and exit_code in PC_EXIT_CODES:
+            # Not about the song: it starts again when the PC is back, or here
+            self._gate.lost(exit_code)
             return
 
         item.exit_code = exit_code
@@ -723,6 +856,8 @@ class QueueManager(QObject):
             if info["lyrics_source"] in ("synced", "plain") and _other_version(info):
                 info["lyrics_source"] = "other version"
 
+        if exit_code == 0 and self._on_pc:
+            info["converted_on"] = pc_name(item.resolved_config.get("remote_host", ""))
         if exit_code == 0 and info:
             self.item_result_info.emit(item.id, dict(info))
 

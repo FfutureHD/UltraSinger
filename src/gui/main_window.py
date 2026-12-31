@@ -38,9 +38,11 @@ from .queue_file import (
 )
 from .queue_manager import QueueManager
 from .queue_tab import QueueTab
+from .remote_pc import PcAnswer, PcAsker, pc_name
 from .settings_dialog import PerSongSettingsDialog, ReadOnlySettingsDialog
 from .training_dialog import ChartConfidenceTrainingInfo, TrainingWindows
 from .widgets.llm_provider_list import shut_down_model_fetches
+from .widgets.pc_dialog import PcDialog
 from .widgets.sidebar import Sidebar
 
 logger = logging.getLogger(__name__)
@@ -292,6 +294,21 @@ class MainWindow(QMainWindow):
         # Wire Start All / Clear buttons
         self._sidebar.start_all_requested.connect(self._on_start_all)
         self._sidebar.clear_button.clicked.connect(self._on_clear_queue)
+
+        # The PC that converts for this computer: the card in the settings, the two
+        # buttons above Start All, and the window for a PC that cannot convert
+        self._pc_dialog: PcDialog | None = None
+        self._pc_tested = False  # the question that runs is "Test Connection"
+        self._pc_asker = PcAsker(self)
+        self._pc_asker.answered.connect(self._on_pc_answered)
+        self._pc_asker.said.connect(self._queue_tab.append_log)
+        self._sidebar.convert_on_pc_chosen.connect(self._on_convert_on_pc_chosen)
+        self._settings_tab.pc_changed.connect(lambda _host, _folder: self._apply_pc())
+        self._settings_tab.pc_test_requested.connect(self._on_test_pc)
+        self._queue_mgr.pc_line_changed.connect(self._sidebar.set_pc_line)
+        self._queue_mgr.pc_question.connect(self._on_pc_question)
+        self._queue_mgr.pc_question_over.connect(self._close_pc_dialog)
+        self._apply_pc()
 
         # Wire queue manager → console tab
         self._queue_mgr.line_output.connect(self._queue_tab.append_log)
@@ -824,6 +841,7 @@ class MainWindow(QMainWindow):
 
         # Set global config on queue manager and start
         self._queue_mgr.set_global_config(self._config)
+        self._apply_pc()
 
         # Set output folder for the Open Folder button
         self._queue_tab.set_output_folder(self._config.get("output_folder", ""))
@@ -860,6 +878,71 @@ class MainWindow(QMainWindow):
         has_retryable = any(item.status in ("failed", "cancelled")
                             for item in self._queue_mgr.items)
         self._sidebar.update_queue_buttons(has_pending, is_running, has_retryable)
+
+    # ── The PC that converts for this computer ────────────────────────
+
+    def _apply_pc(self):
+        """Show the PC of the settings above Start All and tell the queue."""
+        host = self._config.get("remote_host", "")
+        chosen = bool(host) and self._config.get("convert_on_pc", False) is True
+        self._sidebar.set_pc(pc_name(host), chosen)
+        self._queue_mgr.set_pc(host, self._config.get("remote_folder", ""), chosen)
+
+    def _on_convert_on_pc_chosen(self, on_pc: bool):
+        """"This computer" or the PC was clicked: it is saved and applies from the
+        next song on. A click on the PC asks it, unless the queue does that itself."""
+        if self._config.get("convert_on_pc") is not on_pc:
+            self._config["convert_on_pc"] = on_pc
+            try:
+                save_config(self._config)
+            except (OSError, ValueError, TypeError):  # it applies all the same
+                logger.warning("Failed to save where the queue converts", exc_info=True)
+        self._apply_pc()
+        if on_pc and not self._queue_mgr.is_running:
+            self._ask_pc(test=False)
+
+    def _on_test_pc(self, _host: str, _folder: str):
+        """"Test Connection" on the card (which has saved the PC)."""
+        self._ask_pc(test=True)
+
+    def _ask_pc(self, test: bool):
+        """Ask the PC in a thread, without a job; the answer comes to _on_pc_answered."""
+        host = self._config.get("remote_host", "")
+        if not host:
+            return
+        self._pc_tested = test or self._pc_tested  # (a click ends the question of the card)
+        self._sidebar.set_pc_line(f"{pc_name(host)}: asking...", "")
+        # (while the queue converts there, its card is in use by that song)
+        self._pc_asker.ask(
+            host, self._config.get("remote_folder", ""),
+            needs_gpu=not (self._config.get("force_cpu") or self._queue_mgr.is_converting_on_pc),
+        )
+
+    def _on_pc_answered(self, answer: PcAnswer):
+        tested, self._pc_tested = self._pc_tested, False
+        if answer.name != pc_name(self._config.get("remote_host", "")):
+            return  # another PC was entered meanwhile
+        self._sidebar.set_pc_line(answer.line, answer.text)
+        if tested:
+            self._settings_tab.show_pc_answer(answer)
+        self._queue_tab.append_log(f"[PC] {answer.name}: {answer.text}")
+
+    def _on_pc_question(self, answer: PcAnswer):
+        """The PC cannot convert the next song: ask what to do. The window blocks
+        nothing, so the console and "Cancel All" go on working."""
+        self._close_pc_dialog()
+        dialog = PcDialog(answer, self)
+        dialog.answered.connect(self._queue_mgr.answer_pc)
+        self._pc_dialog = dialog
+        dialog.show()
+        dialog.raise_()
+        QApplication.alert(self)
+
+    def _close_pc_dialog(self):
+        dialog, self._pc_dialog = self._pc_dialog, None
+        if dialog is not None:
+            dialog.dismiss()
+            dialog.deleteLater()
 
     # ── Queue file (kept between sessions, export / import) ───────────
 
@@ -1151,8 +1234,10 @@ class MainWindow(QMainWindow):
 
     def _on_settings_saved(self):
         """The saved settings may have new download limits: the quality badge
-        of the video shown names the resolution that is downloaded now."""
+        of the video shown names the resolution that is downloaded now. And
+        another PC may stand on its card."""
         self._browser_tab.refresh_quality_badge()
+        self._apply_pc()
 
     def _on_signin_allowed_changed(self, allowed: bool):
         """Apply "Allow signing in to the video platform" at once (the settings
@@ -1270,6 +1355,9 @@ class MainWindow(QMainWindow):
         # Let model list fetches end (they time out after a few seconds) and
         # start no new ones, e.g. when the hiding window ends a field edit
         shut_down_model_fetches()
+
+        # A question to the PC ends with its connection
+        self._pc_asker.shutdown()
 
         # Readers of links stop after their running request, a thread
         # destroyed while it runs aborts the application

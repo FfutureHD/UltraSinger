@@ -116,7 +116,9 @@ follow_imports = "silent"
 check_untyped_defs = true
 files = [
     "src/gui/link_reader.py",
+    "src/gui/remote_pc.py",
     "src/gui/song_lookups.py",
+    "src/gui/widgets/pc_dialog.py",
     "src/modules/Audio/streaming_platform.py",
     "src/modules/duet.py",
     "src/modules/errors.py",

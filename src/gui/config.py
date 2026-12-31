@@ -205,6 +205,11 @@ _DEFAULTS = {
     "update_skipped_commit": "",         # the version "Skip This Version" was chosen for
     # The folder of the last queue export or import: the next dialog opens there
     "queue_files_folder": "",
+    # The PC that converts for this computer ("": none is set up), its UltraSinger
+    # folder, and whether the queue converts there (the buttons above Start All)
+    "remote_host": "",
+    "remote_folder": "~/UltraSinger",
+    "convert_on_pc": False,
     # Corporate proxy: "system" (use OS/env proxy), "manual" (proxy_url below),
     # or "none" (strip any proxy env vars, even if the OS/shell set one)
     "proxy_mode": "system",

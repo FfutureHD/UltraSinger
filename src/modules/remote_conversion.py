@@ -32,7 +32,16 @@ from pathlib import Path, PurePosixPath
 from typing import IO, Any
 
 from modules.console_colors import ULTRASINGER_HEAD, blue_highlighted, gold_highlighted, red_highlighted
-from modules.errors import MissingToolError, RemotePcError, UltraSingerError, UsageError
+from modules.errors import (
+    PC_BUSY,
+    PC_LOST,
+    PC_NOT_SET_UP,
+    PC_UNREACHABLE,
+    MissingToolError,
+    RemotePcError,
+    UltraSingerError,
+    UsageError,
+)
 from modules.options import ON_PC_ITS_OWN, ON_PC_UPLOADED, OPTION_BY_FLAG, given_options
 from modules.os_helper import get_unused_song_output_dir
 from modules.progress import ProgressReporter
@@ -182,8 +191,8 @@ _PC_COMMAND = (
 )
 
 
-def _error(text: str) -> RemotePcError:
-    return RemotePcError(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} {text}")
+def _error(text: str, exit_code: int | None = None, short: str = "") -> RemotePcError:
+    return RemotePcError(f"{ULTRASINGER_HEAD} {red_highlighted('Error:')} {text}", exit_code, short)
 
 
 def _note(text: str) -> None:
@@ -222,33 +231,41 @@ def connection_error(host: str, folder: str, exit_code: int | None, stderr: str)
     pc = blue_highlighted(host)
     where = f"{blue_highlighted(folder)} on {pc}"
     if exit_code == _NO_ULTRASINGER:
-        return _error(f"there is no UltraSinger in {where}: install it there, or give its folder with --remote_folder")
+        return _error(f"there is no UltraSinger in {where}: install it there, or give its folder with --remote_folder",
+                      PC_NOT_SET_UP, "no UltraSinger in its folder")
     if exit_code == _NO_ENVIRONMENT:
-        return _error(f"the UltraSinger in {where} has no Python environment (.venv): run its install script there")
+        return _error(f"the UltraSinger in {where} has no Python environment (.venv): run its install script there",
+                      PC_NOT_SET_UP, "UltraSinger is not installed there")
     if exit_code == _TOO_OLD:
-        return _error(f"the UltraSinger in {where} is too old to convert for another computer: update it")
+        return _error(f"the UltraSinger in {where} is too old to convert for another computer: update it",
+                      PC_NOT_SET_UP, "its UltraSinger is too old")
     said = stderr.lower()
     if "host identification has changed" in said:
         return _error(f"the host key of {pc} is not the one this computer knows. If the PC was not set up anew, "
                       "something else may answer in its place. Otherwise remove the old key with "
-                      f"{blue_highlighted('ssh-keygen -R <host>')}")
+                      f"{blue_highlighted('ssh-keygen -R <host>')}", PC_NOT_SET_UP, "another host key than before")
     if "host key verification failed" in said:
         return _error(f"the host key of {pc} is not known here: connect once with {blue_highlighted(f'ssh {host}')} "
-                      "and confirm it")
+                      "and confirm it", PC_NOT_SET_UP, "its host key is not known")
     if "permission denied" in said or "too many authentication failures" in said:
         return _error(f"{pc} refused the login: it has to work without a password (an SSH key; try "
-                      f"{blue_highlighted(f'ssh {host}')})")
+                      f"{blue_highlighted(f'ssh {host}')})", PC_NOT_SET_UP, "it refused the login")
     if re.search(r"could not resolve|timed out|refused|no route to host|unreachable|host is down", said):
-        return _error(f"{pc} cannot be reached: is it switched on, on the network, and does its SSH server run?")
+        return _error(f"{pc} cannot be reached: is it switched on, on the network, and does its SSH server run?",
+                      PC_UNREACHABLE, "cannot be reached")
     last = stderr.strip().splitlines()[-1:] or [f"ssh ended with {exit_code}"]
-    return _error(f"the connection to {pc} failed: {last[0]}")
+    return _error(f"the connection to {pc} failed: {last[0]}", PC_UNREACHABLE, "the connection failed")
 
 
 class PcConnection:
-    """The connection to the PC's side; closing it ends the job there."""
+    """The connection to the PC's side; closing it ends the job there. The PC
+    has answered (``hello``) once the ``with`` block begins; ``stop`` ends the
+    wait for it from another thread. ``said`` gets what ssh says."""
 
-    def __init__(self, host: str, folder: str):
-        self.host, self.folder = check_host(host), folder
+    hello: dict
+
+    def __init__(self, host: str, folder: str, said: Callable[[str], None] | None = None):
+        self.host, self.folder, self._said = check_host(host), folder, said or _print
         self._stderr: list[str] = []
         self._closed = threading.Event()
         self._process = subprocess.Popen(ssh_command(host, folder), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -257,13 +274,13 @@ class PcConnection:
         self.stdin, self.stdout = self._process.stdin, self._process.stdout
         self._stderr_reader = threading.Thread(target=self._read_stderr, daemon=True)
         self._stderr_reader.start()
+
+    def __enter__(self) -> "PcConnection":
         try:
             self.hello = self._read_hello()
         except BaseException:
             self.close()
             raise
-
-    def __enter__(self) -> "PcConnection":
         return self
 
     def __exit__(self, *_) -> None:
@@ -276,7 +293,8 @@ class PcConnection:
             line = raw.decode("utf-8", "replace").rstrip()
             if line:
                 self._stderr.append(line)
-                _print(f"[ssh] {line}\n")
+                if not self._closed.is_set():  # (that it was ended from here is no news)
+                    self._said(f"[ssh] {line}\n")
 
     def _read_hello(self) -> dict:
         seen = b""
@@ -294,7 +312,7 @@ class PcConnection:
 
     def lost(self) -> RemotePcError:
         return _error(f"the connection to {blue_highlighted(self.host)} ended before the song was finished. "
-                      "The PC stops the conversion; start it again")
+                      "The PC stops the conversion; start it again", PC_LOST, "the connection was lost")
 
     def read(self) -> tuple[bytes, bytes]:
         """The next frame; an ERROR of the PC is raised."""
@@ -324,6 +342,12 @@ class PcConnection:
             return False
         return True
 
+    def stop(self) -> None:
+        """End ssh: a read of the PC's answer sees the end of the connection."""
+        self._closed.set()
+        if self._process.poll() is None:
+            self._process.terminate()
+
     def close(self) -> None:
         self._closed.set()
         # Ends ssh at once rather than closing its stdin first: that could wait for a
@@ -341,8 +365,9 @@ class PcConnection:
                 pass
 
 
-def check_pc(hello: dict, host: str, version: str, needs_gpu: bool) -> None:
-    """Whether the PC can convert for this computer, by what it says of itself.
+def check_pc(hello: dict, host: str, version: str, needs_gpu: bool) -> str:
+    """Whether the PC can convert for this computer, by what it says of itself;
+    returns what is worth a note ("" for nothing).
 
     Raises:
         RemotePcError: It has another version, or its GPU is in use (``needs_gpu``).
@@ -350,14 +375,17 @@ def check_pc(hello: dict, host: str, version: str, needs_gpu: bool) -> None:
     pc = blue_highlighted(host)
     if hello.get("version") != version:
         raise _error(f"{pc} has UltraSinger {blue_highlighted(str(hello.get('version')))}, this computer "
-                     f"{blue_highlighted(version)}: bring both to the same version")
-    here, there = checkout_commit(Path(__file__).resolve().parents[2]), hello.get("commit")
-    if here and there and here != there:
-        _note(f"the UltraSinger on {pc} is another state of version {version} ({there}, here {here})")
+                     f"{blue_highlighted(version)}: bring both to the same version", PC_NOT_SET_UP,
+                     f"it has version {hello.get('version')}, not {version}")
     used = hello.get("gpu_used_pct")
     if needs_gpu and used is not None and used > MAX_GPU_USED_PCT:
         raise _error(f"the GPU of {pc} is in use ({used:.0f}% of its memory). Try again later, or convert anyway "
-                     f"with {blue_highlighted('--remote_ignore_gpu_use')}")
+                     f"with {blue_highlighted('--remote_ignore_gpu_use')}", PC_BUSY,
+                     f"graphics card in use ({used:.0f} %)")
+    here, there = checkout_commit(Path(__file__).resolve().parents[2]), hello.get("commit")
+    if here and there and here != there:
+        return f"the UltraSinger on {pc} is another state of version {version} ({there}, here {here})"
+    return ""
 
 
 @dataclass
@@ -640,8 +668,9 @@ def convert_on_pc(argv: list[str], settings, input_is_link: bool) -> None:
     _print(f"{ULTRASINGER_HEAD} Converting on {blue_highlighted(host)}\n")
     # (in this order: the connection is closed before the line says the run is cancelled)
     with _cancelled_by_ctrl_c(), _cleaning_up_when_ended(), PcConnection(host, settings.remote_folder) as pc:
-        check_pc(pc.hello, host, settings.APP_VERSION,
-                 needs_gpu=not (settings.force_cpu or settings.remote_ignore_gpu_use))
+        if note := check_pc(pc.hello, host, settings.APP_VERSION,
+                            needs_gpu=not (settings.force_cpu or settings.remote_ignore_gpu_use)):
+            _note(note)
         received, complete = None, False
         try:
             os.makedirs(output_folder, exist_ok=True)

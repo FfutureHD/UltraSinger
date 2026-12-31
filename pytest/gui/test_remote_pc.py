@@ -176,7 +176,9 @@ class _Queue:
         self.manager.pc_question.connect(self.questions.append)
         self.manager.pc_question_over.connect(lambda: self.over.append(True))
         self.manager.queue_finished.connect(lambda failed, cancelled: self.finished.append((failed, cancelled)))
+        self.details: list[str] = []
         self.manager.pc_line_changed.connect(lambda line, _details: self.states.append(line))
+        self.manager.pc_line_changed.connect(lambda _line, details: self.details.append(details))
         self.manager.set_global_config({**_DEFAULTS, "cookie_file": "", "remote_host": HOST, "remote_folder": FOLDER,
                                         "convert_on_pc": True, "output_folder": str(tmp_path), **config})
         self.items = []
@@ -439,6 +441,7 @@ class TestTheConnectionIsLost:
         q.answers(READY)
         q.started()
         q.ends(PC_LOST)
+        assert q.details[-1].endswith("a window asks what to do")
         q.pause_is_over(590)
         q.answers(OFF)
         assert not q.questions
@@ -458,6 +461,7 @@ class TestTheConnectionIsLost:
         q.answers(READY)
         q.started()
         q.ends(PC_LOST)
+        assert q.details[-1].endswith("it is converted on this computer")
         q.pause_is_over(601)
         q.answers(OFF)
         assert not _on_pc(q.started()) and q.questions == [OFF]
@@ -502,6 +506,37 @@ class TestTheConnectionIsLost:
         q.ends(exit_code)  # this could go on for ever
         assert q.asked == 2 and [question.code for question in q.questions] == [exit_code]
         assert "did not take the song" in q.states[-1]
+
+    def test_a_pc_that_has_to_be_set_up_after_a_loss_is_not_waited_for(self, queue):
+        q = queue(songs=1)
+        q.manager.start_all()
+        q.answers(READY)
+        q.started()
+        q.ends(PC_LOST)
+        q.pause_is_over()
+        for _ in range(2):  # it says yes and refuses, twice
+            q.answers(READY)
+            q.started()
+            q.ends(PC_NOT_SET_UP)
+            assert not q.gate._pause.isActive()
+        assert [question.code for question in q.questions] == [PC_NOT_SET_UP]
+
+    @pytest.mark.parametrize("before_the_loss", [True, False])
+    def test_another_pc_was_not_lost(self, queue, before_the_loss):
+        q = queue(songs=1)
+        q.manager.start_all()
+        q.answers(READY)
+        q.started()
+        if before_the_loss:
+            q.manager.set_pc("me@other", FOLDER, True)
+        q.ends(PC_LOST)
+        if not before_the_loss:
+            q.manager.set_pc("me@other", FOLDER, True)
+        assert q.asked == 2 and not q.gate._pause.isActive()
+        q.gate._asker.ask.assert_called_with("me@other", FOLDER, True)
+        assert not any("connection to other" in line for line in q.lines)
+        q.answers(OFF)
+        assert q.questions == [OFF]  # no 10 minutes for it
 
     def test_a_connection_that_breaks_while_the_pc_is_asked_again(self, queue):
         q = queue(songs=1)
@@ -637,6 +672,24 @@ class TestLinks:
             # (here a running provider gets the whole video)
             assert args[:2] == ["-i", self.LINK if provider else str(sound)] and not _on_pc(args)
             download.assert_called_once()
+
+
+    @pytest.mark.parametrize("success", [True, False])
+    def test_this_computer_chosen_while_the_sound_is_downloaded(self, queue, success):
+        q = queue(songs=0)
+        self._with_link(q, SimpleNamespace(url="https://media.invalid/x", mime_type="audio/webm",
+                                           seconds_until_expiry=600, is_muxed=False))
+        with patch("src.gui.media_downloader.start_media_download",
+                   return_value=(MagicMock(), MagicMock(is_cancelled=False))) as download:
+            q.manager.start_all()
+            q.answers(READY)
+            sound = Path(download.call_args.args[1])
+            if success:
+                sound.write_bytes(b"x")
+            q.manager.set_pc(HOST, FOLDER, False)
+            q.manager._on_predownload_finished(success, str(sound), "")
+            args = q.started()
+        assert args[:2] == ["-i", self.LINK] and not _on_pc(args)  # (the provider runs here)
 
 
 # What the runner starts instead of UltraSinger.py, which loads PyTorch

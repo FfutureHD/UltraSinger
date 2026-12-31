@@ -888,8 +888,9 @@ class MainWindow(QMainWindow):
         self._queue_mgr.set_pc(host, self._config.get("remote_folder", ""), chosen)
 
     def _on_convert_on_pc_chosen(self, on_pc: bool):
-        """"This computer" or the PC was clicked: it is saved and applies from the
-        next song on. A click on the PC asks it, unless the queue does that itself."""
+        """"This computer" or the PC was clicked: it is saved and applies to the songs
+        that are not converted yet, also to one that waits for the PC. A click on the
+        PC asks it, unless the queue does that itself."""
         if self._config.get("convert_on_pc") is not on_pc:
             self._config["convert_on_pc"] = on_pc
             try:

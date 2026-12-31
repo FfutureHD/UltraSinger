@@ -608,6 +608,9 @@ class QueueManager(QObject):
                 "[Queue] Using browser-intercepted audio (yt-dlp bypassed)"
             )
             self._downloaded_audio = audio_path
+            if self._on_pc and not self._pc_chosen:  # "This computer" was chosen meanwhile
+                self._on_place_decided(HERE)
+                return
             self._run_downloaded_audio(item, merged, audio_path)
         else:
             # Fallback to yt-dlp
@@ -623,6 +626,9 @@ class QueueManager(QObject):
             except OSError:
                 pass
 
+            if self._on_pc and not self._pc_chosen:
+                self._on_place_decided(HERE)
+                return
             args = self._runner.build_args(merged, item.input_source)
             self._log_cookie_file(args, item)
             self._runner.start(
@@ -822,7 +828,10 @@ class QueueManager(QObject):
             if self._cancel_asked:
                 exit_code = -2
             elif self._pc_chosen:
-                self._gate.lost(exit_code)
+                if item.resolved_config.get("remote_host") == self._global_config["remote_host"]:
+                    self._gate.lost(exit_code)
+                else:  # another PC since then
+                    self._gate.begin(needs_gpu=not item.resolved_config.get("force_cpu"))
                 return
             else:
                 self._on_place_decided(HERE)

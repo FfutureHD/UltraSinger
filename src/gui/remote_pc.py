@@ -248,14 +248,18 @@ class PcGate(QObject):
         return pc_name(self._host)
 
     def set_pc(self, host: str, folder: str):
-        """The PC of the settings. One that is changed while the old one is asked is
-        asked at once; while the window is open, with "Try again"."""
+        """The PC of the settings. One that is changed while the old one is asked or
+        waited for is asked at once; while the window is open, with "Try again"."""
         if (host, folder) == (self._host, self._folder):
             return
-        if host != self._host:
+        another = host != self._host
+        if pc_name(host) != self.name:
             self._line_after = ""
         self._host, self._folder = host, folder
-        if self._deciding and not self._window_open and not self._pause.isActive():
+        if another:  # it was not lost
+            self._until, self._refused = None, False
+        if self._deciding and not self._window_open and (another or not self._pause.isActive()):
+            self._pause.stop()
             self._ask()
 
     def start_run(self):
@@ -280,13 +284,13 @@ class PcGate(QObject):
                                f"{self.TRY_AGAIN_S / 60:.0f} minutes; the song then starts from its beginning.")
         else:
             short, text = "did not take the song", f"{self.name} did not take the song, the console says why"
-            if self._until is None and not self._refused:
+            if (self._until is None or exit_code == PC_NOT_SET_UP) and not self._refused:
                 # Its card may have been taken since it was asked: one more question tells
                 self._refused = True
                 self.said.emit(f"[Queue] {self.name} did not take the song. It is asked again.")
                 self._ask()
                 return
-        if self._until is not None and now < self._until:
+        if self._until is not None and now < self._until and exit_code != PC_NOT_SET_UP:
             self._wait(short)
         else:
             answer = PcAnswer(self.name, exit_code, short, text, _now())

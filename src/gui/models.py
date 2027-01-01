@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, field
+from urllib.parse import parse_qs, urlparse
 
-from modules.Audio.streaming_platform import is_streaming_link
+from modules.Audio.streaming_platform import VideoSearch, is_streaming_link
 from modules.given_name import GivenName
 
 from .config import clean_song_name
@@ -52,6 +53,26 @@ class LLMProvider:
 
 
 @dataclass
+class SongAudio:
+    """Where the audio of a song that is a Deezer link comes from: the video that
+    was found for it, or the video or the file that the user chose."""
+
+    source: str  # URL or file path
+    source_type: str  # "url" or "file"
+    title: str = ""
+    channel: str = ""
+    length: float = 0.0  # seconds, 0 = unknown
+    chosen: bool = False  # by the user (else found: a sure match)
+
+    @property
+    def video_id(self) -> str:
+        """The ID of the video ("" for a file and a link without one)."""
+        if self.source_type != "url":
+            return ""
+        return parse_qs(urlparse(self.source).query).get("v", [""])[0]
+
+
+@dataclass
 class QueueItem:
     """A single item in the conversion queue."""
 
@@ -65,6 +86,10 @@ class QueueItem:
     exit_code: int | None = None
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:8])
     result_info: dict = field(default_factory=dict)
+    # Of a song that is a Deezer link (see video_search):
+    audio: SongAudio | None = None  # None: not searched yet, or no sure video
+    no_sure_video: bool = False  # searched without a sure match: the user chooses
+    search: VideoSearch | None = None  # what the search found, to choose from (not saved)
     # result_info keys (populated during/after conversion):
     #   language: str          — detected language code (e.g. "en", "de")
     #   lyrics_source: str     — "synced" | "plain" | "other version" | "transcribed"
@@ -86,6 +111,27 @@ class QueueItem:
         """Whether the song is a Deezer link: it names its track itself, so another
         one (``streaming_url``) does not apply."""
         return is_streaming_link(self.input_source)
+
+    @property
+    def needs_choice(self) -> bool:
+        """Whether the song waits for the user to choose its video: it is not converted before."""
+        return self.no_sure_video and self.audio is None
+
+    @property
+    def audio_source(self) -> str:
+        """What is converted: the video or the file of a Deezer link that has one
+        (the link then names the song only), else the song's own source."""
+        return self.audio.source if self.audio is not None else self.input_source
+
+    @property
+    def audio_type(self) -> str:
+        """"url" or "file", see ``audio_source``."""
+        return self.audio.source_type if self.audio is not None else self.input_type
+
+    @property
+    def audio_video_id(self) -> str:
+        """The video ID of ``audio_source``, for the streams that the browser has caught."""
+        return self.audio.video_id if self.audio is not None else self.video_id
 
     @property
     def shown_title(self) -> str:

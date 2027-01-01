@@ -11,7 +11,9 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QObject, QThread, Qt, Signal
 
-from .models import QueueItem
+from modules.Audio.streaming_platform import NO_SURE_VIDEO
+
+from .models import QueueItem, SongAudio
 from .own_lyrics import write_own_lyrics
 from .ultrasinger_runner import UltraSingerRunner
 
@@ -45,6 +47,7 @@ class QueueManager(QObject):
     line_output = Signal(str)
     stage_changed = Signal(str)
     item_result_info = Signal(str, dict)  # item_id, result_info dict
+    item_audio_changed = Signal(str)  # item_id: the video of a Deezer song, or that it has no sure one
 
     # A song that could not be started (see _run_next): item_id
     _item_not_started = Signal(str)
@@ -62,6 +65,10 @@ class QueueManager(QObject):
         self._download_worker = None  # MediaDownloadWorker | None
         # Item, merged config and target path of the running pre-download
         self._predownload: tuple[QueueItem, dict, str] | None = None
+        # Of the running song: whether its video has been downloaded, and whether its
+        # search (of the conversion) found no sure one
+        self._video_there = False
+        self._none_matched = False
 
         self._runner.line_output.connect(self.line_output.emit)
         self._runner.line_output.connect(self._parse_output_line)
@@ -145,12 +152,32 @@ class QueueManager(QObject):
                     title=item.title,
                     video_id=item.video_id,
                     settings_overrides=copy.deepcopy(item.settings_overrides),
+                    audio=copy.copy(item.audio),
+                    no_sure_video=item.no_sure_video,
+                    search=item.search,
                 )
                 self._items.append(clone)
                 self.item_added.emit(clone)
                 logger.info("Queue: cloned '%s'", item.title)
                 return clone
         return None
+
+    def set_audio(self, item_id: str, audio: SongAudio) -> bool:
+        """Give a waiting Deezer song its video or file. Returns whether it has it."""
+        for item in self._items:
+            if item.id == item_id and item.status == "pending" and item.named_by_link:
+                item.audio, item.no_sure_video = audio, False
+                self.item_audio_changed.emit(item.id)
+                return True
+        return False
+
+    def set_no_sure_video(self, item_id: str):
+        """Let a waiting Deezer song wait for the user to choose its video."""
+        for item in self._items:
+            if item.id == item_id and item.status == "pending" and item.named_by_link:
+                item.audio, item.no_sure_video = None, True
+                self.item_audio_changed.emit(item.id)
+                return
 
     def remove_item(self, item_id: str):
         """Remove a pending, failed or cancelled item from the queue."""
@@ -199,12 +226,17 @@ class QueueManager(QObject):
     def pending_count(self) -> int:
         return sum(1 for it in self._items if it.status == "pending")
 
+    def choice_count(self) -> int:
+        """How many waiting songs need the user to choose their video first."""
+        return sum(1 for it in self._items if it.status == "pending" and it.needs_choice)
+
     def start_all(self):
-        """Start processing all pending items sequentially."""
+        """Start processing all pending items sequentially (not those whose video
+        the user has to choose first)."""
         if self._running:
             logger.warning("Queue is already running")
             return
-        if self.pending_count() == 0:
+        if self._next_item() is None:
             return
 
         self._running = True
@@ -245,13 +277,22 @@ class QueueManager(QObject):
     def _emit_finished(self, cancelled: bool = False):
         """Emit queue_finished with summary counts."""
         failed = sum(1 for it in self._items if it.status == "failed")
+        choices = self.choice_count()
+        if choices:
+            self.line_output.emit(
+                f"[Queue] {choices} song{'s have' if choices != 1 else ' has'} no sure video and "
+                f"{'were' if choices != 1 else 'was'} not converted: press Choose... at "
+                f"{'each of them' if choices != 1 else 'it'} in the queue, then Start All."
+            )
         self.queue_finished.emit(failed, cancelled)
+
+    def _next_item(self) -> QueueItem | None:
+        """The next song to convert: a waiting one, but none whose video the user has to choose."""
+        return next((it for it in self._items if it.status == "pending" and not it.needs_choice), None)
 
     def _run_next(self):
         """Pick the next pending item and start conversion."""
-        next_item = next(
-            (it for it in self._items if it.status == "pending"), None
-        )
+        next_item = self._next_item()
         if next_item is None:
             self._running = False
             self._current_item = None
@@ -265,6 +306,7 @@ class QueueManager(QObject):
         # retry/restart paths don't carry stale flags (reference_recovered,
         # initial_language, etc.) into the new run.
         next_item.result_info = {}
+        self._video_there = self._none_matched = False
 
         self.item_status_changed.emit(next_item.id, "running")
 
@@ -283,6 +325,9 @@ class QueueManager(QObject):
         # And the Deezer track that names it (a chart, and a song that is a Deezer link, has its name)
         merged["streaming_url"] = ("" if next_item.keeps_chart_name or next_item.named_by_link
                                    else next_item.settings_overrides.get("streaming_url") or "")
+        # A Deezer link with a video or a file found or chosen for it names that one
+        if next_item.audio is not None:
+            merged["streaming_url"] = next_item.input_source
 
         next_item.resolved_config = dict(merged)
 
@@ -320,7 +365,7 @@ class QueueManager(QObject):
         # Preferred path: the bgutil PO-token provider. When it runs, plain
         # yt-dlp (with the plugin; no cookies needed) downloads any URL in
         # full quality — no interception needed.
-        if next_item.input_type == "url" and self._potoken_available:
+        if next_item.audio_type == "url" and self._potoken_available:
             self.line_output.emit(
                 "[Queue] Using yt-dlp with the PO-token provider - "
                 "full-quality download"
@@ -330,7 +375,7 @@ class QueueManager(QObject):
         # empty under SABR delivery).
         po_token = ""
         if (
-            next_item.input_type == "url"
+            next_item.audio_type == "url"
             and self._media_interceptor is not None
             and not self._potoken_available
         ):
@@ -345,22 +390,23 @@ class QueueManager(QObject):
         # Interceptor stream path for URL items (fallback when no provider
         # and no PO token)
         # A link of a streaming service names no video of the browser: it is
-        # resolved by the CLI (N6a), so there is nothing to intercept
+        # resolved by the CLI (N6a), so there is nothing to intercept. One whose
+        # video is known takes the stream when the user has played that video
         if (
-            next_item.input_type == "url"
-            and not next_item.named_by_link
+            next_item.audio_type == "url"
+            and (not next_item.named_by_link or self._stream_of_found_video(next_item))
             and self._media_interceptor is not None
             and not self._potoken_available
             and not po_token
         ):
-            if not next_item.video_id:
+            if not next_item.audio_video_id:
                 self.line_output.emit(
                     "[Queue] No video ID on this item - browser interception "
                     "unavailable, falling back to yt-dlp"
                 )
             else:
                 stream, status = self._media_interceptor.get_stream_with_status(
-                    next_item.video_id
+                    next_item.audio_video_id
                 )
                 if stream:
                     self.line_output.emit(
@@ -394,12 +440,17 @@ class QueueManager(QObject):
                     )
 
         # Fallback: standard yt-dlp path
-        args = self._runner.build_args(merged, next_item.input_source)
+        args = self._runner.build_args(merged, next_item.audio_source)
         self._log_cookie_file(args, next_item)
 
         self._runner.start(
             args, proxy_config=merged, extra_env=self._runner.build_env(merged)
         )
+
+    def _stream_of_found_video(self, item: QueueItem) -> bool:
+        """Whether the browser has caught the stream of the video found or chosen for a Deezer song."""
+        return (item.audio is not None and bool(item.audio_video_id) and self._media_interceptor is not None
+                and self._media_interceptor.get_stream(item.audio_video_id) is not None)
 
     def _start_intercepted_download(
         self, item: QueueItem, merged: dict, stream,
@@ -432,7 +483,7 @@ class QueueManager(QObject):
         # derives the correct output directory from the local file path.
         output_dir = merged.get("output_folder", "") or tempfile.gettempdir()
         audio_path = str(
-            Path(output_dir) / f"_intercepted_{item.video_id}{ext}"
+            Path(output_dir) / f"_intercepted_{item.audio_video_id}{ext}"
         )
 
         thread, worker = start_media_download(
@@ -483,10 +534,11 @@ class QueueManager(QObject):
             self.line_output.emit(
                 "[Queue] Using browser-intercepted audio (yt-dlp bypassed)"
             )
+            self._video_there = True
             # Run UltraSinger with the local audio file as input, but pass
             # the original video URL so metadata (title, artist)
             # can still be fetched via yt-dlp extract_info(download=False).
-            merged["video_url"] = item.input_source
+            merged["video_url"] = item.audio_source
             # Keep the stored snapshot in sync with the config actually passed
             # to build_args (video_url is injected only on the intercepted path).
             item.resolved_config = dict(merged)
@@ -508,7 +560,7 @@ class QueueManager(QObject):
             except OSError:
                 pass
 
-            args = self._runner.build_args(merged, item.input_source)
+            args = self._runner.build_args(merged, item.audio_source)
             self._log_cookie_file(args, item)
             self._runner.start(
                 args, proxy_config=merged, extra_env=self._runner.build_env(merged)
@@ -517,7 +569,7 @@ class QueueManager(QObject):
     def _log_cookie_file(self, args: list[str], item: QueueItem):
         """Name the cookie file in the console when the download of a video gets
         one (only while signing in is allowed)."""
-        if item.input_type == "url" and "--cookiefile" in args[:-1]:
+        if item.audio_type == "url" and "--cookiefile" in args[:-1]:
             self.line_output.emit(
                 f"[Queue] Cookie file: {args[args.index('--cookiefile') + 1]}"
             )
@@ -549,6 +601,17 @@ class QueueManager(QObject):
         m = re.match(r"\[UltraSinger\] Warning: (the audio is \d+ s \w+ than the Deezer track .+)$", clean)
         if m:
             info["other_length"] = m.group(1)
+            return
+
+        # How far the download of a Deezer song's video got (see _on_item_finished)
+        if "Downloading from the video platform" in clean:
+            self._video_there = True
+            return
+        if "older of the failed download" in clean:
+            self._video_there = False
+            return
+        if NO_SURE_VIDEO in clean:
+            self._none_matched = True
             return
 
         # Real game score (ptAKF via ultrastar-score)
@@ -678,10 +741,37 @@ class QueueManager(QObject):
         if item is not None and item.id == item_id and item.status == "running":
             self._on_item_finished(1)
 
+    def _waits_again(self, item: QueueItem) -> bool:
+        """Let a Deezer song that could not be converted for want of a video wait again,
+        and return whether it does: one whose search found no sure video waits for the
+        user to choose; one whose video, found earlier, cannot be downloaded (any more)
+        is converted with its link, which takes the next sure video."""
+        if not item.named_by_link:
+            return False
+        if item.audio is None and self._none_matched:
+            item.no_sure_video = True
+            line = "no sure video was found - it waits until you choose one (Choose... at the song)"
+        elif item.audio is not None and not item.audio.chosen and not self._video_there:
+            item.audio = None
+            line = "the video found for it cannot be downloaded - another one is searched"
+        else:
+            return False
+        item.status = "pending"
+        item.resolved_config = {}
+        self.item_audio_changed.emit(item.id)
+        self.item_status_changed.emit(item.id, item.status)
+        self.line_output.emit(f"[Queue] {item.title}: {line}")
+        self.line_output.emit("")
+        return True
+
     def _on_item_finished(self, exit_code: int):
         """Handle completion of a single item, then run next."""
         item = self._current_item
         if item is None:
+            return
+
+        if exit_code not in (0, -2) and self._waits_again(item):
+            self._run_next()
             return
 
         item.exit_code = exit_code

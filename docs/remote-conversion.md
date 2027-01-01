@@ -55,8 +55,8 @@ The PC is asked only when it is needed: before each song of the queue, with a cl
 run, and with **Test Connection**. When it cannot convert (it is off, its card is in use, it has another version, ...):
 
 - A window says why and offers **Convert Here**, **Try Again**, **Cancel** (the queue stops, its songs go on
-  waiting) and, when its graphics card is in use, **Use the PC Anyway** (for this PC, until the queue ends). Without
-  an answer in 60 seconds, the song is converted on this computer.
+  waiting) and, when its graphics card is in use, **Use the PC Anyway** (until the queue ends or another PC is
+  saved). Without an answer in 60 seconds, the song is converted on this computer.
 - The window comes once while the queue runs (**Try Again** brings it back when the PC still cannot; it may also come
   again when it named something to set up and the PC or its folder was changed in the settings since). After it, the PC
   is still asked before each song, and the queue goes back to it as soon as it is ready; the songs until then are

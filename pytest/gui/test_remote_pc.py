@@ -570,6 +570,23 @@ class TestTheConnectionIsLost:
         assert q.asked == 2 and [question.code for question in q.questions] == [exit_code]
         assert "did not take the song" in q.states[-1]
 
+    def test_a_folder_saved_after_the_pc_refused_once_is_asked_too(self, queue):
+        q = queue(songs=1)
+        q.manager.start_all()
+        q.answers(READY)
+        q.started()
+        q.ends(PC_NOT_SET_UP)
+        q.answers(READY)
+        q.started()
+        q.manager.set_pc(HOST, "~/right", True)
+        q.ends(PC_NOT_SET_UP)
+        assert q.asked == 3 and not q.questions
+        q.gate._asker.ask.assert_called_with(HOST, "~/right", True)
+        q.answers(READY)
+        assert "~/right" in q.started()
+        q.ends(PC_NOT_SET_UP)
+        assert q.asked == 3 and [question.code for question in q.questions] == [PC_NOT_SET_UP]
+
     def test_a_pc_that_has_to_be_set_up_after_a_loss_is_not_waited_for(self, queue):
         q = queue(songs=1)
         q.manager.start_all()

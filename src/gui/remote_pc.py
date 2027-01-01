@@ -260,8 +260,9 @@ class PcGate(QObject):
         if pc_name(host) != self.name:
             self._line_after = ""
         self._host, self._folder = host, folder
+        self._refused = False  # (not as it is now)
         if another:  # it was not lost, and "Use the PC anyway" was not said to it
-            self._until, self._refused, self.ignore_gpu_use = None, False, False
+            self._until, self.ignore_gpu_use = None, False
         if self._window_to_set_up:
             # That window was about what the user has changed now, maybe one field after the
             # other (the new PC was asked with the old folder): it is not the one of the run

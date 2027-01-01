@@ -19,7 +19,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .config import _DEFAULTS
 from .models import LLMProvider
+from .remote_pc import PcAnswer
 from .settings_tab import ConversionSettingsForm, _NoScrollComboBox
 from .widgets import AnimatedButton, LLMProviderListWidget, SettingsCard, ToggleSwitch
 
@@ -86,6 +88,10 @@ class PreferencesTab(QWidget):
     signin_allowed_changed = Signal(bool)
     # The settings were saved (with "Save Settings"); MainWindow updates what follows them
     settings_saved = Signal()
+    # The PC that converts for this computer was changed (and saved): host, folder
+    pc_changed = Signal(str, str)
+    # "Test Connection": host, folder. MainWindow asks the PC and shows the answer (show_pc_answer)
+    pc_test_requested = Signal(str, str)
 
     def __init__(self, config: dict, cookie_manager=None, parent=None):
         super().__init__(parent)
@@ -126,6 +132,9 @@ class PreferencesTab(QWidget):
         row.addWidget(browse)
         card.add_layout(row)
         main_layout.addWidget(card)
+
+        main_layout.addWidget(self._pc_header())
+        main_layout.addWidget(self._build_pc_card())
 
         # ── Conversion Defaults (embedded form) ──────────────────────────
         defaults_header = QLabel("Default Conversion Settings")
@@ -399,6 +408,106 @@ class PreferencesTab(QWidget):
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(scroll)
 
+    # ── The PC that converts for this computer ───────────────────────────
+
+    def _pc_header(self) -> QLabel:
+        header = QLabel("Convert on Another PC")
+        header.setObjectName("subsectionHeader")
+        return header
+
+    def _build_pc_card(self) -> SettingsCard:
+        """The PC, its folder and the test. Whether the queue converts there is
+        chosen above Start All, and never for one song."""
+        card = SettingsCard()
+        card.add_info(
+            "A PC with a graphics card does the conversion; the finished song comes back into your output folder. "
+            "With a PC here, two buttons above Start All choose where the queue is converted. It needs Linux, "
+            "UltraSinger in the same version and a login by SSH key: see docs/remote-conversion.md."
+        )
+        self._pc_host = QLineEdit(self._config.get("remote_host", ""))
+        self._pc_host.setPlaceholderText("me@my-pc")
+        card.add_row(
+            "PC", self._pc_host,
+            "The PC as ssh takes it: user@host, or a name of your SSH configuration (~/.ssh/config). "
+            "Songs, their lyrics files, your API keys and, with signing in allowed, the cookies of the browser go "
+            "there for a conversion, over the encrypted connection: only name a PC you trust. Empty: everything is "
+            "converted on this computer.",
+            reset_callback=lambda: self._reset_pc_field(self._pc_host, "remote_host"),
+        )
+        self._pc_folder = QLineEdit(self._config.get("remote_folder", _DEFAULTS["remote_folder"]))
+        self._pc_folder.setPlaceholderText(_DEFAULTS["remote_folder"])
+        card.add_row(
+            "UltraSinger folder there", self._pc_folder,
+            "The folder of UltraSinger on that PC; ~ is the home folder there.",
+            reset_callback=lambda: self._reset_pc_field(self._pc_folder, "remote_folder"),
+        )
+        self._pc_host.editingFinished.connect(self._save_pc)
+        self._pc_folder.editingFinished.connect(self._save_pc)
+
+        row = QHBoxLayout()
+        row.setContentsMargins(8, 8, 8, 0)
+        row.setSpacing(12)
+        self._pc_test_btn = QPushButton("Test Connection")
+        self._pc_test_btn.setToolTip(
+            "Ask the PC whether it can convert: is it reachable, has it the same version of UltraSinger, and is its "
+            "graphics card free? Nothing is converted."
+        )
+        self._pc_test_btn.clicked.connect(self._on_test_pc)
+        row.addWidget(self._pc_test_btn, 0, Qt.AlignmentFlag.AlignTop)
+        self._pc_result = QLabel()
+        self._pc_result.setTextFormat(Qt.TextFormat.PlainText)
+        self._pc_result.setWordWrap(True)
+        self._pc_result.setMinimumHeight(32)
+        self._pc_result.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        row.addWidget(self._pc_result, 1)
+        card.add_layout(row)
+        self._pc_test_btn.setEnabled(bool(self._pc_host.text().strip()))
+        self._pc_host.textChanged.connect(self._on_pc_host_typed)
+        return card
+
+    def _pc_values(self) -> dict:
+        return {"remote_host": self._pc_host.text().strip(),
+                "remote_folder": self._pc_folder.text().strip() or _DEFAULTS["remote_folder"]}
+
+    def _reset_pc_field(self, field: QLineEdit, key: str):
+        field.setText(_DEFAULTS[key])
+        self._save_pc()
+
+    def _on_pc_host_typed(self, text: str):
+        self._pc_test_btn.setEnabled(bool(text.strip()))
+        self._show_pc_result("", "")  # it was the answer of another one
+
+    def _save_pc(self):
+        """A changed PC applies and is saved at once: its buttons appear above Start All."""
+        values = self._pc_values()
+        if all(self._config.get(key) == value for key, value in values.items()):
+            return
+        from .config import save_config
+
+        self._config.update(values)
+        try:
+            save_config(self._config)
+        except OSError:  # it applies all the same; the next save stores it
+            logger.warning("Failed to save the PC", exc_info=True)
+        self.pc_changed.emit(values["remote_host"], values["remote_folder"])
+
+    def _on_test_pc(self):
+        self._save_pc()
+        values = self._pc_values()
+        self._pc_test_btn.setEnabled(False)
+        self._show_pc_result("Asking the PC...", "#a09888")
+        self.pc_test_requested.emit(values["remote_host"], values["remote_folder"])
+
+    def show_pc_answer(self, answer: PcAnswer):
+        """The result of "Test Connection"."""
+        self._pc_test_btn.setEnabled(bool(self._pc_host.text().strip()))
+        mark, color = ("\u2713", "#4caf50") if answer.ready else ("\u2717", "#ef5350")
+        self._show_pc_result(f"{mark}  {answer.text} \u00B7 {answer.time}", color)
+
+    def _show_pc_result(self, text: str, color: str):
+        self._pc_result.setText(text)
+        self._pc_result.setStyleSheet(f"color: {color};" if color else "")
+
     # ── LLM Provider Management ──────────────────────────────────────────
 
     def _scroll_to_llm_providers(self):
@@ -647,6 +756,7 @@ class PreferencesTab(QWidget):
         result["proxy_mode"] = self._proxy_mode.currentData()
         result["proxy_url"] = self._proxy_url.text()
         result["proxy_no_proxy"] = self._proxy_no_proxy.text()
+        result.update(self._pc_values())
 
         # Serialize providers
         providers = self._llm_provider_list.get_providers()

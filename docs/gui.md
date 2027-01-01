@@ -68,6 +68,7 @@ groups onto the pinned icon.
   - A log that follows the newest lines goes on following them.
   - In a log scrolled up, the line at the top stays at the top (switched on: the first warning or error after it), so that a warning you scrolled to is shown among the lines around it when you switch off.
   - Switched back without scrolling, the log is where it was.
+- **Convert on another PC** — Type a PC with a graphics card under **Settings → Convert on Another PC**: two buttons above **Start All** then choose whether the queue is converted on this computer or there, and the finished songs come back into your output folder. When the PC is off or in use, a window asks what to do ([details](remote-conversion.md#in-the-gui)).
 - **Queue kept between sessions** — The queue is saved while you work and comes back the next time you start the GUI, also after an update. It never starts by itself: press **Start All**.
   - Waiting songs, the song that was running and songs stopped with **Cancel All** come back as waiting songs. Failed songs come back marked as failed: **↻** lets one wait again, and **×** removes it from the list. Finished songs are left out.
   - The menu button (**☰**) next to **Clear** also has **Export Queue…**, which saves the songs that are not finished to a file, and **Import Queue…**, which adds the songs of such a file as waiting songs. A song that already waits in the queue with the same settings is skipped. Both open in the folder of the last export or import.

@@ -25,6 +25,7 @@ Date: 2026.07.05
 
   **New options**
   - Convert on another PC over SSH (`--remote_host user@host`), for a computer without a capable graphics card: a PC with Linux that has UltraSinger installed does the whole conversion and only the finished song folder comes back ([how to set it up](docs/remote-conversion.md))
+  - GUI: convert the queue on another PC as well (Settings → "Convert on Another PC", then two buttons above "Start All"). Before each song the PC is asked whether it can convert; when it cannot (e.g. it is off), a window offers to convert here or to try again and, when its graphics card is in use, to use the PC anyway. A song whose connection is lost starts again when the PC is back. For scripts, `--remote_host` has exit codes for a PC that cannot convert (101 to 104) ([details](docs/remote-conversion.md#in-the-gui))
   - Duets (`--duet`, off by default): the second singer's notes are written as part P2; works best with a free Hugging Face token (`--hf_token`). Re-pitching a duet chart keeps both parts
   - Romanized chart (`--romanize`, off by default): a second chart with the lyrics in Latin letters, for Cyrillic, Greek, Chinese, Japanese, Korean and other scripts; `--romanize_vowels` (experimental) adds the vowels of Arabic and Hebrew
   - Chart confidence (with a segmentation model and a chart confidence model of your own): how far the finished chart can be trusted and which lines are doubtful; on by default when a model is there

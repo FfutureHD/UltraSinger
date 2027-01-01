@@ -713,4 +713,10 @@ class UltraSingerRunner(QObject):
         args.extend(gui_args(config, "--musescore_path"))
         args.extend(gui_args(config, "--ffmpeg"))
 
+        # On the PC of the settings: only when the queue says so for this song
+        # (the PC stays in the settings while this computer converts)
+        if config.get("convert_on_pc") is True:
+            for flag in ("--remote_host", "--remote_folder", "--remote_ignore_gpu_use"):
+                args.extend(gui_args(config, flag))
+
         return args

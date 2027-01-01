@@ -2,9 +2,9 @@
 the PC, remote_conversion_host.py). The PC is a folder of this computer with a
 small UltraSinger in it, and ssh a program that runs the command it is given."""
 
+import importlib.util
 import os
 import re
-import shutil
 import signal
 import subprocess
 import sys
@@ -15,77 +15,27 @@ import pytest
 
 import modules.remote_conversion as remote
 from modules import lyrics_sources
-from modules.errors import MissingToolError, RemotePcError, UltraSingerError, UsageError
+from modules.errors import (
+    PC_BUSY,
+    PC_LOST,
+    PC_NOT_SET_UP,
+    PC_UNREACHABLE,
+    MissingToolError,
+    RemotePcError,
+    UltraSingerError,
+    UsageError,
+)
 from src.UltraSinger import init_settings, main
 
 SRC = Path(__file__).resolve().parents[2] / "src"
 linux_only = pytest.mark.skipif(sys.platform != "linux", reason="the PC's side runs on Linux")
 
-# The UltraSinger of the PC: writes what it was given into a song folder, as the real one names it
-FAKE_ULTRASINGER = '''
-import json, os, sys, time
-def mark_log_levels(): pass
-def main(argv):
-    from modules.os_helper import create_folder, get_unused_song_output_dir
-    value = lambda flag: argv[argv.index(flag) + 1]
-    source, output, cache = value("-i"), value("-o"), value("--cache_folder")
-    if "--fail" in argv:
-        print("Error: no notes"); sys.exit(3)
-    name = os.path.splitext(os.path.basename(source))[0]
-    folder = get_unused_song_output_dir(os.path.join(output, name))
-    create_folder(folder)
-    if "--hang" in argv:
-        os.system(f"sleep 300 & echo $! > {value('--hang')}")
-        with open(value("--hang"), "a") as file:
-            print(os.getpid(), os.path.dirname(output), file=file)
-        time.sleep(300)
-    os.makedirs(os.path.join(folder, "cover"))
-    open(os.path.join(cache, "stem.wav"), "w").close()
-    with open(os.path.join(folder, "cover", "c.bin"), "wb") as file:
-        file.write(bytes(range(256)) * 3000)
-    seen = {"argv": argv, "key": os.environ.get("LLM_API_KEY"), "files": {}}
-    for root, _, names in os.walk(os.path.dirname(output)):
-        for file in names:
-            path = os.path.join(root, file)
-            if not path.startswith(output) and not file.startswith(".lock"):
-                seen["files"][os.path.relpath(path, os.path.dirname(output))] = os.path.getsize(path)
-    with open("/proc/self/cmdline") as file:
-        seen["cmdline"] = file.read()
-    with open(os.path.join(folder, name + ".txt"), "w") as file:
-        json.dump(seen, file)
-    print(f"Creating UltraStar file {folder}/{name}.txt")
-    sys.stderr.write("a\\rb\\n")
-    sys.exit()
-'''
-
-
-@pytest.fixture
-def pc(tmp_path, monkeypatch):
-    """The PC: its UltraSinger's folder, with ssh a program that runs the command here."""
-    folder = tmp_path / "home" / "Ultra Singer"
-    (folder / "src").mkdir(parents=True)
-    shutil.copytree(SRC / "modules", folder / "src" / "modules", ignore=shutil.ignore_patterns("__pycache__"))
-    (folder / "src" / "UltraSinger.py").write_text(FAKE_ULTRASINGER, encoding="utf-8")
-    shutil.copy(SRC.parent / "pyproject.toml", folder)
-    python = folder / ".venv" / "bin" / "python"
-    python.parent.mkdir(parents=True)
-    python.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n', encoding="utf-8")
-    python.chmod(0o755)
-    programs = tmp_path / "programs"
-    programs.mkdir()
-    ssh = programs / "ssh"
-    # The command is the last argument; a login script that prints something is before it
-    ssh.write_text('#!/bin/sh\necho "Welcome"\nfor last; do :; done\nexec sh -c "$last"\n', encoding="utf-8")
-    ssh.chmod(0o755)
-    smi = programs / "nvidia-smi"
-    smi.write_text("#!/bin/sh\necho 1000, 16000\n", encoding="utf-8")
-    smi.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{programs}{os.pathsep}{os.environ['PATH']}")
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    for name in remote.KEY_VARIABLES:
-        monkeypatch.delenv(name, raising=False)
-    return folder
+# (pytest/fixtures is no package)
+_spec = importlib.util.spec_from_file_location(
+    "pretend_pc", Path(__file__).resolve().parents[1] / "fixtures" / "pretend_pc.py")
+_pretend_pc = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_pretend_pc)
+FAKE_ULTRASINGER, pc = _pretend_pc.FAKE_ULTRASINGER, _pretend_pc.pc
 
 
 def _jobs(tmp_path) -> list:
@@ -177,7 +127,17 @@ class TestWholeJob:
                         encoding="utf-8")
         with pytest.raises(RemotePcError, match="SIGKILL: most likely the PC ran out of memory") as error:
             _convert("-i", str(tmp_path / "a.mp3"))
-        assert error.value.exit_code == 1
+        assert error.value.exit_code == 1  # it is about the song: no exit code of the connection
+
+    def test_a_connection_that_ends_in_the_middle(self, pc, tmp_path):
+        """The GUI starts such a song again, so it has an exit code of its own."""
+        (tmp_path / "a.mp3").write_bytes(b"x")
+        fake = pc / "src" / "UltraSinger.py"
+        fake.write_text(FAKE_ULTRASINGER.replace('if "--fail" in argv:', "os.kill(os.getppid(), 9)\n    if False:"),
+                        encoding="utf-8")
+        with pytest.raises(RemotePcError, match="ended before the song was finished") as error:
+            _convert("-i", str(tmp_path / "a.mp3"))
+        assert error.value.exit_code == PC_LOST
 
     def test_a_song_that_cannot_be_moved_is_kept(self, pc, tmp_path, monkeypatch):
         (tmp_path / "a.mp3").write_bytes(b"x")
@@ -310,14 +270,16 @@ class TestWholeJob:
         project = pc / "pyproject.toml"
         project.write_text(re.sub(r'(?m)^version = ".*"', 'version = "0.0.1"', project.read_text(encoding="utf-8")),
                            encoding="utf-8")
-        with pytest.raises(RemotePcError, match=r"0\.0\.1.*" + re.escape(_version())):
+        with pytest.raises(RemotePcError, match=r"0\.0\.1.*" + re.escape(_version())) as error:
             _convert("-i", str(tmp_path / "a.mp3"))
+        assert error.value.exit_code == PC_NOT_SET_UP
 
     def test_a_gpu_in_use(self, pc, tmp_path, monkeypatch):
         (tmp_path / "a.mp3").write_bytes(b"x")
         (tmp_path / "programs" / "nvidia-smi").write_text("#!/bin/sh\necho 15000, 16000\n", encoding="utf-8")
-        with pytest.raises(RemotePcError, match="94%.*--remote_ignore_gpu_use"):
+        with pytest.raises(RemotePcError, match="94%.*--remote_ignore_gpu_use") as error:
             _convert("-i", str(tmp_path / "a.mp3"))
+        assert error.value.exit_code == PC_BUSY
         _convert("-i", str(tmp_path / "a.mp3"), "--remote_ignore_gpu_use")
         assert (tmp_path / "output" / "a").is_dir()
         _convert("-i", str(tmp_path / "a.mp3"), "--force_cpu")  # does not need the GPU
@@ -442,15 +404,18 @@ class TestHost:
         assert "BatchMode=yes" in command and command[-3:-1] == ["--", "me@pc"]
         assert not any("StrictHostKeyChecking" in part for part in command)
 
-    @pytest.mark.parametrize("said, message", [
-        ("ssh: connect to host pc port 22: Connection timed out", "cannot be reached"),
-        ("ssh: Could not resolve hostname pc: Name or service not known", "cannot be reached"),
-        ("me@pc: Permission denied (publickey,password).", "refused the login"),
-        ("Host key verification failed.", "is not known here"),
-        ("@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @\nHost key verification failed.", "ssh-keygen -R"),
-        ("something else", "something else"), ("", "ended with 255")])
-    def test_an_error_of_its_own_for_each(self, said, message):
-        assert message in remote.connection_error("pc", "~", 255, said).message
+    @pytest.mark.parametrize("said, message, exit_code", [
+        ("ssh: connect to host pc port 22: Connection timed out", "cannot be reached", PC_UNREACHABLE),
+        ("ssh: Could not resolve hostname pc: Name or service not known", "cannot be reached", PC_UNREACHABLE),
+        ("me@pc: Permission denied (publickey,password).", "refused the login", PC_NOT_SET_UP),
+        ("Host key verification failed.", "is not known here", PC_NOT_SET_UP),
+        ("@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @\nHost key verification failed.", "ssh-keygen -R",
+         PC_NOT_SET_UP),
+        ("something else", "something else", PC_UNREACHABLE), ("", "ended with 255", PC_UNREACHABLE)])
+    def test_an_error_of_its_own_for_each(self, said, message, exit_code):
+        error = remote.connection_error("pc", "~", 255, said)
+        assert message in error.message and error.exit_code == exit_code
+        assert error.short and "\x1b" not in error.short
 
 
 class TestFrames:

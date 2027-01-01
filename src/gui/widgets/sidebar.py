@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMenu,
     QPushButton,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
@@ -38,6 +39,7 @@ class Sidebar(QWidget):
 
     Layout (top to bottom):
       Logo → Drag Files zone → Convert Queue (fills space) →
+      where to convert (only with a PC in the settings) →
       Start/Clear buttons and the export/import menu → Navigation buttons → Version
     """
 
@@ -54,6 +56,7 @@ class Sidebar(QWidget):
     retry_all_requested = Signal()
     file_dropped = Signal(str)  # file path from drop zone
     link_added = Signal(str)  # link typed into the field or dropped on the queue
+    convert_on_pc_chosen = Signal(bool)  # "This computer" or the PC's button was clicked
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -116,6 +119,9 @@ class Sidebar(QWidget):
         self._link_btn.clicked.connect(self._on_link_submitted)
         link_row.addWidget(self._link_btn)
         layout.addLayout(link_row)
+
+        # ── Where the queue converts: this computer or the PC of the settings ──
+        layout.addWidget(self._build_place_row())
 
         # ── Queue Action Buttons ──────────────────────────────────────
         btn_row = QHBoxLayout()
@@ -183,6 +189,72 @@ class Sidebar(QWidget):
         self._button_group = QButtonGroup(self)
         self._button_group.setExclusive(True)
         self._buttons: list[SidebarButton] = []
+
+    def _build_place_row(self) -> QWidget:
+        """The two buttons and the line with the state of the PC; hidden without a PC."""
+        self._place_row = QWidget()
+        column = QVBoxLayout(self._place_row)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(2)
+        buttons = QHBoxLayout()
+        buttons.setSpacing(4)
+        self._here_btn = QPushButton()
+        self._here_btn.setToolTip(
+            "Convert the queue on this computer. While the queue runs, a song that is on the PC is finished there; "
+            "one that waits for the PC is converted here at once."
+        )
+        self._pc_btn = QPushButton()
+        self._place_group = QButtonGroup(self)
+        for button, on_pc in ((self._here_btn, False), (self._pc_btn, True)):
+            button.setObjectName("placeButton")
+            button.setCheckable(True)
+            button.setMinimumHeight(34)
+            # (a long name of the PC does not make the sidebar wider)
+            button.setMinimumWidth(60)
+            button.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.clicked.connect(lambda _checked=False, chosen=on_pc: self._on_place_clicked(chosen))
+            self._place_group.addButton(button)
+            buttons.addWidget(button, 1)
+        column.addLayout(buttons)
+        self._pc_line = QLabel()
+        self._pc_line.setObjectName("caption")
+        self._pc_line.setTextFormat(Qt.TextFormat.PlainText)
+        self._pc_line.setWordWrap(True)
+        self._pc_line.setContentsMargins(4, 0, 4, 2)
+        column.addWidget(self._pc_line)
+        self._pc_name = ""
+        self._place_row.setVisible(False)
+        return self._place_row
+
+    def set_pc(self, name: str, chosen: bool):
+        """Show the buttons for the PC ``name`` ("" hides them), one of them chosen."""
+        if name != self._pc_name:
+            self._pc_name = name
+            self.set_pc_line(f"{name}: not asked yet", f"{name} is asked when a song starts, or with a click on it")
+            self._pc_btn.setToolTip(
+                f"Convert the queue on {name} (Settings \u2192 Convert on Another PC). A click asks whether it is "
+                f"ready; while the queue runs, {name} is asked before the next song, and it counts from that one on."
+            )
+        self._place_row.setVisible(bool(name))
+        (self._pc_btn if chosen else self._here_btn).setChecked(True)
+        self._show_place()
+
+    def set_pc_line(self, line: str, details: str):
+        """What the PC answered last, with the time."""
+        self._pc_line.setText(line)
+        self._pc_line.setToolTip(details)
+
+    def _on_place_clicked(self, on_pc: bool):
+        self._show_place()
+        self.convert_on_pc_chosen.emit(on_pc)
+
+    def _show_place(self):
+        """The dot marks the chosen one, not the colour alone."""
+        for button, text in ((self._here_btn, "This computer"), (self._pc_btn, self._pc_name)):
+            # (a "&" of a name would become an underline)
+            text = text.replace("&", "&&")
+            button.setText(f"\u25CF {text}" if button.isChecked() else text)
 
     @property
     def queue_list(self) -> QueueListWidget:

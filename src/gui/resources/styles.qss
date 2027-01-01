@@ -285,6 +285,29 @@ QPushButton#ghostButton:hover {
     background-color: rgba(240, 223, 192, 0.06);
 }
 
+/* "This computer" and the PC above Start All: the chosen one is filled */
+QPushButton#placeButton {
+    background: transparent;
+    border: 1px solid rgba(240, 223, 192, 0.12);
+    color: #a09888;
+    font-size: 13px;
+    margin: 0px;
+    padding: 6px 4px;
+    text-align: center;
+}
+
+QPushButton#placeButton:hover {
+    color: #f0dfc0;
+    background-color: rgba(240, 223, 192, 0.06);
+}
+
+QPushButton#placeButton:checked {
+    background-color: #e91e63;
+    border-color: #e91e63;
+    color: #ffffff;
+    font-weight: bold;
+}
+
 /* The small "?" of a card that explains it (widgets/help_button.py) */
 QPushButton#helpButton {
     background: transparent;

@@ -1211,7 +1211,7 @@ OPTIONS: tuple[Option, ...] = (
         )),
     ),
     *_section("another PC",
-        Option("--remote_host", "remote_host", _or_none, on_pc=ON_PC_REPLACED,
+        Option("--remote_host", "remote_host", _or_none, gui=GuiMapping("remote_host"), on_pc=ON_PC_REPLACED,
                help=(
             "Convert on another PC, reached over SSH (user@host, or a name of the SSH\n"
             "configuration), and bring only the finished song folder back: for a computer\n"
@@ -1220,12 +1220,13 @@ OPTIONS: tuple[Option, ...] = (
             "Local files are uploaded, a link is downloaded by the PC. Not with --interactive\n"
             "(see docs/remote-conversion.md)"
         )),
-        Option("--remote_folder", "remote_folder", _text, on_pc=ON_PC_REPLACED,
+        Option("--remote_folder", "remote_folder", _text, gui=GuiMapping("remote_folder"), on_pc=ON_PC_REPLACED,
                help=(
             "The folder of UltraSinger on that PC, in quotes when it starts with ~\n"
             ">> ((default) is ~/UltraSinger)"
         )),
-        Option("--remote_ignore_gpu_use", "remote_ignore_gpu_use", on_pc=ON_PC_REPLACED,
+        Option("--remote_ignore_gpu_use", "remote_ignore_gpu_use", gui=GuiMapping("remote_ignore_gpu_use"),
+               on_pc=ON_PC_REPLACED,
                help=(
             "Convert there also while most of the memory of its GPU is in use"
         )),

@@ -74,6 +74,7 @@ class QueueItem:
     #   failure_lines: list    — one "step: error -> used instead" line each
     #   other_length: str      — that the audio is much longer or shorter than the Deezer track of the song
     #   output_folder: str     — path to the song output folder
+    #   converted_on: str      — the PC that converted the song (none: this computer)
 
     @property
     def keeps_chart_name(self) -> bool:

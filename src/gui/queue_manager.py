@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QObject, QThread, Qt, Signal
 
-from modules.Audio.streaming_platform import NO_SURE_VIDEO
+from modules.Audio.streaming_platform import NO_SURE_VIDEO, video_is_blocked
 
 from .models import QueueItem, SongAudio
 from .own_lyrics import write_own_lyrics
@@ -608,13 +608,13 @@ class QueueManager(QObject):
             info["other_length"] = m.group(1)
             return
 
-        # What became of the video of a Deezer song (see _waits_again). It fails when yt-dlp
-        # looks it up (its error names the site, "ERROR: [youtube] ...") or downloads it
+        # What became of the video of a Deezer song (see _waits_again): gone when yt-dlp
+        # looks it up (its error names the site, "ERROR: [youtube] ..."), or not downloaded
         if "Downloading from the video platform" in clean:
             self._video_state = "there"
             return
         if ("folder of the failed download" in clean
-                or self._video_state != "there" and re.match(r"(ERROR: )+\[\w+", clean)):
+                or self._video_state != "there" and re.match(r"(ERROR: )+\[\w+", clean) and video_is_blocked(clean)):
             self._video_state = "failed"
             return
         if NO_SURE_VIDEO in clean:

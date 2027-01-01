@@ -245,6 +245,9 @@ class TestAConversionWithoutAVideo:
     @pytest.mark.parametrize("lines", [
         [], ["[UltraSinger] Deezer does not answer"],
         ["[UltraSinger] Downloading from the video platform", "ERROR: out of memory"],
+        ["ERROR: ERROR: [youtube] sure: Sign in to confirm you're not a bot"],
+        ["ERROR: ERROR: [youtube] sure: Requested format is not available. Use --list-formats"],
+        ["ERROR: ERROR: [youtube] sure: Unable to download API page: timed out (caused by TransportError())"],
     ])
     def test_a_failure_for_another_reason_keeps_the_video(self, lines):
         manager, [item] = _manager(LINK)
@@ -455,7 +458,8 @@ class TestTheSearch:
         assert _until(lambda: len(searches.lines) == 2)
         assert first.audio is None and not first.no_sure_video and second.audio is not None
         # It is told, and made again later
-        assert "1 found" in searches.lines[0] and "Deezer does not answer" in searches.lines[1]
+        assert "1 found" in searches.lines[0]
+        assert "1 Deezer song could not" in searches.lines[1] and "Deezer does not answer" in searches.lines[1]
         assert len(asked) == 2 and searches._timer.interval() == 10 * 60_000
         searches._search_next()
         assert _until(lambda: len(asked) == 3) and asked[2] == (LINKS[0], False)
@@ -465,6 +469,37 @@ class TestTheSearch:
         assert _until(lambda: searches.lines)
         assert len(asked) == 3 and searches._timer.interval() == 10 * 60_000
         assert "no network" in searches.lines[0] and "10 minutes" in searches.lines[0]
+
+    def test_a_song_added_while_a_failed_one_waits_is_searched_at_once(self, start):
+        manager, [first], searches, asked = start({LINKS[0]: "no such track", LINKS[1]: SURE}, LINKS[0])
+        assert _until(lambda: searches.lines) and searches._timer.interval() == 10 * 60_000
+        second = manager.add_item(LINKS[1], "url", "Song")
+        assert _until(lambda: len(searches.lines) == 3) and second.audio is not None
+        # The failed one still waits for its next try
+        assert [link for link, _ in asked] == LINKS[:2] and searches._tries == {first.id: 1}
+        assert searches._timer.interval() == 10 * 60_000
+
+    def test_a_refusal_in_a_search_of_the_window_stops_it_for_long_too(self, start):
+        refused = _search(_video("a"), problem="not a bot", refused=True)
+        manager, [first], searches, asked = start({LINKS[0]: refused}, LINKS[0])
+        searches._timer.stop()
+        searches._asked.add(first.id)
+        searches._on_ended(first.id, True, refused, "refused")
+        assert searches._timer.interval() == 2 * 60 * 60_000
+        manager.add_item(LINKS[1], "url", "Song")
+        assert searches._timer.interval() == 2 * 60 * 60_000 and not asked
+
+    def test_a_sure_video_found_late_ends_the_wait_for_a_choice(self, start):
+        """(the song was marked in an earlier session)"""
+        manager, [item], searches, _ = start({LINKS[0]: UNSURE}, LINKS[0])
+        assert _until(lambda: item.needs_choice)
+        searches._on_ended(item.id, True, SURE, "")
+        assert not item.needs_choice and item.audio is not None and not item.audio.chosen
+        # Not for a cancelled one: it would start to wait again by itself
+        manager.set_no_sure_video(item.id)
+        item.audio, item.no_sure_video, item.status = None, True, "cancelled"
+        searches._on_ended(item.id, True, SURE, "")
+        assert item.audio is None and item.status == "cancelled"
 
     def test_dead_links_do_not_hold_up_the_others(self, start, monkeypatch):
         monkeypatch.setattr(video_search, "_PAUSE_AFTER_FAILURES_MS", 0)
@@ -579,7 +614,7 @@ class TestTheRow:
         queue, row = self._row(item)
         asked = MagicMock()
         queue.choose_requested.connect(asked)
-        assert not row._video_btn.isHidden() and "not searched yet" in row._video_btn.toolTip()
+        assert not row._video_btn.isHidden() and "No video is kept" in row._video_btn.toolTip()
         row._video_btn.click()
         asked.assert_called_once_with(item.id)
 
@@ -597,6 +632,7 @@ class TestTheRow:
         queue, row = self._row(item)
         queue.update_status(item.id, status)
         assert (not row._choice_row.isHidden(), not row._video_btn.isHidden()) == (choice, button)
+        assert row._video_btn.toolTip().startswith("No video is sure")
 
 
 def _buttons(dialog, text):
@@ -646,12 +682,6 @@ class TestTheWindow:
         ({}, "No video comes close")])
     def test_what_it_says_without_videos(self, options, text):
         assert text in self._dialog(QueueItem(LINK, "url", "Song", no_sure_video=True), **options)._note.text()
-
-    def test_a_sure_one_found_when_it_opens_is_named(self):
-        """(the song was marked in an earlier session)"""
-        sure = _search(_video("sure", 200, True), _video("a"))
-        dialog = self._dialog(QueueItem(LINK, "url", "Song", no_sure_video=True, search=sure))
-        assert dialog._note.text().startswith("The first video has the title")
 
     def test_an_own_file(self, monkeypatch):
         item = QueueItem(LINK, "url", "Song")

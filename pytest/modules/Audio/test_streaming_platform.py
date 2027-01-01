@@ -481,6 +481,9 @@ class TestFindVideos(unittest.TestCase):
         for message in ("Private video. Sign in if you've been granted access", "Video unavailable",
                         "Join this channel to get access to members-only content",
                         "Sign in to confirm your age. This video may be inappropriate for some users.",
+                        "This video is unavailable", "This video is not available",
+                        "This video is no longer available because the account has been terminated",
+                        "This video has been removed by the uploader", "This video requires payment to watch",
                         "The uploader has not made this video available in your country"):
             found = self._find([[{"id": "a", "title": "Blue Harbour"}]],
                                {"a": yt_dlp.utils.DownloadError(f"ERROR: [youtube] a: {message}")})
@@ -494,6 +497,12 @@ class TestFindVideos(unittest.TestCase):
                 ("Unable to download API page: HTTP Error 429: Too Many Requests (caused by <HTTPError 429>)", True),
                 ("Unable to download API page: HTTP Error 503: Service Unavailable (caused by <HTTPError 503>)", False),
                 ("Unable to download webpage: The read operation timed out (caused by TransportError())", False),
+                ("Video unavailable. YouTube is requiring a captcha challenge before playback", True),
+                ("All player responses are invalid. Your IP is likely being blocked by Youtube", True),
+                # (an outdated yt-dlp gets these for every video)
+                ("Requested format is not available. Use --list-formats for a list of available formats", False),
+                ("The following content is not available on this app. Watch on the latest version", False),
+                ("This video is DRM protected", False),
                 ("Failed to extract any player response", False)):
             found = self._find([[{"id": "a", "title": "Blue Harbour"}]],
                                {"a": yt_dlp.utils.DownloadError(f"ERROR: [youtube] a: {message}")})

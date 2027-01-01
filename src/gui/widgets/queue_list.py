@@ -185,7 +185,7 @@ class QueueItemWidget(QWidget):
         choice_label = QLabel("No sure video")
         choice_label.setStyleSheet(f"font-size: 11px; color: {_CHOICE_COLOR}; background: transparent;")
         choice_label.setToolTip(
-            "No video has the title, the artist and the length of this Deezer track.\n"
+            "No video is sure to be the recording of this Deezer track.\n"
             "The song is not converted before you choose one."
         )
         choice_layout.addWidget(choice_label, 1)
@@ -314,8 +314,10 @@ class QueueItemWidget(QWidget):
         self._is_deezer_song = item.named_by_link
         self._needs_choice = item.needs_choice
         audio = item.audio
-        if audio is None:
-            tooltip = "The video of this song is not searched yet.\nClick to see the videos that come close."
+        if audio is None and item.no_sure_video:
+            tooltip = "No video is sure to be the recording of this Deezer track.\nClick to choose one."
+        elif audio is None:
+            tooltip = "No video is kept for this song yet.\nClick to see the videos that come close."
         else:
             name = " \u00B7 ".join(part for part in (audio.title or audio.source, audio.channel) if part)
             kind = "file" if audio.source_type == "file" else "video"

@@ -89,8 +89,8 @@ Deezer only names a song; its audio comes from a video (see [Deezer track link](
   - **Take this one** keeps the video with the song and shows the next orange song, if there is one. **Next song** goes on without a choice.
   - **Own file…** takes an audio or video file of yours, **Other link…** the link of any other video. Whatever you take, the song keeps the artist, title and cover of the track.
 - **Start All** skips the orange songs: they go on waiting, and the console says at the end how many still need a video. Nothing is guessed. A song you choose a video for while the queue runs is converted in the same run.
-- A song whose search is not done yet is searched by its conversion. If that finds no sure video, the song turns orange too instead of failing. When a video that was found earlier can no longer be downloaded, the song starts once more and takes another sure one; if none can be downloaded, it fails. A video that you chose yourself is never replaced.
-- A search that fails (no connection, or the video platform refuses more requests, e.g. asks to confirm that this is not a bot) marks no song orange. The console says so, and the search goes on later: after 10 minutes, after a refusal after 2 hours. A song whose search fails three times is left to its conversion.
+- A song whose search is not done yet is searched by its conversion. If that finds no sure video, the song turns orange too instead of failing. When a video that was found earlier is gone or its download fails, the song starts once more and takes another sure one. If there is no other, it turns orange; if that download fails too, the song fails. A video that you chose yourself is never replaced.
+- A search that fails (no connection, or the video platform refuses more requests, e.g. asks to confirm that this is not a bot) marks no song orange. The console says so, and the search goes on by itself: 2 hours after the platform refused, 10 minutes after any other failure. A song whose search fails three times for another reason than a refusal is left to its conversion.
 
 ## Full-quality video downloads (PO token)
 

@@ -77,13 +77,16 @@ _MAX_CANDIDATES = 6
 _MAX_SHOWN = 8
 # In the platform's messages when it refuses this computer, whatever the video: the bot
 # check and the limit of requests
-_REFUSED = re.compile(r"not a bot|rate.?limit|HTTP Error 429", re.IGNORECASE)
-# In the messages of a request without an answer (yt-dlp names the cause of such an error)
-_NO_ANSWER = re.compile(r"try again later|caused by|HTTP Error|timed out|unable to download", re.IGNORECASE)
-# In the messages about the video itself, which cannot be downloaded either
+_REFUSED = re.compile(r"not a bot|captcha|rate.?limit|HTTP Error 429|likely being blocked", re.IGNORECASE)
+# In the messages of a request without an answer (yt-dlp names the cause of such an error),
+# or with one that an outdated yt-dlp gets for every video
+_NO_ANSWER = re.compile(r"try again later|caused by|HTTP Error|timed out|unable to download|on this app", re.IGNORECASE)
+# In the messages about the video itself, which cannot be downloaded either. Not "Requested
+# format is not available" and "DRM protected": an outdated yt-dlp gets them for every video
 _VIDEO_BLOCKED = re.compile(
-    r"unavailable|not available|private|removed|deleted|terminated|members|your age|age.restricted|inappropriate"
-    r"|your country|copyright|premiere|live event", re.IGNORECASE)
+    r"video (is )?(unavailable|not available|no longer available|private)|private video|removed|deleted|terminated"
+    r"|members|your age|age.restricted|inappropriate|your country|copyright|premiere|live event|requires payment",
+    re.IGNORECASE)
 # The error of a track without a matching video (the GUI then lets the user choose one)
 NO_SURE_VIDEO = "no video on YouTube Music or YouTube matches"
 # YouTube Music's search filter "Songs"
@@ -398,11 +401,11 @@ def _refusal(problems: list[str]) -> str:
     return next((problem for problem in problems if _REFUSED.search(problem)), "")
 
 
-def _is_blocked(error: Exception) -> bool:
-    """Whether the error is about the video (private, blocked in the country, ...).
+def video_is_blocked(message: str) -> bool:
+    """Whether an error of yt-dlp is about the video (private, blocked in the country, ...).
     Any other one leaves it open whether it is the recording of the track."""
-    text = str(error)
-    return not (_REFUSED.search(text) or _NO_ANSWER.search(text)) and _VIDEO_BLOCKED.search(text) is not None
+    return (not (_REFUSED.search(message) or _NO_ANSWER.search(message))
+            and _VIDEO_BLOCKED.search(message) is not None)
 
 
 def _same_title(track: DeezerTrack, info: dict) -> bool:
@@ -475,7 +478,7 @@ def _searched_videos(track: DeezerTrack, cookiefile: str | None, po_token: str |
             try:
                 info = get_video_info(url, cookiefile, po_token)
             except yt_dlp.utils.YoutubeDLError as error:
-                if problems is not None and not _is_blocked(error):
+                if problems is not None and not video_is_blocked(str(error)):
                     problems.append(_first_line(error))
                     yield VideoCandidate(url, entry)
                 continue

@@ -93,12 +93,14 @@ class VideoSearches(QObject):
         # The song that is searched in the background, and those searched for the user
         self._current: str | None = None
         self._asked: set[str] = set()
-        # Songs whose search failed since the last long pause, how often that of each song
-        # failed, and why the last one did
+        # Songs whose search failed and is made again after the next long pause, how often
+        # that of each song failed, and why the last one did
         self._failed: set[str] = set()
         self._tries: dict[str, int] = {}
         self._problem = ""
         self._failed_in_a_row = 0
+        # The pause is only for the failed songs: one that is added meanwhile does not wait
+        self._only_failed_wait = False
         # Of the songs searched since the last message: found, without a sure video, given up
         self._found = self._unsure = self._given_up = 0
         self._ended.connect(self._on_ended, Qt.ConnectionType.QueuedConnection)
@@ -136,20 +138,35 @@ class VideoSearches(QObject):
         return (item.status == "pending" and item.named_by_link and item.audio is None and not item.no_sure_video
                 and item.id not in self._asked and self._tries.get(item.id, 0) < _MAX_TRIES)
 
+    def _is_next(self, item: QueueItem) -> bool:
+        return item.id not in self._failed and self._waits_for_search(item)
+
     def _wake(self, *_args):
         """Go on with the next song, unless a search or a pause runs."""
-        if not self._closed and self._current is None and not self._timer.isActive():
+        if self._closed or self._current is not None:
+            return
+        if self._only_failed_wait and any(self._is_next(item) for item in self._queue.items):
+            self._only_failed_wait = False
+            self._timer.start(0)
+        elif not self._timer.isActive():
             self._timer.start(0)
 
     def _search_next(self):
         if self._closed or self._current is not None:
             return
-        waiting = [it for it in self._queue.items if self._waits_for_search(it)]
-        songs = [it for it in waiting if it.id not in self._failed]
+        if self._only_failed_wait:  # (the pause is over)
+            self._only_failed_wait = False
+            self._failed.clear()
+        songs = [it for it in self._queue.items if self._is_next(it)]
         if not songs:
             self._tell_found()
-            if waiting:
-                self._pause_long(_PAUSE_AFTER_FAILURES_MS, self._problem)
+            again = sum(map(self._waits_for_search, self._queue.items))
+            if again:
+                self._only_failed_wait = True
+                self.said.emit(f"[Queue] WARNING: The videos of {again} Deezer song{'s' if again > 1 else ''} could not "
+                               f"be searched ({self._problem}). The next try is in "
+                               f"{_PAUSE_AFTER_FAILURES_MS // 60_000} minutes, or by the conversion.")
+                self._timer.start(_PAUSE_AFTER_FAILURES_MS)
             return
         # (those that failed before come last: a dead link does not hold up the others)
         item = min(songs, key=lambda it: self._tries.get(it.id, 0))
@@ -198,9 +215,11 @@ class VideoSearches(QObject):
             # (what was listed for the user is not replaced by the shorter list of the background)
             if search is not None and (all_videos or item.search is None or not item.search.complete):
                 item.search = search
-            if item.status == "pending" and item.audio is None and not item.no_sure_video:
+            # (a sure video that is found late, for the window, ends the wait for a choice)
+            if (item.status == "pending" and item.audio is None
+                    and (not item.no_sure_video or search is not None and search.sure is not None)):
                 self._take(item, search, problem)
-        if all_videos:
+        if all_videos and (search is None or not search.refused or self._current is not None):
             self._wake()
         else:
             self._go_on(search, problem)
@@ -235,6 +254,7 @@ class VideoSearches(QObject):
         """Make no search for a while; those that failed are made again after it."""
         self._failed.clear()
         self._failed_in_a_row = 0
+        self._only_failed_wait = False
         self.said.emit(
             f"[Queue] WARNING: Videos of Deezer songs cannot be searched now ({problem}). The search goes on in "
             f"{pause_ms // 60_000} minutes; a song that is converted before is searched by its conversion.")

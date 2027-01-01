@@ -163,6 +163,7 @@ class VideoSearches(QObject):
             again = sum(map(self._waits_for_search, self._queue.items))
             if again:
                 self._only_failed_wait = True
+                self._failed_in_a_row = 0
                 self.said.emit(f"[Queue] WARNING: The videos of {again} Deezer song{'s' if again > 1 else ''} could not "
                                f"be searched ({self._problem}). The next try is in "
                                f"{_PAUSE_AFTER_FAILURES_MS // 60_000} minutes, or by the conversion.")
@@ -255,7 +256,8 @@ class VideoSearches(QObject):
         self._failed.clear()
         self._failed_in_a_row = 0
         self._only_failed_wait = False
-        self.said.emit(
-            f"[Queue] WARNING: Videos of Deezer songs cannot be searched now ({problem}). The search goes on in "
-            f"{pause_ms // 60_000} minutes; a song that is converted before is searched by its conversion.")
+        if any(map(self._waits_for_search, self._queue.items)):
+            self.said.emit(
+                f"[Queue] WARNING: Videos of Deezer songs cannot be searched now ({problem}). The search goes on in "
+                f"{pause_ms // 60_000} minutes; a song that is converted before is searched by its conversion.")
         self._timer.start(pause_ms)

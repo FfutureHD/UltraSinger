@@ -760,7 +760,7 @@ class QueueManager(QObject):
             line = "no sure video was found - it waits until you choose one (Choose... at the song)"
         elif item.audio is not None and not item.audio.chosen and self._video_state == "failed":
             item.audio = None
-            line = "the video found for it cannot be downloaded - another one is searched"
+            line = "the video found for it cannot be downloaded - searching once more"
         else:
             return False
         item.status = "pending"

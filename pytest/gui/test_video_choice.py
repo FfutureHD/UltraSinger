@@ -479,6 +479,18 @@ class TestTheSearch:
         assert [link for link, _ in asked] == LINKS[:2] and searches._tries == {first.id: 1}
         assert searches._timer.interval() == 10 * 60_000
 
+    def test_two_dead_links_do_not_hold_up_a_song_added_later(self, start, monkeypatch):
+        """(the next failure of one of them is not the third in a row)"""
+        results = {**dict.fromkeys(LINKS[:2], "no such track"), LINKS[2]: SURE}
+        manager, _, searches, asked = start(results, *LINKS[:2])
+        assert _until(lambda: searches.lines) and len(asked) == 2
+        assert "2 Deezer songs could not" in searches.lines[0]
+        searches._search_next()
+        assert _until(lambda: len(asked) == 4 and len(searches.lines) == 2)
+        assert "2 Deezer songs could not" in searches.lines[1]
+        third = manager.add_item(LINKS[2], "url", "Song")
+        assert _until(lambda: third.audio is not None)
+
     def test_a_refusal_in_a_search_of_the_window_stops_it_for_long_too(self, start):
         refused = _search(_video("a"), problem="not a bot", refused=True)
         manager, [first], searches, asked = start({LINKS[0]: refused}, LINKS[0])
@@ -682,6 +694,11 @@ class TestTheWindow:
         ({}, "No video comes close")])
     def test_what_it_says_without_videos(self, options, text):
         assert text in self._dialog(QueueItem(LINK, "url", "Song", no_sure_video=True), **options)._note.text()
+
+    def test_it_says_that_no_video_is_sure(self):
+        """(one that was not looked at in full may have the title, the artist and the length)"""
+        dialog = self._dialog(QueueItem(LINK, "url", "Song", no_sure_video=True, search=UNSURE))
+        assert dialog._note.text().startswith("No video is sure to be the recording")
 
     @pytest.mark.parametrize("status", ["cancelled", "failed"])
     def test_a_sure_one_found_for_a_song_that_no_longer_waits_is_named(self, status):

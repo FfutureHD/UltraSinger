@@ -85,6 +85,7 @@ _NO_ANSWER = re.compile(r"try again later|caused by|HTTP Error|timed out|unable 
 # format is not available" and "DRM protected": an outdated yt-dlp gets them for every video
 _VIDEO_BLOCKED = re.compile(
     r"video (is )?(unavailable|not available|no longer available|private)|private video|removed|deleted|terminated"
+    r"|recording is not available|video isn.t available any"
     r"|members|your age|age.restricted|inappropriate|your country|copyright|premiere|live event|requires payment",
     re.IGNORECASE)
 # The error of a track without a matching video (the GUI then lets the user choose one)

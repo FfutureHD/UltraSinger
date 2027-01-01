@@ -482,6 +482,7 @@ class TestFindVideos(unittest.TestCase):
                         "Join this channel to get access to members-only content",
                         "Sign in to confirm your age. This video may be inappropriate for some users.",
                         "This video is unavailable", "This video is not available",
+                        "This live stream recording is not available", "This video isn't available anymore",
                         "This video is no longer available because the account has been terminated",
                         "This video has been removed by the uploader", "This video requires payment to watch",
                         "The uploader has not made this video available in your country"):

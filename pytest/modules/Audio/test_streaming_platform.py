@@ -506,7 +506,7 @@ class TestFindVideos(unittest.TestCase):
         self.assertFalse(found.needs_account)
 
     def test_a_video_that_needs_an_account_does_not_change_the_list_without_one(self):
-        """(it has the title of the track, which the others lack: they would all be left out)"""
+        """(the others lack the title that it has, or fill the list without it)"""
         locked = {"id": "locked", "title": "Blue Harbour"}
         error = {"locked": yt_dlp.utils.DownloadError("Sign in to confirm your age")}
         others = [{"id": f"v{n}", "title": f"Harbour tune {n}", "channel": "Somebody", "duration": 230 + n}
@@ -518,9 +518,8 @@ class TestFindVideos(unittest.TestCase):
             found = self._find([[locked], [], listed], error)
             self.assertEqual(self._ids(found), without)
             # With an account it may be the sure one, and stands first
-            self.assertEqual(found.to_choose_from(has_account=True)[0].info["id"], "locked")
-        self.assertEqual([video.info["id"] for video in found.to_choose_from(has_account=True)],
-                         ["locked"] + without[:-1])
+            self.assertEqual([video.info["id"] for video in found.to_choose_from(has_account=True)],
+                             ["locked"] + without[:-1])
 
     def test_a_video_without_an_answer_leaves_it_open(self):
         """Whatever went wrong says nothing about the video: it may be the sure one."""

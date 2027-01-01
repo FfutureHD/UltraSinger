@@ -541,13 +541,17 @@ def _only_lacks_account(track: DeezerTrack, video: VideoCandidate) -> bool:
 
 def _closest_first(track: DeezerTrack, videos: list[VideoCandidate]) -> list[VideoCandidate]:
     """The videos to choose from: those with the title of the track (all, when none
-    has it), a sure one first, then one that may be it but needs an account (its
-    length is often not listed), then by the artist, no live take, and the length."""
-    videos = [video for video in videos if _same_title(track, video.info)] or videos
+    has it, or only some that need an account), a sure one first, then one that may
+    be it but needs an account (its length is often not listed), then by the artist,
+    no live take, and the length."""
+    named = [video for video in videos if _same_title(track, video.info)]
+    if not all(video.needs_account for video in named):
+        videos = named
 
     def distance(video: VideoCandidate) -> tuple:
         length = video.info.get("duration")
-        return (not video.sure, not _only_lacks_account(track, video), length is None, not _same_artist(track, video.info), _other_take(track, video.info),
+        return (not video.sure, not _only_lacks_account(track, video), length is None,
+                not _same_artist(track, video.info), _other_take(track, video.info),
                 abs(float(length or 0) - track.duration))
 
     return sorted(videos, key=distance)[:_MAX_SHOWN]

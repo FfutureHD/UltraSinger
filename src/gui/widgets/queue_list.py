@@ -108,7 +108,7 @@ class QueueItemWidget(QWidget):
         self._video_btn.setFixedSize(22, 22)
         self._video_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._video_btn.setStyleSheet(
-            "font-size: 11px; background: transparent; "
+            "font-size: 13px; background: transparent; "
             "border: none; padding: 0px; margin: 0px;"
         )
         self._video_btn.clicked.connect(
@@ -332,7 +332,7 @@ class QueueItemWidget(QWidget):
         self._choice_row.setVisible(waits_for_choice)
         self._video_btn.setVisible(status == "pending" and self._is_deezer_song and not waits_for_choice)
         self._status_dot.setStyleSheet(
-            f"font-size: 8px; color: {color}; background: transparent;"
+            f"font-size: {12 if waits_for_choice else 8}px; color: {color}; background: transparent;"
         )
 
         # Gear only for pending items; completed items show the ℹ button in

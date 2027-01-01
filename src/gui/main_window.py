@@ -749,7 +749,7 @@ class MainWindow(QMainWindow):
             self._video_dialog.next_requested.connect(self._on_next_choice)
         if not problem and (item.search is None or not item.search.complete):
             self._video_searches.search_now(item.id)
-        others = sum(1 for it in self._songs_to_choose() if it.id != item.id)
+        others = sum(1 for it in self._songs_to_choose() if it.id != item.id) if self._choosing_on else 0
         self._video_dialog.show_song(item, others, self._video_searches.is_searching(item.id), problem)
         if not self._video_dialog.isVisible():
             self._video_dialog.show()

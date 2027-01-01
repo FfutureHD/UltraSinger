@@ -499,7 +499,8 @@ class TestTheRow:
 
 
 def _buttons(dialog, text):
-    # (rows that were replaced are hidden until the event loop deletes them)
+    # (Qt shows new rows, and deletes the hidden ones that they replace, from the event loop)
+    _app.processEvents()
     return [button for button in dialog.findChildren(QPushButton) if button.text() == text and button.isVisibleTo(dialog)]
 
 

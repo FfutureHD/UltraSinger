@@ -169,9 +169,11 @@ class VideoChoiceDialog(QDialog):
 
     def _fill(self, videos: list[SongAudio], track_length: float):
         while self._rows.count() > 1:  # (the last one is the stretch)
-            row = self._rows.takeAt(0).widget()
-            row.hide()
-            row.deleteLater()
+            entry = self._rows.takeAt(0)
+            row = entry.widget() if entry is not None else None
+            if row is not None:
+                row.hide()
+                row.deleteLater()
         for number, video in enumerate(videos):
             self._rows.insertWidget(number, self._row(video, track_length))
 

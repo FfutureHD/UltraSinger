@@ -6,6 +6,7 @@ goes online; the songs are invented."""
 import json
 import os
 import time
+from dataclasses import replace
 from unittest.mock import MagicMock
 
 import pytest
@@ -402,7 +403,7 @@ class TestTheSearch:
         monkeypatch.setattr(video_search, "PAUSE_MS", 0)
         started = []
 
-        def start(results, *links, items=()):
+        def start(results, *links, items=(), **options):
             asked = []
 
             def search_link(link, all_videos=False, cancelled=lambda: False):
@@ -413,7 +414,7 @@ class TestTheSearch:
             monkeypatch.setattr(video_search, "search_link", search_link)
             manager, songs = _manager(*links)
             manager.add_items(list(items))
-            searches = VideoSearches(manager)
+            searches = VideoSearches(manager, **options)
             searches.lines = []
             searches.said.connect(searches.lines.append)
             started.append(searches)
@@ -432,6 +433,24 @@ class TestTheSearch:
         assert second.needs_choice and second.search is UNSURE
         [line] = searches.lines
         assert "1 found, 1 without a sure video" in line
+
+    def test_a_video_that_needs_an_account_is_left_to_a_conversion_that_has_one(self, start):
+        locked = replace(_search(replace(_video("locked"), needs_account=True)), needs_account=True)
+        results = {LINKS[0]: locked, LINKS[1]: UNSURE}
+        manager, [first, second], searches, asked = start(results, *LINKS[:2], has_account=lambda: True)
+        assert _until(lambda: searches.lines)
+        assert not first.needs_choice and first.audio is None and second.needs_choice
+        assert "1 with a video that needs an account" in searches.lines[0]
+        assert asked == [(LINKS[0], False), (LINKS[1], False)] and not searches._timer.isActive()
+        # Start All converts it from its link
+        manager._runner = MagicMock()
+        manager.start_all()
+        assert first.status == "running"
+
+    def test_without_an_account_it_is_no_sure_video(self, start):
+        locked = replace(_search(replace(_video("locked"), needs_account=True)), needs_account=True)
+        _, [item], searches, _ = start({LINKS[0]: locked}, LINKS[0])
+        assert _until(lambda: searches.lines) and item.needs_choice
 
     def test_it_goes_on_after_a_search_for_the_user(self, start):
         """(the song of the window was the only one that waited, and another one came meanwhile)"""
@@ -695,6 +714,15 @@ class TestTheWindow:
     def test_what_it_says_without_videos(self, options, text):
         assert text in self._dialog(QueueItem(LINK, "url", "Song", no_sure_video=True), **options)._note.text()
 
+    def test_a_video_that_needs_an_account_is_shown_to_those_who_use_one(self):
+        item = QueueItem(LINK, "url", "Song", search=_search(replace(_video("locked"), needs_account=True), _video("a")))
+        dialog = self._dialog(item)
+        assert len(_buttons(dialog, "Take this one")) == 1 and "needs an account" not in " ".join(self._texts(dialog))
+        dialog.show_song(item, 0, False, has_account=True)
+        _app.processEvents()
+        assert len(_buttons(dialog, "Take this one")) == 2
+        assert sum("needs an account" in text for text in self._texts(dialog)) == 1
+
     def test_it_says_that_no_video_is_sure(self):
         """(one that was not looked at in full may have the title, the artist and the length)"""
         dialog = self._dialog(QueueItem(LINK, "url", "Song", no_sure_video=True, search=UNSURE))
@@ -744,8 +772,9 @@ class _Searches(QObject):
     """Stand-in for VideoSearches in a window."""
     searched, said = Signal(str, str), Signal(str)
 
-    def __init__(self, _queue, parent=None):
+    def __init__(self, _queue, parent=None, *, has_account):
         super().__init__(parent)
+        self.has_account = has_account
         self.asked = []
         self.shutdown = MagicMock()
 
@@ -780,6 +809,17 @@ class TestTheMainWindow:
             else:
                 window._queue_mgr.set_audio(item.id, FOUND)
         return items
+
+    @pytest.mark.parametrize("allowed, in_browser, exported, gets", [
+        (True, False, False, False), (True, True, False, True), (True, False, True, True), (False, True, True, False)])
+    def test_whether_a_conversion_has_an_account(self, window, tmp_path, allowed, in_browser, exported, gets):
+        """(the search asks before Start All, which exports the browser's cookies)"""
+        if exported:
+            (tmp_path / "cookies.txt").write_text("# Netscape HTTP Cookie File\n", encoding="utf-8")
+        window._config.update(allow_platform_signin=allowed, cookie_file=str(tmp_path / "cookies.txt"))
+        window._browser_tab.cookie_manager.has_video_cookies = in_browser
+        assert window._video_searches.has_account() is gets
+        window._config.update(allow_platform_signin=False, cookie_file="")
 
     def test_after_a_choice_the_next_song_without_one(self, window):
         first, second, third = self._songs(window, True, False, True)

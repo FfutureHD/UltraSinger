@@ -4,7 +4,9 @@ A song that is a Deezer link is converted from the video that matches its track
 (see ``streaming_platform``). The search runs when the song waits in the queue,
 one song after the other with a pause in between: the video platform takes many
 requests in a row for those of a bot. A sure match is kept with the song, a song
-without one waits until the user chooses a video. A search that fails (no
+without one waits until the user chooses a video. The search has no account: a
+song whose video needs one is left to its conversion, when that gets the cookies
+of the GUI's browser. A search that fails (no
 network, a platform that refuses more requests) says nothing about the song: it
 is made again later, and by the conversion of the song.
 """
@@ -15,6 +17,7 @@ import logging
 import re
 import threading
 import time
+from typing import Callable
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
 
@@ -85,9 +88,11 @@ class VideoSearches(QObject):
     # From the thread of a search: item_id, whether all videos were searched, VideoSearch | None, problem
     _ended = Signal(str, bool, object, str)
 
-    def __init__(self, queue: QueueManager, parent=None):
+    def __init__(self, queue: QueueManager, parent=None, *, has_account: Callable[[], bool] = lambda: False):
+        """``has_account``: whether a conversion gets the cookies of an account."""
         super().__init__(parent)
         self._queue = queue
+        self._has_account = has_account
         self._closed = False
         self._threads: list[threading.Thread] = []
         # The song that is searched in the background, and those searched for the user
@@ -101,8 +106,11 @@ class VideoSearches(QObject):
         self._failed_in_a_row = 0
         # The pause is only for the failed songs: one that is added meanwhile does not wait
         self._only_failed_wait = False
-        # Of the songs searched since the last message: found, without a sure video, given up
-        self._found = self._unsure = self._given_up = 0
+        # Songs that are left to their conversion, which has the account their video needs
+        self._left: set[str] = set()
+        # Of the songs searched since the last message: found, without a sure video, given up,
+        # left to the conversion
+        self._found = self._unsure = self._given_up = self._for_account = 0
         self._ended.connect(self._on_ended, Qt.ConnectionType.QueuedConnection)
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
@@ -136,7 +144,7 @@ class VideoSearches(QObject):
 
     def _waits_for_search(self, item: QueueItem) -> bool:
         return (item.status == "pending" and item.named_by_link and item.audio is None and not item.no_sure_video
-                and item.id not in self._asked and self._tries.get(item.id, 0) < _MAX_TRIES)
+                and item.id not in self._asked | self._left and self._tries.get(item.id, 0) < _MAX_TRIES)
 
     def _is_next(self, item: QueueItem) -> bool:
         return item.id not in self._failed and self._waits_for_search(item)
@@ -181,9 +189,11 @@ class VideoSearches(QObject):
             found.append(f"{self._unsure} without a sure video (not converted before you press Choose... at the song)")
         if self._given_up:
             found.append(f"{self._given_up} not searched ({self._problem}): the conversion tries again")
+        if self._for_account:
+            found.append(f"{self._for_account} with a video that needs an account: the conversion looks at it")
         if found:
             self.said.emit(f"[Queue] Videos of the Deezer songs: {', '.join(found)}")
-        self._found = self._unsure = self._given_up = 0
+        self._found = self._unsure = self._given_up = self._for_account = 0
 
     def _start(self, item: QueueItem, all_videos: bool):
         # A daemon thread, not a QThread: closing the window must not wait for a slow
@@ -230,6 +240,9 @@ class VideoSearches(QObject):
         if search is not None and search.sure is not None:
             self._found += 1
             self._queue.set_audio(item.id, audio_of_video(search.sure, chosen=False))
+        elif search is not None and not problem and search.needs_account and self._has_account():
+            self._for_account += item.id not in self._left
+            self._left.add(item.id)
         elif search is not None and not problem:
             self._unsure += 1
             self._queue.set_no_sure_video(item.id)

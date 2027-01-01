@@ -134,10 +134,12 @@ class VideoChoiceDialog(QDialog):
         """The song that is shown ("" before the first)."""
         return self._item.id if self._item is not None else ""
 
-    def show_song(self, item: QueueItem, others: int, searching: bool, problem: str = ""):
+    def show_song(self, item: QueueItem, others: int, searching: bool, problem: str = "", *,
+                  has_account: bool = False):
         """Show the videos of ``item``, as far as they are known: ``searching``, or
         why they could not be searched (``problem``). ``others``: how many more songs
-        have no sure video."""
+        have no sure video. Those that need an account are only shown when the
+        conversion has one (``has_account``)."""
         if self._item is None or self._item.id != item.id:
             self._link.clear()
             self._link_row.hide()
@@ -146,13 +148,15 @@ class VideoChoiceDialog(QDialog):
         track_length = item.search.track.duration if item.search is not None else 0.0
         self._heading.setText(item.shown_title + (f" \u00B7 {minutes(track_length)} on Deezer" if track_length else ""))
         self._heading.setTextFormat(Qt.TextFormat.PlainText)
-        videos = [audio_of_video(video, chosen=True) for video in item.search.videos] if item.search is not None else []
+        found = [video for video in item.search.videos if has_account or not video.needs_account
+                 ] if item.search is not None else []
+        videos = [audio_of_video(video, chosen=True) for video in found]
         if item.audio is not None and item.audio.source not in [video.source for video in videos]:
             videos.insert(0, item.audio)
         self._note.setText(self._note_text(item, bool(videos), searching, problem))
         self._next.setText(f"Next song ({others} more)")
         self._next.setVisible(others > 0)
-        self._fill(videos, track_length)
+        self._fill(videos, track_length, {video.url for video in found if video.needs_account})
 
     @staticmethod
     def _note_text(item: QueueItem, listed: bool, searching: bool, problem: str) -> str:
@@ -171,7 +175,7 @@ class VideoChoiceDialog(QDialog):
                     "name and cover from Deezer, whichever you take.")
         return "The song keeps its name and cover from Deezer, whichever video it is converted from."
 
-    def _fill(self, videos: list[SongAudio], track_length: float):
+    def _fill(self, videos: list[SongAudio], track_length: float, for_account: set[str]):
         while self._rows.count() > 1:  # (the last one is the stretch)
             entry = self._rows.takeAt(0)
             row = entry.widget() if entry is not None else None
@@ -179,9 +183,9 @@ class VideoChoiceDialog(QDialog):
                 row.hide()
                 row.deleteLater()
         for number, video in enumerate(videos):
-            self._rows.insertWidget(number, self._row(video, track_length))
+            self._rows.insertWidget(number, self._row(video, track_length, video.source in for_account))
 
-    def _row(self, video: SongAudio, track_length: float) -> QWidget:
+    def _row(self, video: SongAudio, track_length: float, needs_account: bool) -> QWidget:
         row = QWidget()
         row.setToolTip(video.source)
         layout = QHBoxLayout(row)
@@ -190,6 +194,8 @@ class VideoChoiceDialog(QDialog):
         text.setSpacing(1)
         own_file = video.source_type == "file"
         about = [video.channel, length_text(video.length, track_length)] if not own_file else ["Your file"]
+        if needs_account:
+            about.append("needs an account")
         for content, style in ((video.title or video.source, "font-size: 13px; color: #f0dfc0;"),
                                (" \u00B7 ".join(part for part in about if part), "font-size: 11px; color: #a09888;")):
             label = _ElidingLabel(content)

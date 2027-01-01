@@ -88,6 +88,8 @@ _VIDEO_BLOCKED = re.compile(
     r"|recording is not available|video isn.t available any"
     r"|members|your age|age.restricted|inappropriate|your country|copyright|premiere|live event|requires payment",
     re.IGNORECASE)
+# Of these, the videos that are there for an account of the right age or a member
+_ACCOUNT_ASKED = re.compile(r"members|your age|age.restricted|inappropriate", re.IGNORECASE)
 # The error of a track without a matching video (the GUI then lets the user choose one)
 NO_SURE_VIDEO = "no video on YouTube Music or YouTube matches"
 # YouTube Music's search filter "Songs"
@@ -409,6 +411,11 @@ def video_is_blocked(message: str) -> bool:
             and _VIDEO_BLOCKED.search(message) is not None)
 
 
+def _needs_account(message: str) -> bool:
+    """Whether a video is blocked only without the account it asks for."""
+    return video_is_blocked(message) and _ACCOUNT_ASKED.search(message) is not None
+
+
 def _same_title(track: DeezerTrack, info: dict) -> bool:
     """Whether the video (its yt-dlp info) has the title of the track."""
     _, video_track, video_title, _ = video_title_from_info(info, verbose=False)
@@ -452,6 +459,8 @@ class VideoCandidate:
     info: dict
     # Whether it is the recording of the track (see video_matches)
     sure: bool = False
+    # It could not be looked at without an account (age-restricted, members only)
+    needs_account: bool = False
 
 
 def _searched_videos(track: DeezerTrack, cookiefile: str | None, po_token: str | None, problems: list[str] | None,
@@ -479,7 +488,9 @@ def _searched_videos(track: DeezerTrack, cookiefile: str | None, po_token: str |
             try:
                 info = get_video_info(url, cookiefile, po_token)
             except yt_dlp.utils.YoutubeDLError as error:
-                if problems is not None and not video_is_blocked(str(error)):
+                if _needs_account(str(error)):
+                    yield VideoCandidate(url, entry, needs_account=True)
+                elif problems is not None and not video_is_blocked(str(error)):
                     problems.append(_first_line(error))
                     yield VideoCandidate(url, entry)
                 continue
@@ -514,6 +525,9 @@ class VideoSearch:
     refused: bool = False
     # Whether every search was made (not ended at the first sure video)
     complete: bool = False
+    # There is no sure one, but one with the track's title that needs an account: a search
+    # with the cookies of one may find it to be sure
+    needs_account: bool = False
 
 
 def _closest_first(track: DeezerTrack, videos: list[VideoCandidate]) -> list[VideoCandidate]:
@@ -554,6 +568,8 @@ def find_videos(track: DeezerTrack, *, all_videos: bool = False,
     if search.sure is None:
         search.refused = bool(_refusal(problems))
         search.problem = _refusal(problems) or next(iter(problems), "")
+        search.needs_account = any(video.needs_account and _same_title(track, video.info)
+                                   and not _other_take(track, video.info) for video in found.values())
     return search
 
 

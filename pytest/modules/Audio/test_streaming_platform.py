@@ -479,8 +479,6 @@ class TestFindVideos(unittest.TestCase):
 
     def test_a_video_that_is_blocked_is_not_offered(self):
         for message in ("Private video. Sign in if you've been granted access", "Video unavailable",
-                        "Join this channel to get access to members-only content",
-                        "Sign in to confirm your age. This video may be inappropriate for some users.",
                         "This video is unavailable", "This video is not available",
                         "This live stream recording is not available", "This video isn't available anymore",
                         "This video is no longer available because the account has been terminated",
@@ -489,6 +487,23 @@ class TestFindVideos(unittest.TestCase):
             found = self._find([[{"id": "a", "title": "Blue Harbour"}]],
                                {"a": yt_dlp.utils.DownloadError(f"ERROR: [youtube] a: {message}")})
             self.assertEqual((found.videos, found.problem), ([], ""), message)
+
+    def test_a_video_that_needs_an_account_is_told(self):
+        """A conversion with the cookies of an account may find it to be sure."""
+        listed = {"id": "a", "title": "Blue Harbour"}
+        for message in ("Sign in to confirm your age. This video may be inappropriate for some users.",
+                        "Join this channel to get access to members-only content"):
+            error = yt_dlp.utils.DownloadError(f"ERROR: [youtube] a: {message}")
+            found = self._find([[listed]], {"a": error})
+            self.assertEqual((found.needs_account, found.videos[0].needs_account, found.problem), (True, True, ""))
+            # Not a live take or another song, and not when there is a sure one
+            for title in ("Blue Harbour (Live at the Pier)", "Green Valley"):
+                self.assertFalse(self._find([[], [], [{**listed, "title": title, "duration": 200}]],
+                                            {"a": error}).needs_account, title)
+            found = self._find([[listed, {"id": "b", "title": "Blue Harbour"}]], {"a": error, "b": _info()})
+            self.assertEqual((found.sure.info["id"], found.needs_account), ("b", False))
+        found = self._find([[listed]], {"a": yt_dlp.utils.DownloadError("Video unavailable")})
+        self.assertFalse(found.needs_account)
 
     def test_a_video_without_an_answer_leaves_it_open(self):
         """Whatever went wrong says nothing about the video: it may be the sure one."""

@@ -340,7 +340,7 @@ class MainWindow(QMainWindow):
         self._restore_queue()
 
         # Search the videos of the Deezer songs, also of those that came back
-        self._video_searches = VideoSearches(self._queue_mgr, self)
+        self._video_searches = VideoSearches(self._queue_mgr, self, has_account=self._conversions_get_cookies)
         self._video_searches.said.connect(self._queue_tab.append_log)
         self._video_searches.searched.connect(self._on_videos_searched)
 
@@ -752,7 +752,8 @@ class MainWindow(QMainWindow):
         if not problem and (item.search is None or not item.search.complete or item.search.problem):
             self._video_searches.search_now(item.id)
         others = sum(1 for it in self._songs_to_choose() if it.id != item.id) if self._choosing_on else 0
-        self._video_dialog.show_song(item, others, self._video_searches.is_searching(item.id), problem)
+        self._video_dialog.show_song(item, others, self._video_searches.is_searching(item.id), problem,
+                                     has_account=self._conversions_get_cookies())
         if not self._video_dialog.isVisible():
             self._video_dialog.show()
             self._video_dialog.raise_()
@@ -1297,6 +1298,13 @@ class MainWindow(QMainWindow):
         """Show the setting that allows signing in (the browser's notice links to it)."""
         self._sidebar.set_active(self._TAB_SETTINGS)
         self._settings_tab.show_signin_switch()
+
+    def _conversions_get_cookies(self) -> bool:
+        """Whether a conversion that starts now gets the browser's cookies (they are
+        exported at Start All, see ``_auto_export_cookies``)."""
+        cookie_path = self._config.get("cookie_file", "")
+        return (self._config.get("allow_platform_signin", False) is True and bool(cookie_path)
+                and (Path(cookie_path).exists() or self._browser_tab.cookie_manager.has_video_cookies))
 
     def _auto_export_cookies(self):
         """Export browser cookies to file if available (only while signing in is allowed)."""

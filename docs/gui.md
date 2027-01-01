@@ -81,7 +81,7 @@ groups onto the pinned icon.
 
 ### The video of a Deezer song
 
-Deezer only names a song; its audio comes from a video (see [Deezer track link](options.md#deezer-track-link)). The GUI searches the videos in the background, one song after the other with a pause in between, without cookies or an account (so it does not find a video that needs one, e.g. an age-restricted one): when you add Deezer links, and at the start for the songs of the last session that were not searched yet.
+Deezer only names a song; its audio comes from a video (see [Deezer track link](options.md#deezer-track-link)). The GUI searches the videos in the background, one song after the other with a pause in between, without cookies or an account: when you add Deezer links, and at the start for the songs of the last session that were not searched yet.
 
 - **A sure video** has the title and the artist of the track, is no live take and is at most 3 seconds longer or shorter. It is kept with the song, and the conversion takes it. The button **🎬** in the row of the song shows which one it is (hover), and lets you look at it or take another until the song is converted. A failed or cancelled song that gets another one waits again.
 - **No sure video** marks the song orange. **Choose…** opens a window with the videos that come closest: title, channel, length and its difference from the track's. If a sure one turns up while it searches them, the song takes that one.
@@ -90,6 +90,7 @@ Deezer only names a song; its audio comes from a video (see [Deezer track link](
   - **Own file…** takes an audio or video file of yours, **Other link…** the link of any other video. Whatever you take, the song keeps the artist, title and cover of the track.
 - **Start All** skips the orange songs: they go on waiting, and the console says at the end how many still need a video. Nothing is guessed. A song you choose a video for while the queue runs is converted in the same run.
 - A song whose search is not done yet is searched by its conversion. If that finds no sure video, the song turns orange too instead of failing. When a video that was found earlier is gone or its download fails, the song starts once more and takes a sure one that is there. If none is left, it turns orange; if the download fails again, the song fails. A video that you chose yourself is never replaced.
+- **A video that needs an account** (age-restricted, members only) cannot be looked at by this search. Normally such a video does not count. While [signing in is allowed](#features), a song with such a video of its title is not marked orange: its conversion searches again with the browser's cookies, and the song turns orange only when that finds no sure video either. The window then lists these videos too ("needs an account").
 - A search that fails (no connection, or the video platform refuses more requests, e.g. asks to confirm that this is not a bot) marks no song orange. The console says so, and the search is made again by itself: 2 hours after the platform refused, 10 minutes after any other failure. A song whose search fails three times for another reason than a refusal is left to its conversion.
 
 ## Full-quality video downloads (PO token)

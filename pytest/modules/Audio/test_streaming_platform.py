@@ -459,6 +459,13 @@ class TestFindVideos(unittest.TestCase):
                            {"a": _info(), "b": _BOT}, all_videos=True)
         self.assertEqual((found.sure.info["id"], found.problem, found.refused), ("a", "", False))
 
+    def test_the_sure_video_comes_before_one_with_a_closer_length(self):
+        """(one that was not looked at any more)"""
+        found = self._find([[{"id": "a", "title": "Blue Harbour"}, {"id": "b", "title": "Blue Harbour"}], [],
+                            [{"id": "y", "title": "Test Band - Blue Harbour", "channel": "Test Band", "duration": 200}]],
+                           {"a": _info(duration=203), "b": _BOT}, all_videos=True)
+        self.assertEqual(self._ids(found)[:2], ["a", "y"])
+
     def test_searches_that_all_fail_are_a_problem(self):
         offline = yt_dlp.utils.DownloadError("Failed to resolve host\nmore")
         found = self._find([offline] * 3, {})

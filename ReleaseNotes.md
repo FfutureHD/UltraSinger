@@ -45,6 +45,7 @@ Date: 2026.07.05
   - The settings have the new options for duets (with the token), romanized chart, line splitting, notes without lyrics, joining of held notes, chart confidence and remote speech-to-text provider; the title note is set per song
   - The queue list shows a song under the artist and title typed in its settings, and the old name on hovering
   - A finished song that is queued again keeps its own settings (typed name, title note, own lyrics, language, ...) instead of starting without any
+  - An imported queue file can no longer switch on remote speech-to-text or the LLM correction, which use your API key and can cost money, nor change their provider, retry or timeout settings; nor can it switch on the online lyrics lookup. It can still switch all three off. The notes after an import say why a setting was left out
   - The settings of a song open wide enough for all their fields: the reset buttons at the right were outside the window
   - The GUI, its conversions and trainings start with the installed Python environment, without going through uv
 

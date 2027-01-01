@@ -608,8 +608,7 @@ class QueueManager(QObject):
                 "[Queue] Using browser-intercepted audio (yt-dlp bypassed)"
             )
             self._downloaded_audio = audio_path
-            if self._on_pc and not self._pc_chosen:  # "This computer" was chosen meanwhile
-                self._on_place_decided(HERE)
+            if self._goes_elsewhere_now(merged):
                 return
             self._run_downloaded_audio(item, merged, audio_path)
         else:
@@ -617,23 +616,36 @@ class QueueManager(QObject):
             self.line_output.emit(
                 f"[Queue] Browser download failed: {error_msg}"
             )
-            self.line_output.emit(
-                "[Queue] Falling back to yt-dlp..."
-            )
             # Clean up failed download
             try:
                 Path(audio_path).unlink(missing_ok=True)
             except OSError:
                 pass
 
-            if self._on_pc and not self._pc_chosen:
-                self._on_place_decided(HERE)
+            if self._goes_elsewhere_now(merged):
                 return
+            self.line_output.emit(
+                "[Queue] Falling back to yt-dlp..."
+            )
             args = self._runner.build_args(merged, item.input_source)
             self._log_cookie_file(args, item)
             self._runner.start(
                 args, proxy_config=merged, extra_env=self._runner.build_env(merged)
             )
+
+    def _goes_elsewhere_now(self, merged: dict) -> bool:
+        """Whether the song, whose sound was downloaded for the PC of ``merged``, does
+        not go there any more, as this computer, another PC or another folder there was
+        chosen meanwhile. It is then started here, or when the PC of now is ready."""
+        if not self._on_pc:
+            return False
+        if not self._pc_chosen:
+            self._on_place_decided(HERE)
+            return True
+        if all(merged[key] == (self._global_config.get(key) or "") for key in ("remote_host", "remote_folder")):
+            return False
+        self._gate.begin(needs_gpu=not merged.get("force_cpu"))
+        return True
 
     def _run_downloaded_audio(self, item: QueueItem, merged: dict, audio_path: str):
         """Run UltraSinger with the audio of the browser as input, but pass the

@@ -46,18 +46,21 @@ graphics card, without converting anything.
 With a PC there, two buttons appear above **Start All**: **This computer** and the PC. The chosen one converts the
 whole queue and stays chosen; it is no setting of a single song, and a queue file never sets it. Chosen while the queue
 runs, it counts from the next song on: a conversion that runs is finished where it is. Only a song that still waits for
-the PC is converted here at once with **This computer**. The line below shows what the PC answered last, and when; the
-tooltip of a finished song in the queue names the PC that converted it.
+the PC is converted here at once with **This computer**, and one whose sound is still being downloaded for the PC (see
+the end of this section) as soon as the download ends. Another PC or folder saved in the settings meanwhile counts for
+such songs too. The line below shows what the PC answered last, and when; the tooltip of a finished song in the queue
+names the PC that converted it.
 
 The PC is asked only when it is needed: before each song of the queue, with a click on its button while the queue does not
 run, and with **Test Connection**. When it cannot convert (it is off, its card is in use, it has another version, ...):
 
 - A window says why and offers **Convert Here**, **Try Again**, **Cancel** (the queue stops, its songs go on
-  waiting) and, when its graphics card is in use, **Use the PC Anyway** (until the queue ends). Without an answer in
-  60 seconds, the song is converted on this computer.
-- The window comes once while the queue runs (**Try Again** brings it back when the PC still cannot). After it, the PC is
-  still asked before each song, and the queue goes back to it as soon as it is ready; the songs until then are converted
-  on this computer.
+  waiting) and, when its graphics card is in use, **Use the PC Anyway** (for this PC, until the queue ends). Without
+  an answer in 60 seconds, the song is converted on this computer.
+- The window comes once while the queue runs (**Try Again** brings it back when the PC still cannot; it may also come
+  again when it named something to set up and the PC or its folder was changed in the settings since). After it, the PC
+  is still asked before each song, and the queue goes back to it as soon as it is ready; the songs until then are
+  converted on this computer.
 - When the connection is lost in the middle of a song, the PC is asked again for 10 minutes (from the first loss of that
   song on), and the song starts from its beginning when it is back. After that, or when something has to be set up on the PC first, it goes on as above. A song that
   fails by itself is not started again.

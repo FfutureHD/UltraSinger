@@ -231,6 +231,8 @@ class PcGate(QObject):
         self._deciding = False
         self._window_open = False
         self._window_was_shown = False
+        self._window_host = ""  # the PC that the last window was about
+        self._window_to_set_up = False  # and whether it has to be set up first
         self._show_again = False  # "Try again": its result comes into a window too
         self._until: float | None = None  # a lost PC is asked again up to then
         self._refused = False  # the PC said yes to this song and did not take it
@@ -248,23 +250,29 @@ class PcGate(QObject):
         return pc_name(self._host)
 
     def set_pc(self, host: str, folder: str):
-        """The PC of the settings. One that is changed while the old one is asked or
-        waited for is asked at once; while the window is open, with "Try again"."""
+        """The PC of the settings. Another one is asked at once while the old one is
+        asked or waited for. A changed folder alone is asked at once too, but in the
+        pause after a loss only when the pause is over. While the window is open,
+        both are asked with "Try again"."""
         if (host, folder) == (self._host, self._folder):
             return
         another = host != self._host
         if pc_name(host) != self.name:
             self._line_after = ""
         self._host, self._folder = host, folder
-        if another:  # it was not lost
-            self._until, self._refused = None, False
+        if another:  # it was not lost, and "Use the PC anyway" was not said to it
+            self._until, self._refused, self.ignore_gpu_use = None, False, False
+        if self._window_to_set_up:
+            # That window was about what the user has changed now, maybe one field after the
+            # other (the new PC was asked with the old folder): it is not the one of the run
+            self._window_was_shown = self._window_to_set_up = False
         if self._deciding and not self._window_open and (another or not self._pause.isActive()):
             self._pause.stop()
             self._ask()
 
     def start_run(self):
         """A new run of the queue: nothing of the last one counts."""
-        self.ignore_gpu_use = self._window_was_shown = self._show_again = False
+        self.ignore_gpu_use = self._window_was_shown = self._window_to_set_up = self._show_again = False
 
     def begin(self, needs_gpu: bool):
         """Decide for the next song."""
@@ -302,6 +310,8 @@ class PcGate(QObject):
         if not self._window_open:
             return
         self._close_window()
+        if choice == USE_ANYWAY and self._window_host != self._host:
+            choice = TRY_AGAIN  # another PC was saved behind the window, which said nothing about that one
         if choice == TRY_AGAIN:
             self._show_again, self._until, self._refused = True, None, False
             self._ask()
@@ -372,6 +382,7 @@ class PcGate(QObject):
             self._decide(HERE)
             return
         self._window_was_shown, self._show_again, self._window_open = True, False, True
+        self._window_host, self._window_to_set_up = self._host, answer.code == PC_NOT_SET_UP
         self.stage_changed.emit("Waiting for an answer...")
         self.question.emit(answer)
 

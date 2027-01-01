@@ -364,8 +364,9 @@ needs no re-entry. The provider has its own key (`--remote_stt_gemini_api_key`,
 provider would be sent to the other's host after the dropdown was switched.
 The GUI's key field shows and edits the key of the chosen provider; the key
 of the OpenAI-compatible provider stays where it was. A queue file never holds
-a key, and cannot switch the provider or its model (they decide where the key
-and the audio go). An invalid model id stops the conversion at the start.
+a key. An imported one can switch the service off but not on, and does not set
+its provider or model (they decide where the key and the audio go), its timeout
+or its retries. An invalid model id stops the conversion at the start.
 
 ### 8.3 Request
 

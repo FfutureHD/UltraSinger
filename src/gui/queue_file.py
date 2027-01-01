@@ -73,14 +73,30 @@ PER_SONG_SETTINGS = frozenset(
 # Per-song settings that name a path, a web address or a model. An imported
 # file, which may come from someone else, does not set them: a program or
 # model it names could run code, and a server would get the API key. Nor
-# does it switch on the plugins of the repository (downloaded code).
+# does it switch on the plugins of the repository (downloaded code), or
+# choose the LLM provider (whose server gets its key) and how long and how
+# often an online service is asked.
 _NOT_IMPORTED = frozenset({
     "ffmpeg_path", "musescore_path", "cache_folder", "segmentation_model",
     "segmentation_model_repo", "repository_plugins", "pitch_context_model", "chart_confidence_model",
     "whisper_model", "whisper_align_model",
     "audio_separator_model", "demucs_model", "remote_stt_api_base_url",
     "remote_stt_model", "remote_stt_provider", "remote_stt_gemini_model", "streaming_url",
+    "remote_stt_timeout", "remote_stt_retry_on_rate_limit", "remote_stt_retry_wait", "remote_stt_retry_max",
+    "llm_provider_id", "llm_retry_on_rate_limit", "llm_retry_wait", "llm_retry_max",
 })
+
+# Steps an imported file may switch off, but never on: the value that switches each one off.
+# Services on the internet: they get the lyrics or the vocals of the song and the user's API
+# key, and can cost money.
+_PAID_SERVICES_OFF = {
+    "remote_stt": False,
+    "llm_correct": False,
+}
+_IMPORTED_OFF_ONLY = {
+    **_PAID_SERVICES_OFF,
+    "disable_lyrics_lookup": True,  # the lyrics database gets the artist and the title
+}
 
 # What an imported file may set for the other per-song text settings: the values
 # the per-song settings dialog offers. Such a text goes into the command line,
@@ -100,7 +116,6 @@ _IMPORT_VALUES = {
     "chart_style": ("singable", "score"),
     "bpm_override": re.compile(r"([1-9][0-9]{0,2}([.,][0-9]{1,2})?)?"),
     "octave_shift": re.compile(r"([+-]?([0-9]|10))?"),
-    "llm_provider_id": re.compile(r"([0-9a-f]{8})?"),
     # The user's own lyrics of the song: any text, as long as a song's lyrics get
     "lyrics_text": re.compile(r"[\s\S]{0,100000}"),
     # The artist and title of the song: one line without control characters, as long as the fields take
@@ -141,8 +156,8 @@ def _checked_setting(key, value, imported: bool):
             return None, "ignored (API keys and tokens are never kept in a queue file)"
         return None, "ignored (not a per-song setting)"
     if imported and key in _NOT_IMPORTED:
-        return None, ("not imported (it names a path, web address or model, or lets code be "
-                      "downloaded; your own setting applies)")
+        return None, ("not imported (it names a path, web address or model, lets code be downloaded, "
+                      "or is for an online service; your own setting applies)")
     fitted = _fit_type(value, _DEFAULTS.get(key, ""))
     if fitted is _INVALID:
         return None, "ignored (wrong type)"
@@ -153,6 +168,12 @@ def _checked_setting(key, value, imported: bool):
     if allowed is not None and not (allowed.fullmatch(fitted) if isinstance(allowed, re.Pattern)
                                     else fitted in allowed):
         return None, ("not imported (a value the per-song settings do not offer; "
+                      "your own setting applies)")
+    if imported and key in _IMPORTED_OFF_ONLY and fitted != _IMPORTED_OFF_ONLY[key]:
+        reason = ("uses an online service with your API key, which can cost money"
+                  if key in _PAID_SERVICES_OFF else
+                  "asks an online lyrics database")
+        return None, (f"not imported (an imported file may only switch this step off, because it {reason}; "
                       "your own setting applies)")
     return fitted, None
 
@@ -284,7 +305,8 @@ def read_queue_file(path: Path, imported: bool = False) -> tuple[list[QueueItem]
 
     ``imported``: the user imports the file (it is not the saved queue). Its
     songs are added as waiting songs, and it does not set the per-song
-    settings that name a path, web address or model.
+    settings that name a path, web address or model or belong to an online
+    service; it can switch such a service and the lyrics lookup off, but not on.
 
     Raises OSError when the file cannot be read, and ValueError when it is no
     queue file this version can read.

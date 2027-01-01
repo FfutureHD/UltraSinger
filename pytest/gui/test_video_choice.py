@@ -683,6 +683,13 @@ class TestTheWindow:
     def test_what_it_says_without_videos(self, options, text):
         assert text in self._dialog(QueueItem(LINK, "url", "Song", no_sure_video=True), **options)._note.text()
 
+    @pytest.mark.parametrize("status", ["cancelled", "failed"])
+    def test_a_sure_one_found_for_a_song_that_no_longer_waits_is_named(self, status):
+        """(its mark stays: the song would wait again by itself)"""
+        sure = _search(_video("sure", 200, True), _video("a"))
+        dialog = self._dialog(QueueItem(LINK, "url", "Song", status=status, no_sure_video=True, search=sure))
+        assert dialog._note.text().startswith("The first video has the title")
+
     def test_an_own_file(self, monkeypatch):
         item = QueueItem(LINK, "url", "Song")
         dialog = self._dialog(item)

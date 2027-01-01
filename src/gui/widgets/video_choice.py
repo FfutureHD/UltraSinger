@@ -162,6 +162,10 @@ class VideoChoiceDialog(QDialog):
             return f"The videos could not all be searched: {problem}"
         if not listed:
             return "No video comes close. Take a file or a link of your own."
+        if item.needs_choice and item.search is not None and item.search.sure is not None:
+            # (found for the window of a song that no longer waits)
+            return ("The first video has the title, the artist and the length of the track. The song keeps its name "
+                    "and cover from Deezer.")
         if item.needs_choice:
             return ("No video is sure to be the recording of this track. These come closest. The song keeps its "
                     "name and cover from Deezer, whichever you take.")

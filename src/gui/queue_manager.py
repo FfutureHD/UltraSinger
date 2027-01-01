@@ -607,7 +607,7 @@ class QueueManager(QObject):
         if "Downloading from the video platform" in clean:
             self._video_there = True
             return
-        if "older of the failed download" in clean:
+        if "folder of the failed download" in clean:
             self._video_there = False
             return
         if NO_SURE_VIDEO in clean:
@@ -757,7 +757,7 @@ class QueueManager(QObject):
         else:
             return False
         item.status = "pending"
-        item.resolved_config = {}
+        item.result_info, item.resolved_config = {}, {}
         self.item_audio_changed.emit(item.id)
         self.item_status_changed.emit(item.id, item.status)
         self.line_output.emit(f"[Queue] {item.title}: {line}")

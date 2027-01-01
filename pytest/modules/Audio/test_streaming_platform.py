@@ -272,7 +272,7 @@ class TestMatchingVideos(unittest.TestCase):
         (in order) and each video has the info of ``infos`` (by id)."""
         searches = []
 
-        def list_candidates(search, cookiefile, po_token):
+        def list_candidates(search, cookiefile, po_token, problems=None):
             searches.append(search)
             return listings[len(searches) - 1] if len(searches) <= len(listings) else []
 
@@ -352,7 +352,7 @@ class TestMatchingVideos(unittest.TestCase):
     def test_the_next_search_is_made_only_when_asked_for(self):
         searches = []
 
-        def list_candidates(search, cookiefile, po_token):
+        def list_candidates(search, cookiefile, po_token, problems=None):
             searches.append(search)
             return [{"id": "a", "title": "Blue Harbour"}]
 
@@ -360,6 +360,123 @@ class TestMatchingVideos(unittest.TestCase):
                 patch.object(sp, "get_video_info", return_value=_info()):
             next(sp.matching_videos(_track()))
         self.assertEqual(len(searches), 1)
+
+
+_BOT = yt_dlp.utils.DownloadError("ERROR: [youtube] a: Sign in to confirm you\u2019re not a bot. Use --cookies")
+
+
+class TestFindVideos(unittest.TestCase):
+    """The search that keeps the videos that are not sure, for the user to choose from."""
+
+    def _find(self, listings, infos, track=None, **options):
+        """``listings``: what each search lists, an exception for one that fails."""
+        answers = iter(listings)
+
+        def extract_info(ydl, url, download):
+            self.assertFalse(download)
+            answer = next(answers, [])
+            if isinstance(answer, Exception):
+                raise answer
+            return {"entries": answer}
+
+        def video_info(url, cookiefile=None, po_token=None):
+            self.assertEqual((cookiefile, po_token), (None, None))  # (no account for a search)
+            value = infos[url.rsplit("=", 1)[1]]
+            if isinstance(value, Exception):
+                raise value
+            return dict(value, id=url.rsplit("=", 1)[1])
+
+        with patch.object(sp.yt_dlp.YoutubeDL, "extract_info", extract_info), \
+                patch.object(sp, "get_video_info", side_effect=video_info) as self.looked_at, \
+                contextlib.redirect_stdout(io.StringIO()):
+            return sp.find_videos(track or _track(), **options)
+
+    @staticmethod
+    def _ids(search):
+        return [video.info["id"] for video in search.videos]
+
+    def test_it_ends_at_the_first_sure_video(self):
+        found = self._find([[{"id": "a", "title": "Blue Harbour"}, {"id": "b", "title": "Blue Harbour"}]],
+                           {"a": _info(), "b": _info()})
+        self.assertEqual((found.sure.url, found.problem, found.complete),
+                         ("https://www.youtube.com/watch?v=a", "", False))
+        self.assertEqual(self.looked_at.call_count, 1)
+
+    def test_all_videos_of_a_song_with_a_sure_one(self):
+        found = self._find([[{"id": "a", "title": "Blue Harbour"}, {"id": "b", "title": "Blue Harbour"}], [],
+                            [{"id": "y", "title": "Test Band - Blue Harbour (Official Video)", "channel": "Test Band",
+                              "duration": 221}]],
+                           {"a": _info(duration=230), "b": _info()}, all_videos=True)
+        self.assertTrue(found.complete)
+        self.assertEqual(found.sure.info["id"], "b")
+        self.assertEqual(self._ids(found), ["b", "y", "a"])  # (the sure one, then by the length)
+
+    def test_without_a_sure_one_the_closest_comes_first(self):
+        listed = [
+            {"id": "live", "title": "Test Band - Blue Harbour (Live at Nowhere)", "channel": "Test Band", "duration": 205},
+            {"id": "other", "title": "Blue Harbour", "channel": "Other Band", "duration": 215},
+            {"id": "long", "title": "Test Band - Blue Harbour", "channel": "Test Band", "duration": 290},
+            {"id": "near", "title": "Test Band - Blue Harbour (Official Video)", "channel": "Test Band", "duration": 221},
+            {"id": "wrong", "title": "Test Band - Red Harbour", "channel": "Test Band", "duration": 260}]
+        found = self._find([[], [], listed], {})
+        self.assertIsNone(found.sure)
+        self.assertEqual((found.problem, found.complete), ("", True))
+        self.assertEqual(self._ids(found), ["near", "long", "live", "other"])
+
+    def test_without_the_title_anywhere_all_are_shown(self):
+        found = self._find([[], [], [{"id": "wrong", "title": "Test Band - Red Harbour", "duration": 260}]], {})
+        self.assertEqual(self._ids(found), ["wrong"])
+
+    def test_a_video_listed_twice_is_shown_once_with_its_length(self):
+        found = self._find([[], [{"id": "y", "title": "Blue Harbour (Video)"}],
+                            [{"id": "y", "title": "Test Band - Blue Harbour", "channel": "Test Band", "duration": 221}]],
+                           {"y": _info(duration=221)})
+        self.assertEqual([(video.info["id"], video.info["duration"]) for video in found.videos], [("y", 221)])
+
+    def test_at_most_a_few_are_shown(self):
+        listed = [{"id": f"v{i}", "title": "Test Band - Blue Harbour", "duration": 300 + i} for i in range(20)]
+        self.assertEqual(len(self._find([[], [], listed], {}).videos), sp._MAX_SHOWN)
+
+    def test_a_bot_check_is_not_no_sure_video(self):
+        listing = [{"id": "a", "title": "Blue Harbour"}, {"id": "b", "title": "Blue Harbour"}]
+        found = self._find([listing, listing, listing], {"a": _BOT, "b": _BOT})
+        self.assertTrue(found.bot_check)
+        self.assertIn("not a bot", found.problem)
+        self.assertFalse(found.complete)
+        self.assertEqual(self.looked_at.call_count, 1)  # (no more requests that are refused)
+
+    def test_after_a_bot_check_the_listed_videos_are_shown_to_the_user(self):
+        found = self._find([[{"id": "a", "title": "Blue Harbour"}], [],
+                            [{"id": "y", "title": "Test Band - Blue Harbour", "channel": "Test Band", "duration": 201}]],
+                           {"a": _BOT, "y": _BOT}, all_videos=True)
+        self.assertEqual(self.looked_at.call_count, 1)
+        self.assertEqual(self._ids(found), ["y", "a"])
+        self.assertIsNone(found.sure)
+        self.assertTrue(found.bot_check and found.complete)
+
+    def test_a_sure_video_before_the_bot_check_counts(self):
+        found = self._find([[{"id": "a", "title": "Blue Harbour"}, {"id": "b", "title": "Blue Harbour"}]],
+                           {"a": _info(), "b": _BOT}, all_videos=True)
+        self.assertEqual((found.sure.info["id"], found.problem, found.bot_check), ("a", "", False))
+
+    def test_searches_that_all_fail_are_a_problem(self):
+        offline = yt_dlp.utils.DownloadError("Failed to resolve host\nmore")
+        found = self._find([offline] * 3, {})
+        self.assertEqual((found.problem, found.bot_check, found.videos), ("Failed to resolve host", False, []))
+
+    def test_one_failed_search_among_others_is_none(self):
+        found = self._find([yt_dlp.utils.DownloadError("changed page"), [],
+                            [{"id": "y", "title": "Test Band - Blue Harbour", "duration": 260}]], {})
+        self.assertEqual((found.problem, self._ids(found)), ("", ["y"]))
+
+    def test_a_video_that_cannot_be_opened_is_not_offered(self):
+        found = self._find([[{"id": "a", "title": "Blue Harbour"}]], {"a": yt_dlp.utils.DownloadError("private")})
+        self.assertEqual((found.videos, found.problem), ([], ""))
+
+    def test_cancelled(self):
+        found = self._find([[{"id": "a", "title": "Blue Harbour"}, {"id": "b", "title": "Blue Harbour"}]],
+                           {"a": _info(duration=10), "b": _info()}, cancelled=lambda: True)
+        self.assertEqual((found.sure, found.complete), (None, False))
 
 
 class TestListCandidates(unittest.TestCase):
@@ -474,11 +591,15 @@ class TestDownloadCover(unittest.TestCase):
 class TestDownloadFromStreamingLink(unittest.TestCase):
     _RESULT = ("Test Band - Blue Harbour", "out/x", "out/x/a.mp3", object())
 
-    def _download(self, videos, download):
+    def _download(self, videos, download, problems=()):
+        def matching(_track, _cookiefile, _po_token, told):
+            told.extend(problems)
+            return iter(videos)
+
         song = SongInfo(title="Blue Harbour", artist="Test Band", found=True)
         with patch.object(sp, "get_deezer_track", return_value=_track()) as get, \
                 patch.object(sp, "song_of_track", return_value=song), \
-                patch.object(sp, "matching_videos", return_value=iter(videos)), \
+                patch.object(sp, "matching_videos", side_effect=matching), \
                 patch.object(sp, "download_from_video_platform", side_effect=download) as downloaded, \
                 contextlib.redirect_stdout(io.StringIO()) as log:
             try:
@@ -513,6 +634,22 @@ class TestDownloadFromStreamingLink(unittest.TestCase):
         self.assertIn("Test Band - Blue Harbour", message)
         self.assertIn("local file", message)
         self.assertIn("--streaming_url", message)
+
+        self.assertIn(sp.NO_SURE_VIDEO, message)  # (the GUI reads it: the song then waits for a choice)
+        self.assertIn("Choose...", message)
+
+    def test_not_searched_is_not_called_no_match(self):
+        """(the GUI would let the user choose a video for a song that has a sure one)"""
+        for problems in ([str(_BOT)], ["offline"] * 3):
+            with self.assertRaisesRegex(InputError, "try again later.*local file") as caught:
+                self._download([], [], problems)
+            self.assertNotIn(sp.NO_SURE_VIDEO, str(caught.exception))
+        with self.assertRaisesRegex(InputError, sp.NO_SURE_VIDEO):  # (two searches answered)
+            self._download([], [], ["changed page"])
+
+    def test_a_bot_check_at_the_download_is_not_called_no_match(self):
+        with self.assertRaisesRegex(InputError, "not a bot.*try again later"):
+            self._download([("https://v/1", {})], [_BOT])
 
     def test_any_failure_of_a_download_gives_way_to_the_next(self):
         result, _, _, _, _ = self._download(

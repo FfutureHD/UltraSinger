@@ -747,7 +747,7 @@ class MainWindow(QMainWindow):
             self._video_dialog.watch_requested.connect(self._on_watch_video)
             self._video_dialog.audio_chosen.connect(self._on_audio_chosen)
             self._video_dialog.next_requested.connect(self._on_next_choice)
-        if not problem and (item.search is None or not item.search.complete):
+        if not problem and (item.search is None or not item.search.complete or item.search.problem):
             self._video_searches.search_now(item.id)
         others = sum(1 for it in self._songs_to_choose() if it.id != item.id) if self._choosing_on else 0
         self._video_dialog.show_song(item, others, self._video_searches.is_searching(item.id), problem)
@@ -767,6 +767,7 @@ class MainWindow(QMainWindow):
         """Show what the search for the song in the window found."""
         item = self._waiting_song(item_id)
         if item is not None and self._shown_in_dialog(item_id) and not self._video_searches.is_searching(item_id):
+            self._choosing_on = self._choosing_on or item.needs_choice
             self._show_videos(item, problem)
 
     def _on_watch_video(self, url: str):

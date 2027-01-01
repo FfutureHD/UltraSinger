@@ -393,7 +393,7 @@ class TestFindVideos(unittest.TestCase):
 
     @staticmethod
     def _ids(search):
-        return [video.info["id"] for video in search.videos]
+        return [video.info["id"] for video in search.to_choose_from()]
 
     def test_it_ends_at_the_first_sure_video(self):
         found = self._find([[{"id": "a", "title": "Blue Harbour"}, {"id": "b", "title": "Blue Harbour"}]],
@@ -431,11 +431,11 @@ class TestFindVideos(unittest.TestCase):
         found = self._find([[], [{"id": "y", "title": "Blue Harbour (Video)"}],
                             [{"id": "y", "title": "Test Band - Blue Harbour", "channel": "Test Band", "duration": 221}]],
                            {"y": _info(duration=221)})
-        self.assertEqual([(video.info["id"], video.info["duration"]) for video in found.videos], [("y", 221)])
+        self.assertEqual([(video.info["id"], video.info["duration"]) for video in found.to_choose_from()], [("y", 221)])
 
     def test_at_most_a_few_are_shown(self):
         listed = [{"id": f"v{i}", "title": "Test Band - Blue Harbour", "duration": 300 + i} for i in range(20)]
-        self.assertEqual(len(self._find([[], [], listed], {}).videos), sp._MAX_SHOWN)
+        self.assertEqual(len(self._find([[], [], listed], {}).to_choose_from()), sp._MAX_SHOWN)
 
     def test_a_bot_check_is_not_no_sure_video(self):
         listing = [{"id": "a", "title": "Blue Harbour"}, {"id": "b", "title": "Blue Harbour"}]
@@ -504,6 +504,23 @@ class TestFindVideos(unittest.TestCase):
             self.assertEqual((found.sure.info["id"], found.needs_account), ("b", False))
         found = self._find([[listed]], {"a": yt_dlp.utils.DownloadError("Video unavailable")})
         self.assertFalse(found.needs_account)
+
+    def test_a_video_that_needs_an_account_does_not_change_the_list_without_one(self):
+        """(it has the title of the track, which the others lack: they would all be left out)"""
+        locked = {"id": "locked", "title": "Blue Harbour"}
+        error = {"locked": yt_dlp.utils.DownloadError("Sign in to confirm your age")}
+        others = [{"id": f"v{n}", "title": f"Harbour tune {n}", "channel": "Somebody", "duration": 230 + n}
+                  for n in range(sp._MAX_SHOWN + 2)]
+        named = [{**video, "title": "Test Band - Blue Harbour"} for video in others]
+        for listed in (others, named):
+            without = self._ids(self._find([[], [], listed], {}))
+            self.assertEqual(len(without), sp._MAX_SHOWN)
+            found = self._find([[locked], [], listed], error)
+            self.assertEqual(self._ids(found), without)
+            # With an account it may be the sure one, and stands first
+            self.assertEqual(found.to_choose_from(has_account=True)[0].info["id"], "locked")
+        self.assertEqual([video.info["id"] for video in found.to_choose_from(has_account=True)],
+                         ["locked"] + without[:-1])
 
     def test_a_video_without_an_answer_leaves_it_open(self):
         """Whatever went wrong says nothing about the video: it may be the sure one."""

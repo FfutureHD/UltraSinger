@@ -6,9 +6,9 @@ one song after the other with a pause in between: the video platform takes many
 requests in a row for those of a bot. A sure match is kept with the song, a song
 without one waits until the user chooses a video. The search has no account: a
 song whose video needs one is left to its conversion, when that gets the cookies
-of the GUI's browser. A search that fails (no
-network, a platform that refuses more requests) says nothing about the song: it
-is made again later, and by the conversion of the song.
+of the GUI's browser. A search that fails (no network, a platform that refuses
+more requests) says nothing about the song: it is made again later, and by the
+conversion of the song.
 """
 
 from __future__ import annotations
@@ -269,8 +269,7 @@ class VideoSearches(QObject):
         self._failed.clear()
         self._failed_in_a_row = 0
         self._only_failed_wait = False
-        if any(map(self._waits_for_search, self._queue.items)):
-            self.said.emit(
-                f"[Queue] WARNING: Videos of Deezer songs cannot be searched now ({problem}). The search goes on in "
-                f"{pause_ms // 60_000} minutes; a song that is converted before is searched by its conversion.")
+        self.said.emit(
+            f"[Queue] WARNING: Videos of Deezer songs cannot be searched now ({problem}). The search goes on in "
+            f"{pause_ms // 60_000} minutes; a song that is converted before is searched by its conversion.")
         self._timer.start(pause_ms)

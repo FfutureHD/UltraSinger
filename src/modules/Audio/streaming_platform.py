@@ -517,7 +517,7 @@ class VideoSearch:
     track: DeezerTrack
     # The video of the track's recording, when there is one
     sure: VideoCandidate | None = None
-    # The videos to choose from, the closest to the track first
+    # Everything that was found (see to_choose_from)
     videos: list[VideoCandidate] = field(default_factory=list)
     # Why the search could not tell whether there is a sure one ("" when it could)
     problem: str = ""
@@ -525,19 +525,29 @@ class VideoSearch:
     refused: bool = False
     # Whether every search was made (not ended at the first sure video)
     complete: bool = False
-    # There is no sure one, but one with the track's title that needs an account: a search
-    # with the cookies of one may find it to be sure
+    # There is no sure one, but one that a search with an account may find to be sure
     needs_account: bool = False
+
+    def to_choose_from(self, has_account: bool = False) -> list[VideoCandidate]:
+        """The videos to choose from, the closest to the track first. Those that need
+        an account count only for a conversion that has one (``has_account``)."""
+        return _closest_first(self.track, [video for video in self.videos if has_account or not video.needs_account])
+
+
+def _only_lacks_account(track: DeezerTrack, video: VideoCandidate) -> bool:
+    """Whether the video may be the recording of the track, but needs an account to be looked at."""
+    return video.needs_account and _same_title(track, video.info) and not _other_take(track, video.info)
 
 
 def _closest_first(track: DeezerTrack, videos: list[VideoCandidate]) -> list[VideoCandidate]:
     """The videos to choose from: those with the title of the track (all, when none
-    has it), a sure one first, then by the artist, no live take, and the length."""
+    has it), a sure one first, then one that may be it but needs an account (its
+    length is often not listed), then by the artist, no live take, and the length."""
     videos = [video for video in videos if _same_title(track, video.info)] or videos
 
     def distance(video: VideoCandidate) -> tuple:
         length = video.info.get("duration")
-        return (not video.sure, length is None, not _same_artist(track, video.info), _other_take(track, video.info),
+        return (not video.sure, not _only_lacks_account(track, video), length is None, not _same_artist(track, video.info), _other_take(track, video.info),
                 abs(float(length or 0) - track.duration))
 
     return sorted(videos, key=distance)[:_MAX_SHOWN]
@@ -564,12 +574,11 @@ def find_videos(track: DeezerTrack, *, all_videos: bool = False,
             break
     else:
         search.complete = True
-    search.videos = _closest_first(track, list(found.values()))
+    search.videos = list(found.values())
     if search.sure is None:
         search.refused = bool(_refusal(problems))
         search.problem = _refusal(problems) or next(iter(problems), "")
-        search.needs_account = any(video.needs_account and _same_title(track, video.info)
-                                   and not _other_take(track, video.info) for video in found.values())
+        search.needs_account = any(_only_lacks_account(track, video) for video in search.videos)
     return search
 
 

@@ -48,7 +48,7 @@ def _search(*videos, problem="", refused=False, complete=True):
 
 
 SURE = _search(_video("sure", 200, True), complete=False)
-UNSURE = _search(_video("a"), _video("b", 190))
+UNSURE = _search(_video("a"), _video("b", 170))
 FOUND = SongAudio("https://music.youtube.com/watch?v=sure", "url", "Slow Harbour", "The Lanterns", 200.0)
 CHOSEN = SongAudio("https://www.youtube.com/watch?v=a", "url", "Slow Harbour", "The Lanterns", 221.0, chosen=True)
 
@@ -235,10 +235,12 @@ class TestAConversionWithoutAVideo:
         manager, [item] = _manager(LINK)
         manager.set_audio(item.id, FOUND)
         manager.start_all()
+        manager.line_output.connect((told := []).append)
         for line in lines:
             manager._parse_output_line(line)
         manager._on_item_finished(1)
         assert item.status == "running" and item.audio is None
+        assert any("cannot be downloaded - searching once more" in line for line in told)
         assert _args(manager)[:2] == ["-i", LINK] and "--streaming_url" not in _args(manager)
         manager._on_item_finished(1)
         assert item.status == "failed"
@@ -498,7 +500,7 @@ class TestTheSearch:
         assert [link for link, _ in asked] == LINKS[:2] and searches._tries == {first.id: 1}
         assert searches._timer.interval() == 10 * 60_000
 
-    def test_two_dead_links_do_not_hold_up_a_song_added_later(self, start, monkeypatch):
+    def test_two_dead_links_do_not_hold_up_a_song_added_later(self, start):
         """(the next failure of one of them is not the third in a row)"""
         results = {**dict.fromkeys(LINKS[:2], "no such track"), LINKS[2]: SURE}
         manager, _, searches, asked = start(results, *LINKS[:2])
@@ -515,8 +517,9 @@ class TestTheSearch:
         manager, [first], searches, asked = start({LINKS[0]: refused}, LINKS[0])
         searches._timer.stop()
         searches._asked.add(first.id)
+        manager.set_no_sure_video(first.id)  # (no song waits for its search: it is told all the same)
         searches._on_ended(first.id, True, refused, "refused")
-        assert searches._timer.interval() == 2 * 60 * 60_000
+        assert searches._timer.interval() == 2 * 60 * 60_000 and "120 minutes" in searches.lines[-1]
         manager.add_item(LINKS[1], "url", "Song")
         assert searches._timer.interval() == 2 * 60 * 60_000 and not asked
 
@@ -691,7 +694,7 @@ class TestTheWindow:
         dialog = self._dialog(item, others=2)
         assert dialog._heading.text() == "The Lanterns - Slow Harbour \u00B7 3:20 on Deezer"
         assert self._texts(dialog) == ["Slow Harbour", "The Lanterns \u00B7 3:41 (+ 21 s)",
-                                       "Slow Harbour", "The Lanterns \u00B7 3:10 (\u2212 10 s)"]
+                                       "Slow Harbour", "The Lanterns \u00B7 2:50 (\u2212 30 s)"]
         assert dialog._next.text() == "Next song (2 more)" and not dialog._next.isHidden()
         watched = MagicMock()
         dialog.watch_requested.connect(watched)
@@ -819,6 +822,10 @@ class TestTheMainWindow:
         window._config.update(allow_platform_signin=allowed, cookie_file=str(tmp_path / "cookies.txt"))
         window._browser_tab.cookie_manager.has_video_cookies = in_browser
         assert window._video_searches.has_account() is gets
+        [item] = self._songs(window, True)
+        item.search = _search(replace(_video("locked"), needs_account=True), _video("a"))
+        window._on_choose_video(item.id)
+        assert len(_buttons(window._video_dialog, "Take this one")) == (2 if gets else 1)
         window._config.update(allow_platform_signin=False, cookie_file="")
 
     def test_after_a_choice_the_next_song_without_one(self, window):

@@ -148,8 +148,7 @@ class VideoChoiceDialog(QDialog):
         track_length = item.search.track.duration if item.search is not None else 0.0
         self._heading.setText(item.shown_title + (f" \u00B7 {minutes(track_length)} on Deezer" if track_length else ""))
         self._heading.setTextFormat(Qt.TextFormat.PlainText)
-        found = [video for video in item.search.videos if has_account or not video.needs_account
-                 ] if item.search is not None else []
+        found = item.search.to_choose_from(has_account) if item.search is not None else []
         videos = [audio_of_video(video, chosen=True) for video in found]
         if item.audio is not None and item.audio.source not in [video.source for video in videos]:
             videos.insert(0, item.audio)

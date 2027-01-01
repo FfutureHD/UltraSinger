@@ -677,7 +677,7 @@ class TestPerSongSettings:
             assert values["octave_shift"].fullmatch(text), text
         # Whatever the dialog gives, an imported file may set
         for key, value in form.collect_config().items():
-            if key in values and key not in queue_file._IMPORTED_OFF_ONLY:
+            if key in values:
                 assert queue_file._checked_setting(key, value, imported=True) == (value, None), key
 
 
@@ -880,6 +880,17 @@ class TestMainWindow:
         assert not manager.is_running
         win.conversion_start.assert_not_called()
         assert win._sidebar._start_btn.isEnabled()
+
+    def test_an_import_switches_no_online_service_on(self, settings_dir, open_window, tmp_path):
+        """The window reads the file as an imported one, not as the saved queue."""
+        win = open_window()
+        shared = tmp_path / "shared.json"
+        write_queue_file(shared, [_song(settings_overrides={"remote_stt": True, "keep_numbers": True})])
+        with patch.object(QFileDialog, "getOpenFileName", return_value=(str(shared), "")):
+            win._sidebar._import_action.trigger()
+        [item] = win._queue_mgr.items
+        assert item.settings_overrides == {"keep_numbers": True}
+        assert "'remote_stt' not imported (an imported file may only switch this step off" in _console(win)
 
     def test_the_dialogs_open_in_the_folder_of_the_last_export_or_import(self, settings_dir, open_window,
                                                                          tmp_path):

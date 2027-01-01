@@ -5,8 +5,8 @@ A song that is a Deezer link is converted from the video that matches its track
 one song after the other with a pause in between: the video platform takes many
 requests in a row for those of a bot. A sure match is kept with the song, a song
 without one waits until the user chooses a video. A search that fails (no
-network, the platform's bot check) says nothing about the song: its conversion
-searches again.
+network, a platform that refuses more requests) says nothing about the song: it
+is made again later, and by the conversion of the song.
 """
 
 from __future__ import annotations
@@ -34,11 +34,16 @@ logger = logging.getLogger(__name__)
 
 # Between the searches of two songs
 PAUSE_MS = 3_000
-# After this many searches in a row that failed, the next one waits longer
+# After this many searches in a row that failed, the next one waits longer, as do those
+# that failed before they are made again
 _MAX_FAILED = 3
 _PAUSE_AFTER_FAILURES_MS = 10 * 60_000
-# After the platform's bot check, which more requests only prolong
-_PAUSE_AFTER_BOT_CHECK_MS = 2 * 60 * 60_000
+# A song whose search failed this often (a track that Deezer has no more) is left to its conversion
+_MAX_TRIES = 3
+# After the platform refused this computer (its bot check, too many requests), which more
+# requests only prolong
+_PAUSE_AFTER_REFUSAL_MS = 2 * 60 * 60_000
+_REFUSAL = "the video platform refuses more requests of this computer for now: its check for bots, or too many requests"
 # A search that runs when the window closes ends with its request; it is waited for this long
 _CLOSE_WAIT_S = 1.0
 
@@ -66,7 +71,8 @@ def search_link(link: str, all_videos: bool = False, cancelled=lambda: False) ->
     except Exception as error:  # a thread must not end silently
         logger.exception("The search for the video of %s failed", link)
         return None, str(error) or repr(error)
-    return search, _plain(search.problem)
+    # (the platform's own words for a refusal advise to sign in, which downloads do not need)
+    return search, _REFUSAL if search.refused else _plain(search.problem)
 
 
 class VideoSearches(QObject):
@@ -87,11 +93,14 @@ class VideoSearches(QObject):
         # The song that is searched in the background, and those searched for the user
         self._current: str | None = None
         self._asked: set[str] = set()
-        # Songs whose search failed: their conversion searches them
+        # Songs whose search failed since the last long pause, how often that of each song
+        # failed, and why the last one did
         self._failed: set[str] = set()
+        self._tries: dict[str, int] = {}
+        self._problem = ""
         self._failed_in_a_row = 0
-        # Of the songs searched since the last message: found, without a sure video
-        self._found = self._unsure = 0
+        # Of the songs searched since the last message: found, without a sure video, given up
+        self._found = self._unsure = self._given_up = 0
         self._ended.connect(self._on_ended, Qt.ConnectionType.QueuedConnection)
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
@@ -125,7 +134,7 @@ class VideoSearches(QObject):
 
     def _waits_for_search(self, item: QueueItem) -> bool:
         return (item.status == "pending" and item.named_by_link and item.audio is None and not item.no_sure_video
-                and item.id not in self._failed and item.id not in self._asked)
+                and item.id not in self._asked and self._tries.get(item.id, 0) < _MAX_TRIES)
 
     def _wake(self, *_args):
         """Go on with the next song, unless a search or a pause runs."""
@@ -135,22 +144,28 @@ class VideoSearches(QObject):
     def _search_next(self):
         if self._closed or self._current is not None:
             return
-        item = next((it for it in self._queue.items if self._waits_for_search(it)), None)
-        if item is None:
+        waiting = [it for it in self._queue.items if self._waits_for_search(it)]
+        songs = [it for it in waiting if it.id not in self._failed]
+        if not songs:
             self._tell_found()
+            if waiting:
+                self._pause_long(_PAUSE_AFTER_FAILURES_MS, self._problem)
             return
+        # (those that failed before come last: a dead link does not hold up the others)
+        item = min(songs, key=lambda it: self._tries.get(it.id, 0))
         self._current = item.id
         self._start(item, all_videos=False)
 
     def _tell_found(self):
         """Say once what the searches since the last message found."""
+        found = [f"{self._found} found"] if self._found else []
         if self._unsure:
-            self.said.emit(
-                f"[Queue] Videos of the Deezer songs searched: {self._found} found, {self._unsure} without a sure "
-                f"video. Press Choose... at the orange songs: they are not converted before.")
-        elif self._found:
-            self.said.emit(f"[Queue] Videos of the Deezer songs searched: {self._found} found")
-        self._found = self._unsure = 0
+            found.append(f"{self._unsure} without a sure video (not converted before you press Choose... at the song)")
+        if self._given_up:
+            found.append(f"{self._given_up} not searched ({self._problem}): the conversion tries again")
+        if found:
+            self.said.emit(f"[Queue] Videos of the Deezer songs: {', '.join(found)}")
+        self._found = self._unsure = self._given_up = 0
 
     def _start(self, item: QueueItem, all_videos: bool):
         # A daemon thread, not a QThread: closing the window must not wait for a slow
@@ -185,10 +200,10 @@ class VideoSearches(QObject):
                 item.search = search
             if item.status == "pending" and item.audio is None and not item.no_sure_video:
                 self._take(item, search, problem)
-        if not all_videos:
-            self._timer.start(self._pause(search, problem))
-        else:
+        if all_videos:
             self._wake()
+        else:
+            self._go_on(search, problem)
         self.searched.emit(item_id, problem)
 
     def _take(self, item: QueueItem, search: VideoSearch | None, problem: str):
@@ -200,20 +215,27 @@ class VideoSearches(QObject):
             self._queue.set_no_sure_video(item.id)
         else:
             self._failed.add(item.id)
+            self._problem = problem
+            if search is None or not search.refused:  # (a refusal says nothing about the song)
+                self._tries[item.id] = self._tries.get(item.id, 0) + 1
+                self._given_up += self._tries[item.id] >= _MAX_TRIES
             logger.info("The video of '%s' was not searched: %s", item.title, problem)
 
-    def _pause(self, search: VideoSearch | None, problem: str) -> int:
-        """Milliseconds until the next song is searched in the background."""
+    def _go_on(self, search: VideoSearch | None, problem: str):
+        """Search the next song in the background after a pause."""
         self._failed_in_a_row = self._failed_in_a_row + 1 if problem else 0
-        if search is not None and search.bot_check:
-            pause, why = _PAUSE_AFTER_BOT_CHECK_MS, "the video platform asked to confirm that this is not a bot"
-        elif self._failed_in_a_row >= _MAX_FAILED:
-            pause, why = _PAUSE_AFTER_FAILURES_MS, problem
+        if search is not None and search.refused:
+            self._pause_long(_PAUSE_AFTER_REFUSAL_MS, problem)
+        elif self._failed_in_a_row >= _MAX_FAILED and any(map(self._waits_for_search, self._queue.items)):
+            self._pause_long(_PAUSE_AFTER_FAILURES_MS, problem)
         else:
-            return PAUSE_MS
+            self._timer.start(PAUSE_MS)
+
+    def _pause_long(self, pause_ms: int, problem: str):
+        """Make no search for a while; those that failed are made again after it."""
+        self._failed.clear()
         self._failed_in_a_row = 0
-        self._failed.clear()  # (tried again after the pause)
         self.said.emit(
-            f"[Queue] WARNING: The videos of the Deezer songs cannot be searched now ({why}). The search goes on in "
-            f"{pause // 60_000} minutes; a song that is converted before is searched by its conversion.")
-        return pause
+            f"[Queue] WARNING: Videos of Deezer songs cannot be searched now ({problem}). The search goes on in "
+            f"{pause_ms // 60_000} minutes; a song that is converted before is searched by its conversion.")
+        self._timer.start(pause_ms)

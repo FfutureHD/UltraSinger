@@ -40,10 +40,10 @@ def _video(key, length=221, sure=False, title="Slow Harbour", channel="The Lante
                           {"id": key, "title": title, "channel": channel, "duration": length}, sure)
 
 
-def _search(*videos, problem="", bot_check=False, complete=True):
+def _search(*videos, problem="", refused=False, complete=True):
     track = DeezerTrack(id=1, artist="The Lanterns", title="Slow Harbour", title_short="Slow Harbour", duration=200)
     return VideoSearch(track, next((video for video in videos if video.sure), None), list(videos), problem,
-                       bot_check, complete)
+                       refused, complete)
 
 
 SURE = _search(_video("sure", 200, True), complete=False)
@@ -115,6 +115,32 @@ class TestTheConversion:
         settings = init_settings(_args(manager))
         assert (settings.input_file_path, settings.video_url, settings.streaming_url) == (
             str(audio), CHOSEN.source, LINK)
+        # The stream that failed: the video itself
+        manager._predownload = (item, started.call_args.args[1], str(tmp_path / "gone.webm"))
+        manager._on_predownload_finished(False, "", "expired")
+        assert init_settings(_args(manager)).input_file_path == CHOSEN.source
+
+    def test_a_failure_with_the_stream_of_the_browser_is_a_failed_song(self, tmp_path):
+        """(its audio was there: another video would not help)"""
+        manager, [item] = _manager(LINK)
+        manager.set_audio(item.id, FOUND)
+        manager.start_all()
+        (audio := tmp_path / "audio.webm").write_bytes(b"x")
+        manager._predownload = (item, {**_DEFAULTS}, str(audio))
+        manager._on_predownload_finished(True, str(audio), "")
+        manager._parse_output_line("ERROR: ERROR: [youtube] sure: Unable to download webpage")  # (its language)
+        manager._on_item_finished(1)
+        assert item.status == "failed" and item.audio == FOUND
+
+    def test_the_stream_is_saved_under_the_id_of_the_video(self, tmp_path, monkeypatch):
+        manager, [item] = _manager(LINK)
+        manager.set_audio(item.id, CHOSEN)
+        start = MagicMock(return_value=(MagicMock(), MagicMock()))
+        monkeypatch.setattr("src.gui.media_downloader.start_media_download", start)
+        manager._start_intercepted_download(item, {"output_folder": str(tmp_path)},
+                                            MagicMock(mime_type="audio/webm", is_muxed=False))
+        assert start.call_args.args[1] == str(tmp_path / "_intercepted_a.webm")
+        manager._predownload = manager._download_thread = manager._download_worker = None
 
     def test_no_warning_about_a_stream_of_a_video_that_nobody_watched(self):
         manager, [item] = _manager(LINK)
@@ -194,13 +220,14 @@ class TestAConversionWithoutAVideo:
     def test_another_error_is_a_failed_song(self):
         manager, [item] = _manager(LINK)
         manager.start_all()
-        manager._parse_output_line("[UltraSinger] the videos for X cannot be searched or downloaded now (not a bot)")
+        manager._parse_output_line("[UltraSinger] the videos for X cannot be searched now (not a bot)")
         manager._on_item_finished(1)
         assert item.status == "failed" and not item.no_sure_video
 
     @pytest.mark.parametrize("lines", [
-        ["ERROR: Video unavailable"],
+        ["ERROR: ERROR: [youtube] sure: Video unavailable"],
         ["[UltraSinger] Downloading from the video platform",
+         "ERROR: ERROR: [youtube] sure: HTTP Error 403: Forbidden",
          "[UltraSinger] Removed the folder of the failed download: /songs/x"],
     ])
     def test_a_found_video_that_is_gone_is_searched_again_once(self, lines):
@@ -215,13 +242,41 @@ class TestAConversionWithoutAVideo:
         manager._on_item_finished(1)
         assert item.status == "failed"
 
-    def test_a_failure_after_the_download_is_a_failed_song(self):
+    @pytest.mark.parametrize("lines", [
+        [], ["[UltraSinger] Deezer does not answer"],
+        ["[UltraSinger] Downloading from the video platform", "ERROR: out of memory"],
+    ])
+    def test_a_failure_for_another_reason_keeps_the_video(self, lines):
         manager, [item] = _manager(LINK)
         manager.set_audio(item.id, FOUND)
         manager.start_all()
-        manager._parse_output_line("[UltraSinger] Downloading from the video platform")
+        for line in lines:
+            manager._parse_output_line(line)
         manager._on_item_finished(1)
         assert item.status == "failed" and item.audio == FOUND
+
+    def test_what_happened_to_one_song_says_nothing_about_the_next(self):
+        manager, [first, second, third] = _manager(*LINKS[:3])
+        for item in (first, third):
+            manager.set_audio(item.id, CHOSEN)
+        manager.start_all()
+        manager._parse_output_line("ERROR: ERROR: [youtube] a: Video unavailable")
+        manager._parse_output_line(f"[UltraSinger] {NO_SURE_VIDEO} X")
+        manager._on_item_finished(1)
+        manager._on_item_finished(1)
+        assert second.status == "failed" and not second.no_sure_video
+        third.audio = FOUND
+        manager._on_item_finished(1)
+        assert third.status == "failed" and third.audio == FOUND
+
+    def test_a_song_that_failed_just_before_the_cancel_does_not_start_again(self):
+        manager, [item] = _manager(LINK)
+        manager.set_audio(item.id, FOUND)
+        manager.start_all()
+        manager._parse_output_line("ERROR: ERROR: [youtube] sure: Video unavailable")
+        manager.cancel_all()
+        manager._on_item_finished(1)
+        assert item.status == "failed" and manager._runner.start.call_count == 1
 
     def test_the_users_own_choice_is_never_replaced(self):
         manager, [item] = _manager(LINK)
@@ -244,6 +299,9 @@ class TestTheSong:
         manager, [item] = _manager(LINK)
         other = manager.add_item("/music/a.mp3", "file", "A")
         assert not manager.set_audio(other.id, CHOSEN)
+        item.status, item.exit_code = "failed", 1
+        assert manager.set_audio(item.id, FOUND) and item.status == "pending" and item.exit_code is None
+        item.audio = None
         item.status = "running"
         assert not manager.set_audio(item.id, CHOSEN)
         manager.set_no_sure_video(item.id)
@@ -255,10 +313,16 @@ class TestTheSong:
         item.search = UNSURE
         clone = manager.clone_item(item.id)
         assert clone.audio == CHOSEN and clone.audio is not item.audio and clone.search is UNSURE
+        manager.set_no_sure_video(item.id)
+        assert manager.clone_item(item.id).needs_choice
 
     @pytest.mark.parametrize("source, source_type, video_id", [
         ("https://music.youtube.com/watch?v=abc&list=x", "url", "abc"),
-        ("https://youtu.be/abc", "url", ""),
+        ("https://youtu.be/abc?t=4", "url", "abc"),
+        ("https://www.youtube.com/watch", "url", ""),
+        ("https://video.invalid/?v=abc", "url", ""),
+        ("https://www.youtube.com/watch?v=../../abc", "url", ""),
+        ("https://[www.youtube.com/watch?v=abc](https://www.youtube.com/watch?v=abc)", "url", ""),
         ("/music/watch?v=abc", "file", ""),
     ])
     def test_video_id(self, source, source_type, video_id):
@@ -295,6 +359,7 @@ class TestTheQueueFile:
 
     @pytest.mark.parametrize("audio", [
         "x", [], {}, {"source_type": "url"}, {"source_type": "url", "source": "-i"},
+        {"source_type": "url", "source": "https://[abc"}, {"source_type": "url", "source": "https://"},
         {"source_type": "url", "source": "file:///etc/passwd"}, {"source_type": "file", "source": "own.mp3"},
         {"source_type": "url", "source": LINKS[1]}, {"source_type": "file", "source": os.path.abspath("song.TXT")},
         {"source_type": "program", "source": "https://x.invalid"}, {"source_type": "url", "source": 5},
@@ -365,6 +430,15 @@ class TestTheSearch:
         [line] = searches.lines
         assert "1 found, 1 without a sure video" in line
 
+    def test_it_goes_on_after_a_search_for_the_user(self, start):
+        """(the song of the window was the only one that waited, and another one came meanwhile)"""
+        manager, [first, second], searches, asked = start({LINKS[0]: UNSURE, LINKS[1]: SURE}, *LINKS[:2])
+        searches._timer.stop()
+        searches._asked.add(first.id)
+        searches._on_ended(first.id, True, UNSURE, "")
+        assert first.needs_choice
+        assert _until(lambda: second.audio is not None) and asked == [(LINKS[1], False)]
+
     def test_only_what_waits_and_was_not_searched(self, start):
         """Restored songs keep their result; files, other links and failed songs are not searched."""
         items = [QueueItem(LINKS[1], "url", "B", audio=FOUND), QueueItem(LINKS[2], "url", "C", no_sure_video=True),
@@ -378,9 +452,13 @@ class TestTheSearch:
 
     def test_a_failed_search_says_nothing_about_the_song(self, start):
         _, [first, second], searches, asked = start({LINKS[0]: "Deezer does not answer", LINKS[1]: SURE}, *LINKS[:2])
-        assert _until(lambda: second.audio is not None and not searches._timer.isActive())
-        assert first.audio is None and not first.no_sure_video
-        assert len(asked) == 2  # (its conversion searches it)
+        assert _until(lambda: len(searches.lines) == 2)
+        assert first.audio is None and not first.no_sure_video and second.audio is not None
+        # It is told, and made again later
+        assert "1 found" in searches.lines[0] and "Deezer does not answer" in searches.lines[1]
+        assert len(asked) == 2 and searches._timer.interval() == 10 * 60_000
+        searches._search_next()
+        assert _until(lambda: len(asked) == 3) and asked[2] == (LINKS[0], False)
 
     def test_after_three_failures_in_a_row_it_waits(self, start):
         _, _, searches, asked = start({link: "no network" for link in LINKS}, *LINKS)
@@ -388,15 +466,28 @@ class TestTheSearch:
         assert len(asked) == 3 and searches._timer.interval() == 10 * 60_000
         assert "no network" in searches.lines[0] and "10 minutes" in searches.lines[0]
 
-    def test_a_bot_check_stops_it_for_long(self, start):
+    def test_dead_links_do_not_hold_up_the_others(self, start, monkeypatch):
+        monkeypatch.setattr(video_search, "_PAUSE_AFTER_FAILURES_MS", 0)
+        results = {**dict.fromkeys(LINKS[:3], "no such track"), LINKS[3]: SURE}
+        _, songs, searches, asked = start(results, *LINKS)
+        assert _until(lambda: searches.lines and "not searched" in searches.lines[-1])
+        links = [link for link, _ in asked]
+        assert links[:4] == LINKS  # (the last one right after the pause)
+        # Each is tried three times, then left to its conversion
+        assert [links.count(link) for link in LINKS] == [3, 3, 3, 1] and not searches._timer.isActive()
+        assert "3 not searched (no such track)" in searches.lines[-1]
+        assert not any(song.no_sure_video for song in songs)
+
+    def test_a_refusal_stops_it_for_long(self, start):
         """(more requests only prolong it)"""
-        blocked = _search(_video("a"), problem="Sign in to confirm you're not a bot", bot_check=True, complete=False)
+        blocked = _search(_video("a"), problem="Sign in to confirm you're not a bot", refused=True, complete=False)
         manager, [first, _], searches, asked = start(dict.fromkeys(LINKS, blocked), *LINKS[:2])
         assert _until(lambda: searches.lines)
         assert searches._timer.interval() == 2 * 60 * 60_000 and "120 minutes" in searches.lines[0]
         manager.add_item(LINKS[2], "url", "C")
         _until(lambda: len(asked) > 1, timeout=0.1)
         assert len(asked) == 1 and not first.no_sure_video
+        assert not searches._tries  # (it says nothing about the song)
 
     def test_a_choice_or_a_start_during_the_search_wins(self, start, monkeypatch):
         manager, [first, second], searches, _ = start({LINKS[0]: SURE, LINKS[1]: UNSURE}, *LINKS[:2])
@@ -442,6 +533,14 @@ class TestSearchLink:
         assert video_search.search_link(LINK, True) == (SURE, "")
         get.assert_called_once_with(1)
         assert find.call_args.args == (get.return_value,) and find.call_args.kwargs["all_videos"] is True
+
+    def test_a_refusal_in_words_of_our_own(self, monkeypatch):
+        """(the platform's own ones advise to sign in, which downloads do not need)"""
+        refused = _search(problem="Sign in to confirm you're not a bot. Use --cookies", refused=True)
+        monkeypatch.setattr(video_search, "get_deezer_track", MagicMock())
+        monkeypatch.setattr(video_search, "find_videos", MagicMock(return_value=refused))
+        search, problem = video_search.search_link(LINK)
+        assert search is refused and "refuses more requests" in problem and "cookies" not in problem
 
     @pytest.mark.parametrize("error, text", [
         (InputError("\x1b[95m[UltraSinger]\x1b[0m Deezer has no such track"), "Deezer has no such track"),
@@ -490,12 +589,14 @@ class TestTheRow:
         _, row = self._row(item)
         assert row._video_btn.isHidden() and row._choice_row.isHidden()
 
-    def test_only_while_it_waits(self):
+    @pytest.mark.parametrize("status, choice, button", [
+        ("pending", True, False), ("cancelled", False, True), ("failed", False, True), ("running", False, False),
+        ("done", False, False)])
+    def test_only_until_it_is_converted(self, status, choice, button):
         item = QueueItem(LINK, "url", "Song", no_sure_video=True)
         queue, row = self._row(item)
-        for status, shown in (("cancelled", False), ("pending", True), ("running", False)):
-            queue.update_status(item.id, status)
-            assert row._choice_row.isHidden() is not shown and row._video_btn.isHidden()
+        queue.update_status(item.id, status)
+        assert (not row._choice_row.isHidden(), not row._video_btn.isHidden()) == (choice, button)
 
 
 def _buttons(dialog, text):
@@ -546,6 +647,12 @@ class TestTheWindow:
     def test_what_it_says_without_videos(self, options, text):
         assert text in self._dialog(QueueItem(LINK, "url", "Song", no_sure_video=True), **options)._note.text()
 
+    def test_a_sure_one_found_when_it_opens_is_named(self):
+        """(the song was marked in an earlier session)"""
+        sure = _search(_video("sure", 200, True), _video("a"))
+        dialog = self._dialog(QueueItem(LINK, "url", "Song", no_sure_video=True, search=sure))
+        assert dialog._note.text().startswith("The first video has the title")
+
     def test_an_own_file(self, monkeypatch):
         item = QueueItem(LINK, "url", "Song")
         dialog = self._dialog(item)
@@ -561,7 +668,7 @@ class TestTheWindow:
         assert dialog._link_row.isHidden()
         _buttons(dialog, "Other link\u2026")[0].click()
         assert not dialog._link_row.isHidden()
-        for link in ("", "slow harbour", "file:///x", LINKS[1]):
+        for link in ("", "slow harbour", "file:///x", LINKS[1], "https://[a](https://video.invalid/x)", "https://a b"):
             dialog._link.setText(link)
             dialog._take_link()
             assert not dialog._error.isHidden() and not dialog.taken.called
@@ -677,6 +784,31 @@ class TestTheMainWindow:
         window._video_dialog.watch_requested.emit("https://music.youtube.com/watch?v=a")
         window._browser_tab.navigate.assert_called_once_with("https://www.youtube.com/watch?v=a")
         assert window._stack.currentIndex() == window._TAB_VIDEO and window._video_dialog.isVisible()
+
+    def test_the_end_of_another_search_does_not_change_the_song_shown(self, window):
+        first, second = self._songs(window, True, True)
+        window._on_choose_video(first.id)
+        window._video_searches.searched.emit(second.id, "")
+        assert window._video_dialog.item_id == first.id
+
+    def test_a_failed_song_gets_another_video_and_waits_again(self, window):
+        first, second = self._songs(window, False, True)
+        window._queue_mgr.start_all()
+        window._queue_mgr._on_item_finished(1)
+        assert first.status == "failed"
+        window._on_choose_video(first.id)
+        _buttons(window._video_dialog, "Take this one")[0].click()
+        assert first.status == "pending" and first.audio == CHOSEN and second.needs_choice
+
+    def test_a_choice_that_comes_too_late_is_told(self, window):
+        first, _second = self._songs(window, False, True)
+        window._on_choose_video(first.id)
+        window._queue_mgr.start_all()
+        window._queue_tab.append_log = MagicMock()
+        window._video_dialog.audio_chosen.emit(first.id, SongAudio("/music/own.flac", "file", "own.flac", chosen=True))
+        assert "own.flac was chosen too late" in window._queue_tab.append_log.call_args.args[0]
+        assert first.audio == FOUND and not window._video_dialog.isVisible()
+        window._queue_mgr._on_item_finished(0)
 
     def test_it_closes_when_its_song_starts_or_goes(self, window):
         first, second = self._songs(window, False, True)

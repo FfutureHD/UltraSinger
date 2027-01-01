@@ -71,7 +71,7 @@ groups onto the pinned icon.
 - **Queue kept between sessions** — The queue is saved while you work and comes back the next time you start the GUI, also after an update. It never starts by itself: press **Start All**.
   - Waiting songs, the song that was running and songs stopped with **Cancel All** come back as waiting songs. Failed songs come back marked as failed: **↻** lets one wait again, and **×** removes it from the list. Finished songs are left out.
   - The menu button (**☰**) next to **Clear** also has **Export Queue…**, which saves the songs that are not finished to a file, and **Import Queue…**, which adds the songs of such a file as waiting songs. A song that already waits in the queue with the same settings (and the same video or file, when you chose one for a Deezer song) is skipped. Both open in the folder of the last export or import.
-  - The video of a Deezer song is kept, found or chosen, also in an exported file, and so is that a song has no sure one. A file of your own is kept as its path.
+  - The video of a Deezer song is kept, found or chosen, also in an exported file, and so is the mark of a song that has no sure one. A file of your own is kept as its path.
   - Per-song settings are kept, API keys and tokens never. An imported file may come from someone else, so it does not set per-song settings that name a program, folder, web address or model or belong to an online service, and takes the other settings only with values the per-song settings dialog offers. Such a file can switch some steps off, but not on: remote speech-to-text and the LLM correction (they send data to an online service with your API key and can cost money) and the online lyrics lookup. Your own settings apply to everything that is not taken.
   - The queue is stored in `~/.ultrasinger/queue.json`. A queue file is read up to its 1000th song. If the GUI cannot read the file, or has to leave songs or settings in it out, it first keeps a copy as `queue.json.<date>-<time>.bak`; a file it cannot read starts an empty queue. If even the copy fails, the GUI tells you and saves the queue only once the copy works: it tries again with every change and when it closes.
 - **Preferences** — Default output folder, LLM/Groq API configuration, the video platform sign-in switch and cookie management.
@@ -81,16 +81,16 @@ groups onto the pinned icon.
 
 ### The video of a Deezer song
 
-Deezer only names a song; its audio comes from a video (see [Deezer track link](options.md#deezer-track-link)). When you add Deezer links, the GUI searches the videos in the background, one song after the other with a pause in between, without cookies or an account.
+Deezer only names a song; its audio comes from a video (see [Deezer track link](options.md#deezer-track-link)). The GUI searches the videos in the background, one song after the other with a pause in between, without cookies or an account: when you add Deezer links, and at the start for the songs of the last session that were not searched yet.
 
-- **A sure video** has the title and the artist of the track, is no live take and is at most 3 seconds longer or shorter. It is kept with the song, and the conversion takes it. The button **🎬** in the row of the song shows which one it is (hover), and lets you look at it or take another.
+- **A sure video** has the title and the artist of the track, is no live take and is at most 3 seconds longer or shorter. It is kept with the song, and the conversion takes it. The button **🎬** in the row of the song shows which one it is (hover), and lets you look at it or take another until the song is converted. A failed or cancelled song that gets another one waits again.
 - **No sure video** marks the song orange. **Choose…** opens a window with the videos that come closest: title, channel, length and its difference from the track's.
   - **Watch** plays a video in the **Video** tab. The window stays open and blocks nothing.
   - **Take this one** keeps the video with the song and shows the next orange song, if there is one. **Next song** goes on without a choice.
   - **Own file…** takes an audio or video file of yours, **Other link…** the link of any other video. Whatever you take, the song keeps the artist, title and cover of the track.
 - **Start All** skips the orange songs: they go on waiting, and the console says at the end how many still need a video. Nothing is guessed. A song you choose a video for while the queue runs is converted in the same run.
-- A song whose search is not done yet is searched by its conversion. If that finds no sure video, the song turns orange too instead of failing. When a video that was found earlier can no longer be downloaded, the conversion searches another sure one; a video that you chose yourself is never replaced.
-- When the video platform asks to confirm that this is not a bot, or there is no connection, no song is marked orange for it. The console says so, and the search goes on later (after 2 hours or 10 minutes).
+- A song whose search is not done yet is searched by its conversion. If that finds no sure video, the song turns orange too instead of failing. When a video that was found earlier can no longer be downloaded, the song starts once more and takes another sure one; if none can be downloaded, it fails. A video that you chose yourself is never replaced.
+- A search that fails (no connection, or the video platform refuses more requests, e.g. asks to confirm that this is not a bot) marks no song orange. The console says so, and the search goes on later: after 10 minutes, after a refusal after 2 hours. A song whose search fails three times is left to its conversion.
 
 ## Full-quality video downloads (PO token)
 

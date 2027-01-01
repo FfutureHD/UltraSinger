@@ -418,7 +418,7 @@ class TestFindVideos(unittest.TestCase):
             {"id": "long", "title": "Test Band - Blue Harbour", "channel": "Test Band", "duration": 290},
             {"id": "near", "title": "Test Band - Blue Harbour (Official Video)", "channel": "Test Band", "duration": 221},
             {"id": "wrong", "title": "Test Band - Red Harbour", "channel": "Test Band", "duration": 260}]
-        found = self._find([[], [], listed], {})
+        found = self._find([[], [], listed], {})  # (none has the length)
         self.assertIsNone(found.sure)
         self.assertEqual((found.problem, found.complete), ("", True))
         self.assertEqual(self._ids(found), ["near", "long", "live", "other"])
@@ -440,7 +440,7 @@ class TestFindVideos(unittest.TestCase):
     def test_a_bot_check_is_not_no_sure_video(self):
         listing = [{"id": "a", "title": "Blue Harbour"}, {"id": "b", "title": "Blue Harbour"}]
         found = self._find([listing, listing, listing], {"a": _BOT, "b": _BOT})
-        self.assertTrue(found.bot_check)
+        self.assertTrue(found.refused)
         self.assertIn("not a bot", found.problem)
         self.assertFalse(found.complete)
         self.assertEqual(self.looked_at.call_count, 1)  # (no more requests that are refused)
@@ -452,26 +452,51 @@ class TestFindVideos(unittest.TestCase):
         self.assertEqual(self.looked_at.call_count, 1)
         self.assertEqual(self._ids(found), ["y", "a"])
         self.assertIsNone(found.sure)
-        self.assertTrue(found.bot_check and found.complete)
+        self.assertTrue(found.refused and found.complete)
 
     def test_a_sure_video_before_the_bot_check_counts(self):
         found = self._find([[{"id": "a", "title": "Blue Harbour"}, {"id": "b", "title": "Blue Harbour"}]],
                            {"a": _info(), "b": _BOT}, all_videos=True)
-        self.assertEqual((found.sure.info["id"], found.problem, found.bot_check), ("a", "", False))
+        self.assertEqual((found.sure.info["id"], found.problem, found.refused), ("a", "", False))
 
     def test_searches_that_all_fail_are_a_problem(self):
         offline = yt_dlp.utils.DownloadError("Failed to resolve host\nmore")
         found = self._find([offline] * 3, {})
-        self.assertEqual((found.problem, found.bot_check, found.videos), ("Failed to resolve host", False, []))
+        self.assertEqual((found.problem, found.refused, found.videos), ("Failed to resolve host", False, []))
 
-    def test_one_failed_search_among_others_is_none(self):
+    def test_one_failed_search_leaves_it_open(self):
+        """(it may have listed the sure one)"""
         found = self._find([yt_dlp.utils.DownloadError("changed page"), [],
                             [{"id": "y", "title": "Test Band - Blue Harbour", "duration": 260}]], {})
-        self.assertEqual((found.problem, self._ids(found)), ("", ["y"]))
+        self.assertEqual((found.problem, self._ids(found)), ("changed page", ["y"]))
 
-    def test_a_video_that_cannot_be_opened_is_not_offered(self):
-        found = self._find([[{"id": "a", "title": "Blue Harbour"}]], {"a": yt_dlp.utils.DownloadError("private")})
-        self.assertEqual((found.videos, found.problem), ([], ""))
+    def test_a_video_that_is_blocked_is_not_offered(self):
+        for message in ("Private video. Sign in if you've been granted access", "Video unavailable",
+                        "Join this channel to get access to members-only content",
+                        "Sign in to confirm your age. This video may be inappropriate for some users.",
+                        "The uploader has not made this video available in your country"):
+            found = self._find([[{"id": "a", "title": "Blue Harbour"}]],
+                               {"a": yt_dlp.utils.DownloadError(f"ERROR: [youtube] a: {message}")})
+            self.assertEqual((found.videos, found.problem), ([], ""), message)
+
+    def test_a_video_without_an_answer_leaves_it_open(self):
+        """Whatever went wrong says nothing about the video: it may be the sure one."""
+        for message, refused in (
+                ("Video unavailable. This content isn't available, try again later. The current session has been "
+                 "rate-limited by YouTube for up to an hour.", True),
+                ("Unable to download API page: HTTP Error 429: Too Many Requests (caused by <HTTPError 429>)", True),
+                ("Unable to download API page: HTTP Error 503: Service Unavailable (caused by <HTTPError 503>)", False),
+                ("Unable to download webpage: The read operation timed out (caused by TransportError())", False),
+                ("Failed to extract any player response", False)):
+            found = self._find([[{"id": "a", "title": "Blue Harbour"}]],
+                               {"a": yt_dlp.utils.DownloadError(f"ERROR: [youtube] a: {message}")})
+            self.assertIn(message, found.problem)
+            self.assertEqual((found.refused, self._ids(found)), (refused, ["a"]), message)
+
+    def test_a_sure_video_after_one_without_an_answer(self):
+        found = self._find([[{"id": "a", "title": "Blue Harbour"}, {"id": "b", "title": "Blue Harbour"}]],
+                           {"a": yt_dlp.utils.DownloadError("timed out"), "b": _info()})
+        self.assertEqual((found.sure.info["id"], found.problem), ("b", ""))
 
     def test_cancelled(self):
         found = self._find([[{"id": "a", "title": "Blue Harbour"}, {"id": "b", "title": "Blue Harbour"}]],
@@ -639,17 +664,12 @@ class TestDownloadFromStreamingLink(unittest.TestCase):
         self.assertIn("Choose...", message)
 
     def test_not_searched_is_not_called_no_match(self):
-        """(the GUI would let the user choose a video for a song that has a sure one)"""
-        for problems in ([str(_BOT)], ["offline"] * 3):
-            with self.assertRaisesRegex(InputError, "try again later.*local file") as caught:
+        """(the GUI would let the user choose a video for a song that may have a sure one)"""
+        for problems, told in (([str(_BOT)], "not a bot"), (["offline", "x"], "offline"), (["x", str(_BOT)], "not a bot")):
+            with self.assertRaisesRegex(InputError, f"cannot be searched now.*{told}.*try again later.*local file"
+                                        ) as caught:
                 self._download([], [], problems)
             self.assertNotIn(sp.NO_SURE_VIDEO, str(caught.exception))
-        with self.assertRaisesRegex(InputError, sp.NO_SURE_VIDEO):  # (two searches answered)
-            self._download([], [], ["changed page"])
-
-    def test_a_bot_check_at_the_download_is_not_called_no_match(self):
-        with self.assertRaisesRegex(InputError, "not a bot.*try again later"):
-            self._download([("https://v/1", {})], [_BOT])
 
     def test_any_failure_of_a_download_gives_way_to_the_next(self):
         result, _, _, _, _ = self._download(
@@ -657,9 +677,13 @@ class TestDownloadFromStreamingLink(unittest.TestCase):
             [Exception("Download failed: no downloaded file"), self._RESULT])
         self.assertIs(result, self._RESULT)
 
-    def test_every_video_failing_is_the_same_error(self):
-        with self.assertRaisesRegex(InputError, "local file"):
-            self._download([("https://v/1", {})], [yt_dlp.utils.DownloadError("members only")])
+    def test_every_video_failing_is_an_error_of_the_download(self):
+        """There is a sure video: the GUI must not say that there is none."""
+        for error in (yt_dlp.utils.DownloadError("HTTP Error 403: Forbidden"), OSError("No space left"), _BOT):
+            with self.assertRaisesRegex(InputError, "cannot be downloaded.*local file") as caught:
+                self._download([("https://v/1", {}), ("https://v/2", {})], [error, Exception("second")])
+            self.assertNotIn(sp.NO_SURE_VIDEO, str(caught.exception))
+            self.assertIn(str(error), str(caught.exception))
 
 
 class TestTrackOfLink(unittest.TestCase):

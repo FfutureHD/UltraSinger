@@ -730,15 +730,17 @@ class MainWindow(QMainWindow):
 
     def _on_choose_video(self, item_id: str):
         """Open the window to choose the video of a song ("Choose..." or the video button)."""
-        item = self._waiting_song(item_id)
+        item = self._song_to_choose_for(item_id)
         if item is None:
             return
         # Opened at a song without a sure video, the window goes on with the next one after a choice
         self._choosing_on = item.needs_choice
         self._show_videos(item)
 
-    def _waiting_song(self, item_id: str) -> QueueItem | None:
-        return next((it for it in self._queue_mgr.items if it.id == item_id and it.status == "pending"), None)
+    def _song_to_choose_for(self, item_id: str) -> QueueItem | None:
+        """The song, unless its conversion started or is through."""
+        return next((it for it in self._queue_mgr.items
+                     if it.id == item_id and it.status in ("pending", "failed", "cancelled")), None)
 
     def _show_videos(self, item: QueueItem, problem: str = ""):
         """Show the videos of a song, and search them when not all are known yet."""
@@ -765,7 +767,7 @@ class MainWindow(QMainWindow):
 
     def _on_videos_searched(self, item_id: str, problem: str):
         """Show what the search for the song in the window found."""
-        item = self._waiting_song(item_id)
+        item = self._song_to_choose_for(item_id)
         if item is not None and self._shown_in_dialog(item_id) and not self._video_searches.is_searching(item_id):
             self._choosing_on = self._choosing_on or item.needs_choice
             self._show_videos(item, problem)
@@ -784,8 +786,12 @@ class MainWindow(QMainWindow):
 
     def _on_audio_chosen(self, item_id: str, audio: SongAudio):
         """Keep the chosen video or file with its song, then go on with the next song."""
-        if self._queue_mgr.set_audio(item_id, audio):
-            logger.info("Audio chosen for a Deezer song: %s", audio.source)
+        if not self._queue_mgr.set_audio(item_id, audio):  # (it started while a file was picked)
+            self._queue_tab.append_log(
+                f"[Queue] WARNING: {audio.title or audio.source} was chosen too late: the conversion of its song "
+                f"had started, or the song was removed.")
+            return
+        logger.info("Audio chosen for a Deezer song: %s", audio.source)
         self._on_next_choice(item_id)
 
     def _on_next_choice(self, item_id: str):
@@ -963,7 +969,7 @@ class MainWindow(QMainWindow):
     def _on_item_status_changed(self, item_id: str, status: str):
         """Update queue buttons when item status changes."""
         self._update_queue_buttons()
-        if status != "pending":
+        if status in ("running", "done"):
             self._on_song_not_waiting(item_id)
 
     def _update_queue_buttons(self):

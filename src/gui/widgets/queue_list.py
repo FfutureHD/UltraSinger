@@ -102,8 +102,8 @@ class QueueItemWidget(QWidget):
         self._title.setMinimumWidth(30)
         layout.addWidget(self._title)
 
-        # Video button (only for pending items that are a Deezer link): the video found
-        # or chosen for the song
+        # Video button (only for items that are a Deezer link, not converted yet): the
+        # video found or chosen for the song
         self._video_btn = QPushButton("\U0001F3AC")  # 🎬
         self._video_btn.setFixedSize(22, 22)
         self._video_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -183,7 +183,7 @@ class QueueItemWidget(QWidget):
         choice_layout.setContentsMargins(22, 0, 4, 2)
         choice_layout.setSpacing(4)
         choice_label = QLabel("No sure video")
-        choice_label.setStyleSheet("font-size: 11px; color: #ffa726; background: transparent;")
+        choice_label.setStyleSheet(f"font-size: 11px; color: {_CHOICE_COLOR}; background: transparent;")
         choice_label.setToolTip(
             "No video has the title, the artist and the length of this Deezer track.\n"
             "The song is not converted before you choose one."
@@ -330,7 +330,8 @@ class QueueItemWidget(QWidget):
         waits_for_choice = status == "pending" and self._needs_choice
         color = _CHOICE_COLOR if waits_for_choice else _STATUS_COLORS.get(status, "#a09888")
         self._choice_row.setVisible(waits_for_choice)
-        self._video_btn.setVisible(status == "pending" and self._is_deezer_song and not waits_for_choice)
+        self._video_btn.setVisible(status in ("pending", "failed", "cancelled") and self._is_deezer_song
+                                   and not waits_for_choice)
         self._status_dot.setStyleSheet(
             f"font-size: {12 if waits_for_choice else 8}px; color: {color}; background: transparent;"
         )

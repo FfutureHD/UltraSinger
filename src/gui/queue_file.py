@@ -39,7 +39,7 @@ from .config import (
     _DEFAULTS, _INVALID, LIMIT_SETTINGS, _back_up_file, _fit_type, _is_secret_key, config_dir, is_limit,
 )
 from .cookie_file import _replace
-from .models import QueueItem, SongAudio
+from .models import QueueItem, SongAudio, is_web_address
 
 logger = logging.getLogger(__name__)
 
@@ -252,6 +252,8 @@ def _audio(stored, where: str, problems: list[str]) -> SongAudio | None:
         return None
     source_type, source = stored.get("source_type"), stored.get("source")
     problem = _source_problem(source_type, source)
+    if not problem and source_type == "url" and not is_web_address(source):
+        problem = "the source is not a web address"
     # (the command line refuses both together with the link that names the song)
     if not problem and (is_streaming_link(source) or source.lower().endswith(".txt")):
         problem = "the source has no audio of its own"

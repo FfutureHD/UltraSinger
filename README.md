@@ -106,7 +106,7 @@ full settings panel, and real-time conversion log. The install scripts set up ev
 it needs; start it with `run_gui_on_windows.bat`, `run_gui_on_linux.sh` or `run_gui_on_mac.command`.
 Its dependencies, the desktop shortcut, the features and the full-quality video downloads
 (PO token) are described in [Run the GUI](docs/gui.md#️-run-gui).
-The GUI also takes a Deezer **playlist or album** link, in the **Add link** field under the queue or dropped on it: each track becomes a song of the queue, converted as its track link (the command line converts one song, a track link). When no video surely is the recording of a track, the song waits until you choose one: **Choose…** shows the videos that come closest, or takes a file or a link of your own ([details](docs/gui.md#the-video-of-a-deezer-song)).
+The GUI also takes a Deezer **playlist or album** link, in the **Add link** field under the queue or dropped on it: each track becomes a song of the queue, converted as its track link (the command line converts one song, a track link). When no video is certain to be the recording of a track, the song waits until you choose one: **Choose…** shows the videos that come closest, or takes a file or a link of your own ([details](docs/gui.md#the-video-of-a-deezer-song)).
 
 > **Note:** The GUI is a native desktop application (Qt). It requires a display and cannot run inside a Docker container. Use the [CLI](#run-cli) for containerized workflows.
 

@@ -65,10 +65,12 @@ class QueueManager(QObject):
         self._download_worker = None  # MediaDownloadWorker | None
         # Item, merged config and target path of the running pre-download
         self._predownload: tuple[QueueItem, dict, str] | None = None
-        # Of the running song: whether its video has been downloaded, and whether its
-        # search (of the conversion) found no sure one
-        self._video_there = False
+        # Of the running song: what became of its video ("", "there", "failed"), whether the
+        # search of its conversion found no sure one, and whether it was cancelled (its end
+        # may be under way already)
+        self._video_state = ""
         self._none_matched = False
+        self._cancel_asked = False
 
         self._runner.line_output.connect(self.line_output.emit)
         self._runner.line_output.connect(self._parse_output_line)
@@ -163,10 +165,12 @@ class QueueManager(QObject):
         return None
 
     def set_audio(self, item_id: str, audio: SongAudio) -> bool:
-        """Give a waiting Deezer song its video or file. Returns whether it has it."""
+        """Give a Deezer song its video or file; a failed or cancelled one waits again
+        with it. Returns whether the song has it (not once its conversion started)."""
         for item in self._items:
-            if item.id == item_id and item.status == "pending" and item.named_by_link:
+            if item.id == item_id and item.named_by_link and item.status in ("pending", "failed", "cancelled"):
                 item.audio, item.no_sure_video = audio, False
+                self.retry_item(item.id)
                 self.item_audio_changed.emit(item.id)
                 return True
         return False
@@ -248,6 +252,7 @@ class QueueManager(QObject):
 
         A cancelled pre-download ends the item in _on_predownload_finished.
         """
+        self._cancel_asked = True
         if self._download_worker is not None:
             self._download_worker.cancel()
         if self._current_item and self._runner.is_running:
@@ -306,7 +311,7 @@ class QueueManager(QObject):
         # retry/restart paths don't carry stale flags (reference_recovered,
         # initial_language, etc.) into the new run.
         next_item.result_info = {}
-        self._video_there = self._none_matched = False
+        self._video_state, self._none_matched, self._cancel_asked = "", False, False
 
         self.item_status_changed.emit(next_item.id, "running")
 
@@ -390,7 +395,7 @@ class QueueManager(QObject):
         # Interceptor stream path for URL items (fallback when no provider
         # and no PO token)
         # A link of a streaming service names no video of the browser: it is
-        # resolved by the CLI (N6a), so there is nothing to intercept. One whose
+        # resolved by the CLI, so there is nothing to intercept. One whose
         # video is known takes the stream when the user has played that video
         if (
             next_item.audio_type == "url"
@@ -534,7 +539,7 @@ class QueueManager(QObject):
             self.line_output.emit(
                 "[Queue] Using browser-intercepted audio (yt-dlp bypassed)"
             )
-            self._video_there = True
+            self._video_state = "there"
             # Run UltraSinger with the local audio file as input, but pass
             # the original video URL so metadata (title, artist)
             # can still be fetched via yt-dlp extract_info(download=False).
@@ -603,12 +608,14 @@ class QueueManager(QObject):
             info["other_length"] = m.group(1)
             return
 
-        # How far the download of a Deezer song's video got (see _on_item_finished)
+        # What became of the video of a Deezer song (see _waits_again). It fails when yt-dlp
+        # looks it up (its error names the site, "ERROR: [youtube] ...") or downloads it
         if "Downloading from the video platform" in clean:
-            self._video_there = True
+            self._video_state = "there"
             return
-        if "folder of the failed download" in clean:
-            self._video_there = False
+        if ("folder of the failed download" in clean
+                or self._video_state != "there" and re.match(r"(ERROR: )+\[\w+", clean)):
+            self._video_state = "failed"
             return
         if NO_SURE_VIDEO in clean:
             self._none_matched = True
@@ -746,12 +753,12 @@ class QueueManager(QObject):
         and return whether it does: one whose search found no sure video waits for the
         user to choose; one whose video, found earlier, cannot be downloaded (any more)
         is converted with its link, which takes the next sure video."""
-        if not item.named_by_link:
+        if not item.named_by_link or self._cancel_asked:
             return False
         if item.audio is None and self._none_matched:
             item.no_sure_video = True
             line = "no sure video was found - it waits until you choose one (Choose... at the song)"
-        elif item.audio is not None and not item.audio.chosen and not self._video_there:
+        elif item.audio is not None and not item.audio.chosen and self._video_state == "failed":
             item.audio = None
             line = "the video found for it cannot be downloaded - another one is searched"
         else:

@@ -75,8 +75,15 @@ OTHER_LENGTH_S = 10.0
 _MAX_CANDIDATES = 6
 # Videos that are shown to the user who chooses one
 _MAX_SHOWN = 8
-# In the platform's message when it takes this computer for a bot: it then refuses every video
-_BOT_CHECK = "not a bot"
+# In the platform's messages when it refuses this computer, whatever the video: the bot
+# check and the limit of requests
+_REFUSED = re.compile(r"not a bot|rate.?limit|HTTP Error 429", re.IGNORECASE)
+# In the messages of a request without an answer (yt-dlp names the cause of such an error)
+_NO_ANSWER = re.compile(r"try again later|caused by|HTTP Error|timed out|unable to download", re.IGNORECASE)
+# In the messages about the video itself, which cannot be downloaded either
+_VIDEO_BLOCKED = re.compile(
+    r"unavailable|not available|private|removed|deleted|terminated|members|your age|age.restricted|inappropriate"
+    r"|your country|copyright|premiere|live event", re.IGNORECASE)
 # The error of a track without a matching video (the GUI then lets the user choose one)
 NO_SURE_VIDEO = "no video on YouTube Music or YouTube matches"
 # YouTube Music's search filter "Songs"
@@ -366,7 +373,7 @@ def _list_candidates(search: str, cookiefile: str | None, po_token: str | None,
                      problems: list[str] | None = None) -> list[dict]:
     """The videos of a search, listed flat (no request for each): their id, URL
     and title, and the channel and the length where the search knows them (YouTube's
-    does, YouTube Music's does not). Why a search failed is added to ``problems``."""
+    does, YouTube Music's does not). Why the search failed is added to ``problems``."""
     options = _apply_po_token({"cookiefile": cookiefile, "logger": _FilteredLogger(),
                                "extract_flat": True, "skip_download": True}, po_token)
     try:
@@ -386,9 +393,16 @@ def _first_line(error: Exception) -> str:
     return str(error).splitlines()[0] if str(error) else repr(error)
 
 
-def _bot_check(problems: list[str]) -> str:
-    """The problem that is the platform's bot check, or ""."""
-    return next((problem for problem in problems if _BOT_CHECK in problem), "")
+def _refusal(problems: list[str]) -> str:
+    """The problem that is the platform's refusal of this computer, or ""."""
+    return next((problem for problem in problems if _REFUSED.search(problem)), "")
+
+
+def _is_blocked(error: Exception) -> bool:
+    """Whether the error is about the video (private, blocked in the country, ...).
+    Any other one leaves it open whether it is the recording of the track."""
+    text = str(error)
+    return not (_REFUSED.search(text) or _NO_ANSWER.search(text)) and _VIDEO_BLOCKED.search(text) is not None
 
 
 def _same_title(track: DeezerTrack, info: dict) -> bool:
@@ -461,10 +475,10 @@ def _searched_videos(track: DeezerTrack, cookiefile: str | None, po_token: str |
             try:
                 info = get_video_info(url, cookiefile, po_token)
             except yt_dlp.utils.YoutubeDLError as error:
-                if problems is not None and _BOT_CHECK in str(error):
+                if problems is not None and not _is_blocked(error):
                     problems.append(_first_line(error))
                     yield VideoCandidate(url, entry)
-                continue  # (any other video that cannot be looked at cannot be downloaded either)
+                continue
             yield VideoCandidate(url, info, video_matches(track, info))
 
 
@@ -475,8 +489,8 @@ def matching_videos(track: DeezerTrack, cookiefile: str | None = None, po_token:
     searches list the candidates flat; only a candidate whose listed title
     matches (and, where listed, whose length fits) is extracted in full, up to
     ``_MAX_CANDIDATES`` for each search, and the next search is made only when
-    the caller asks for more. Why a search failed, and the platform's bot check,
-    are added to ``problems``."""
+    the caller asks for more. Why a search failed or a video could not be looked
+    at is added to ``problems``: there may be a matching video all the same."""
     for candidate in _searched_videos(track, cookiefile, po_token, problems):
         if candidate.sure:
             yield candidate.url, candidate.info
@@ -492,8 +506,8 @@ class VideoSearch:
     videos: list[VideoCandidate] = field(default_factory=list)
     # Why the search could not tell whether there is a sure one ("" when it could)
     problem: str = ""
-    # The problem is the platform's bot check: the next search would end the same way
-    bot_check: bool = False
+    # The problem is that the platform refuses this computer: the next search would end the same way
+    refused: bool = False
     # Whether every search was made (not ended at the first sure video)
     complete: bool = False
 
@@ -516,27 +530,26 @@ def find_videos(track: DeezerTrack, *, all_videos: bool = False,
     """Searches the video of the track as ``matching_videos`` does, and keeps those
     that are not sure, for the user to choose from. It ends at the first sure one
     (``all_videos``: only when all searches are through), when it is ``cancelled``,
-    and at the platform's bot check (with ``all_videos`` it goes on with what the
-    searches list, without looking at a video in full)."""
+    and when the platform refuses this computer (with ``all_videos`` it goes on with
+    what the searches list, without looking at a video in full)."""
     search = VideoSearch(track)
     problems: list[str] = []
     found: dict[str, VideoCandidate] = {}
-    for video in _searched_videos(track, None, None, problems, look=lambda: not _bot_check(problems)):
+    for video in _searched_videos(track, None, None, problems, look=lambda: not _refusal(problems)):
         key = video.info.get("id") or video.url
         # (a video that was looked at stays; of the others the one whose length is listed)
         if key not in found or video.sure or not found[key].info.get("duration"):
             found[key] = video
         if video.sure and search.sure is None:
             search.sure = video
-        if cancelled() or not all_videos and (search.sure or _bot_check(problems)):
+        if cancelled() or not all_videos and (search.sure or _refusal(problems)):
             break
     else:
         search.complete = True
     search.videos = _closest_first(track, list(found.values()))
     if search.sure is None:
-        search.bot_check = bool(_bot_check(problems))
-        # (one search that failed does not matter when another one listed videos)
-        search.problem = _bot_check(problems) or (problems[0] if problems and not found else "")
+        search.refused = bool(_refusal(problems))
+        search.problem = _refusal(problems) or next(iter(problems), "")
     return search
 
 
@@ -592,11 +605,12 @@ def download_from_streaming_link(link: str, output_folder_path: str, cookiefile:
     Raises:
         InputError: for a link that is no track's, a track Deezer does not know,
             a track without a matching video (the audio can be given as a local
-            file or another video, with the link as --streaming_url), and a
-            platform that cannot be searched."""
+            file or another video, with the link as --streaming_url), one whose
+            video cannot be downloaded, and a platform that cannot be searched."""
     track = track_of_link(link)
     song = song_of_track(track, given)
     problems: list[str] = []
+    failed = ""
     for url, info in matching_videos(track, cookiefile, po_token, problems):
         print(f"{ULTRASINGER_HEAD} Audio from the video {blue_highlighted(url)}")
         try:
@@ -606,13 +620,15 @@ def download_from_streaming_link(link: str, output_folder_path: str, cookiefile:
         except Exception as error:  # noqa: BLE001 - the failed song folder is removed; another video may work
             print(f"{ULTRASINGER_HEAD} {gold_highlighted('Warning:')} the video cannot be downloaded "
                   f"({_first_line(error)}) - the next one is tried")
-            if _BOT_CHECK in str(error):
-                problems.append(_first_line(error))
+            failed = failed or _first_line(error)
     name = f"{track.artist} - {track.title_short} ({track.duration:.0f} s)"
     own_audio = ("give the audio as a local file or a video link of your own (-i) and this link with "
                  "--streaming_url, which takes the name and the cover from it")
-    if _bot_check(problems) or len(problems) >= len(_search_urls(track)):
-        # (not searched is not the same as not found: see NO_SURE_VIDEO)
-        raise InputError(f"{ULTRASINGER_HEAD} the videos for {name} cannot be searched or downloaded now "
-                         f"({_bot_check(problems) or problems[0]}): try again later, or {own_audio}")
+    # (not downloaded and not searched are not the same as not found: see NO_SURE_VIDEO)
+    if failed:
+        raise InputError(f"{ULTRASINGER_HEAD} the video that matches {name} cannot be downloaded ({failed}): "
+                         f"try again later, or {own_audio}")
+    if problems:
+        raise InputError(f"{ULTRASINGER_HEAD} the videos for {name} cannot be searched now "
+                         f"({_refusal(problems) or problems[0]}): try again later, or {own_audio}")
     raise InputError(f"{ULTRASINGER_HEAD} {NO_SURE_VIDEO} {name}: {own_audio} (in the GUI: Choose... at the song)")

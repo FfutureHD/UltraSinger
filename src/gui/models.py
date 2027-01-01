@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import uuid
 from dataclasses import dataclass, field
 from urllib.parse import parse_qs, urlparse
@@ -52,6 +53,15 @@ class LLMProvider:
         )
 
 
+def is_web_address(text: str) -> bool:
+    """Whether the text is a link that names a host (not "https://[link](https://...)")."""
+    try:
+        address = urlparse(text)
+        return address.scheme.lower() in ("http", "https") and bool(address.hostname) and not re.search(r"\s", text)
+    except ValueError:
+        return False
+
+
 @dataclass
 class SongAudio:
     """Where the audio of a song that is a Deezer link comes from: the video that
@@ -66,10 +76,19 @@ class SongAudio:
 
     @property
     def video_id(self) -> str:
-        """The ID of the video ("" for a file and a link without one)."""
-        if self.source_type != "url":
+        """The ID of the video on YouTube ("" for a file and the link of another site)."""
+        if self.source_type != "url" or not is_web_address(self.source):
             return ""
-        return parse_qs(urlparse(self.source).query).get("v", [""])[0]
+        address = urlparse(self.source)
+        host = (address.hostname or "").removeprefix("www.")
+        if host == "youtu.be":
+            video_id = address.path.strip("/")
+        elif host in ("youtube.com", "m.youtube.com", "music.youtube.com"):
+            video_id = parse_qs(address.query).get("v", [""])[0]
+        else:
+            return ""
+        # (it becomes part of a file name: the download of a browser stream)
+        return video_id if re.fullmatch(r"[A-Za-z0-9_-]{1,64}", video_id) else ""
 
 
 @dataclass
@@ -86,10 +105,6 @@ class QueueItem:
     exit_code: int | None = None
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:8])
     result_info: dict = field(default_factory=dict)
-    # Of a song that is a Deezer link (see video_search):
-    audio: SongAudio | None = None  # None: not searched yet, or no sure video
-    no_sure_video: bool = False  # searched without a sure match: the user chooses
-    search: VideoSearch | None = None  # what the search found, to choose from (not saved)
     # result_info keys (populated during/after conversion):
     #   language: str          — detected language code (e.g. "en", "de")
     #   lyrics_source: str     — "synced" | "plain" | "other version" | "transcribed"
@@ -99,6 +114,10 @@ class QueueItem:
     #   failure_lines: list    — one "step: error -> used instead" line each
     #   other_length: str      — that the audio is much longer or shorter than the Deezer track of the song
     #   output_folder: str     — path to the song output folder
+    # Of a song that is a Deezer link (see video_search):
+    audio: SongAudio | None = None  # None: not searched yet, or no sure video
+    no_sure_video: bool = False  # searched without a sure match: the user chooses
+    search: VideoSearch | None = None  # what the search found, to choose from (not saved)
 
     @property
     def keeps_chart_name(self) -> bool:
@@ -125,7 +144,7 @@ class QueueItem:
 
     @property
     def audio_type(self) -> str:
-        """"url" or "file", see ``audio_source``."""
+        """The type of ``audio_source``, as ``input_type``."""
         return self.audio.source_type if self.audio is not None else self.input_type
 
     @property

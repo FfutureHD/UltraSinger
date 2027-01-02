@@ -143,9 +143,10 @@ class QueueManager(QObject):
         if items:
             logger.info("Queue: added %d item(s) from a queue file", len(items))
 
-    def clone_item(self, item_id: str) -> QueueItem | None:
+    def clone_item(self, item_id: str, audio: SongAudio | None = None) -> QueueItem | None:
         """Clone a pending or finished item — a new waiting one with the same
-        per-song settings (of a finished one nothing of its run)."""
+        per-song settings (of a finished one nothing of its run). A Deezer song
+        can get another video or file (``audio``) in place of the one it has."""
         for item in self._items:
             if item.id == item_id and item.status in ("pending", "done"):
                 clone = QueueItem(
@@ -154,8 +155,8 @@ class QueueManager(QObject):
                     title=item.title,
                     video_id=item.video_id,
                     settings_overrides=copy.deepcopy(item.settings_overrides),
-                    audio=copy.copy(item.audio),
-                    no_sure_video=item.no_sure_video,
+                    audio=copy.copy(audio or item.audio),
+                    no_sure_video=item.no_sure_video and audio is None,
                     search=item.search,
                 )
                 self._items.append(clone)
@@ -166,7 +167,8 @@ class QueueManager(QObject):
 
     def set_audio(self, item_id: str, audio: SongAudio) -> bool:
         """Give a Deezer song its video or file; a failed or cancelled one waits again
-        with it. Returns whether the song has it (not once its conversion started)."""
+        with it. Returns whether the song has it (not once its conversion started; a
+        finished one is cloned with it, see ``clone_item``)."""
         for item in self._items:
             if item.id == item_id and item.named_by_link and item.status in ("pending", "failed", "cancelled"):
                 item.audio, item.no_sure_video = audio, False
@@ -606,6 +608,12 @@ class QueueManager(QObject):
         m = re.match(r"\[UltraSinger\] Warning: (the audio is \d+ s \w+ than the Deezer track .+)$", clean)
         if m:
             info["other_length"] = m.group(1)
+            return
+
+        # The video that the conversion of a Deezer song takes (the next one when it fails)
+        m = re.match(r"\[UltraSinger\] Audio from the video (\S+)$", clean)
+        if m:
+            info["video"] = m.group(1)
             return
 
         # What became of the video of a Deezer song (see _waits_again): gone when yt-dlp

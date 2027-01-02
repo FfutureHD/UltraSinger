@@ -3,6 +3,7 @@ song and in the queue file, chosen by the user in a window when none is sure, an
 given to the conversion as its input, with the link that names the song. No test
 goes online; the songs are invented."""
 
+import copy
 import json
 import os
 import time
@@ -321,6 +322,36 @@ class TestTheSong:
         assert clone.audio == CHOSEN and clone.audio is not item.audio and clone.search is UNSURE
         manager.set_no_sure_video(item.id)
         assert manager.clone_item(item.id).needs_choice
+        # Another one for the clone only
+        clone = manager.clone_item(item.id, FOUND)
+        assert clone.audio == FOUND and not clone.no_sure_video and item.needs_choice
+
+    def test_the_video_that_its_conversion_found(self):
+        manager, [item] = _manager(LINK)
+        manager.start_all()
+        for line in ("Audio from the video https://video.invalid/gone", "Downloading from the video platform",
+                     "Warning: the video cannot be downloaded (gone) - the next one is tried",
+                     "Audio from the video \x1b[34mhttps://video.invalid/x\x1b[0m",
+                     "Downloading from the video platform"):
+            manager._parse_output_line(f"\x1b[35m[UltraSinger]\x1b[0m {line}")
+        assert item.taken_audio is None  # (it may still fail)
+        manager._on_item_finished(0)
+        assert item.status == "done" and item.audio is None
+        assert item.taken_audio == SongAudio("https://video.invalid/x", "url")
+        # A song that is queued again is searched again, as one of which nothing is known
+        assert manager.clone_item(item.id).taken_audio is None
+
+    def test_a_failed_song_keeps_no_video_of_its_conversion(self):
+        manager, [item] = _manager(LINK)
+        manager.start_all()
+        manager._parse_output_line("[UltraSinger] Audio from the video https://video.invalid/x")
+        manager._on_item_finished(1)
+        assert item.status == "failed" and item.taken_audio is None
+
+    def test_one_video_has_several_addresses(self):
+        assert FOUND.is_same(replace(FOUND, source="https://youtu.be/sure", title="")) and not FOUND.is_same(CHOSEN)
+        own = SongAudio("/music/own.flac", "file")
+        assert own.is_same(replace(own, chosen=True)) and not own.is_same(replace(own, source="/music/other.flac"))
 
     @pytest.mark.parametrize("source, source_type, video_id", [
         ("https://music.youtube.com/watch?v=abc&list=x", "url", "abc"),
@@ -655,18 +686,33 @@ class TestTheRow:
     @pytest.mark.parametrize("item", [QueueItem("/music/a.mp3", "file", "A"),
                                       QueueItem("https://video.invalid/x", "url", "B")])
     def test_no_other_song(self, item):
-        _, row = self._row(item)
-        assert row._video_btn.isHidden() and row._choice_row.isHidden()
+        queue, row = self._row(item)
+        for status in ("pending", "done"):
+            queue.update_status(item.id, status)
+            assert row._video_btn.isHidden() and row._choice_row.isHidden()
 
     @pytest.mark.parametrize("status, choice, button", [
         ("pending", True, False), ("cancelled", False, True), ("failed", False, True), ("running", False, False),
-        ("done", False, False)])
-    def test_only_until_it_is_converted(self, status, choice, button):
+        ("done", False, True)])
+    def test_not_while_it_is_converted(self, status, choice, button):
         item = QueueItem(LINK, "url", "Song", no_sure_video=True)
         queue, row = self._row(item)
         queue.update_status(item.id, status)
         assert (not row._choice_row.isHidden(), not row._video_btn.isHidden()) == (choice, button)
-        assert row._video_btn.toolTip().startswith("No video is sure")
+        assert row._video_btn.toolTip().startswith("Converted; which" if status == "done" else "No video is sure")
+
+    @pytest.mark.parametrize("audio, info, text", [
+        (FOUND, {}, "Converted from the video: Slow Harbour \u00B7 The Lanterns\n"),
+        (SongAudio("/music/own.flac", "file", "own.flac", chosen=True), {}, "Converted from your file: own.flac\n"),
+        (None, {"video": "https://video.invalid/x"}, "Converted from the video: https://video.invalid/x\n"),
+        (None, {}, "Converted; which video it was converted from is not known.\n")])
+    def test_a_finished_song_names_what_it_was_converted_from(self, audio, info, text):
+        item = QueueItem(LINK, "url", "Song", audio=audio)
+        queue, row = self._row(item)
+        item.status, item.result_info = "done", info
+        queue.update_status(item.id, "done")
+        assert row._video_btn.toolTip() == (
+            text + "Click to see the videos of this song, and to convert it once more from another one.")
 
 
 def _buttons(dialog, text):
@@ -725,6 +771,29 @@ class TestTheWindow:
         _app.processEvents()
         assert len(_buttons(dialog, "Take this one")) == 2
         assert sum("needs an account" in text for text in self._texts(dialog)) == 1
+
+    def test_the_one_it_has_is_listed_once_under_another_address(self):
+        item = QueueItem(LINK, "url", "Song", search=UNSURE, audio=SongAudio("https://youtu.be/b", "url", chosen=True))
+        dialog = self._dialog(item)
+        assert len(_buttons(dialog, "Watch")) == 2
+        [taken] = _buttons(dialog, "Taken")
+        assert taken.toolTip() == "The song is converted from this one"
+
+    def test_a_finished_song_says_that_another_video_adds_it_once_more(self):
+        item = QueueItem(LINK, "url", "Song", status="done", search=UNSURE,
+                         result_info={"video": "https://www.youtube.com/watch?v=a"})
+        dialog = self._dialog(item)
+        [taken], [other] = _buttons(dialog, "Taken"), _buttons(dialog, "Take this one")
+        assert not taken.isEnabled() and taken.toolTip() == "The song was converted from this one"
+        assert other.toolTip().startswith("Adds the song to the queue once more")
+        for options, text in (({}, "keeps its name and cover"), ({"searching": True}, "Searching for videos"),
+                              ({"problem": "no network"}, "no network")):
+            dialog.show_song(item, 0, options.get("searching", False), options.get("problem", ""))
+            assert dialog._note.text().startswith("This song is converted. Another video adds it to the queue")
+            assert text in dialog._note.text()
+        item.search, item.result_info = None, {}
+        dialog.show_song(item, 0, False)
+        assert dialog._note.text().startswith("This song is converted.") and "No video comes" in dialog._note.text()
 
     def test_it_says_that_no_video_is_sure(self):
         """(one that was not looked at in full may have the title, the artist and the length)"""
@@ -900,6 +969,72 @@ class TestTheMainWindow:
         window._on_choose_video(first.id)
         _buttons(window._video_dialog, "Take this one")[0].click()
         assert first.status == "pending" and first.audio == CHOSEN and second.needs_choice
+
+    def _finished(self, window):
+        """The first of two songs, converted from the video that was found for it; the second needs a choice."""
+        first, second = self._songs(window, False, True)
+        first.settings_overrides = {"language": "fr"}
+        window._queue_mgr.start_all()
+        window._queue_mgr._parse_output_line("[UltraSinger] Creating UltraStar file /songs/Song 1/Song 1.txt")
+        window._queue_mgr._on_item_finished(0)
+        assert first.status == "done" and not window._queue_mgr.is_running
+        return first, second
+
+    def test_a_finished_song_is_added_once_more_with_another_video(self, window, monkeypatch):
+        first, second = self._finished(window)
+        window._queue_mgr.remove_item(second.id)
+        settings, before = MagicMock(), copy.deepcopy(first)
+        monkeypatch.setattr(main_window, "PerSongSettingsDialog", settings)
+        row = window._sidebar.queue_list._item_widgets[first.id]
+        assert not row._video_btn.isHidden() and row._video_btn.toolTip().startswith("Converted from the video")
+        row._video_btn.click()
+        dialog = window._video_dialog
+        assert dialog.item_id == first.id and dialog.isVisible() and dialog._next.isHidden()
+        assert window._queue_mgr.items == [first] and first == before  # (looking changes nothing)
+        window._update_queue_buttons()
+        assert not window._sidebar._start_btn.isEnabled()
+        _buttons(dialog, "Take this one")[0].click()
+        [_, new] = window._queue_mgr.items
+        assert first == before and new.status == "pending" and new.result_info == {} and new.exit_code is None
+        assert (new.input_source, new.audio, new.settings_overrides) == (LINK, CHOSEN, {"language": "fr"})
+        assert not dialog.isVisible() and not settings.called and window._sidebar._start_btn.isEnabled()
+        assert "Added once more: Song 1" in window._queue_tab._log.toPlainText()
+
+    def test_a_finished_song_added_once_more_is_converted_in_the_same_run(self, window):
+        first, second = self._songs(window, False, False)
+        window._queue_mgr.start_all()
+        window._queue_mgr._on_item_finished(0)
+        assert (first.status, second.status) == ("done", "running")
+        window._on_choose_video(first.id)
+        _buttons(window._video_dialog, "Take this one")[0].click()
+        window._queue_mgr._on_item_finished(0)
+        new = window._queue_mgr.items[-1]
+        assert new.status == "running" and _args(window._queue_mgr)[:2] == ["-i", CHOSEN.source]
+        window._queue_mgr._on_item_finished(0)
+
+    def test_the_window_of_a_finished_song_shows_what_its_search_finds(self, window):
+        first, second = self._finished(window)
+        first.search = SURE
+        window._on_choose_video(second.id)  # (from a song without a video, which goes on with the next)
+        window._on_choose_video(first.id)
+        assert window._video_searches.asked == [first.id] and "Searching" in window._video_dialog._note.text()
+        window._video_searches.asked.clear()
+        first.search = UNSURE
+        window._video_searches.searched.emit(first.id, "")
+        assert len(_buttons(window._video_dialog, "Take this one")) == 2
+        window._video_dialog.audio_chosen.emit(first.id, CHOSEN)
+        assert not window._video_dialog.isVisible() and second.needs_choice
+
+    def test_a_file_picked_for_a_waiting_song_that_was_converted_meanwhile_is_told(self, window):
+        """(the window never said that it would be added once more)"""
+        first, second = self._songs(window, False, True)
+        window._on_choose_video(first.id)
+        window._queue_mgr.start_all()
+        window._queue_mgr._on_item_finished(0)
+        window._queue_tab.append_log = MagicMock()
+        window._video_dialog.audio_chosen.emit(first.id, SongAudio("/music/own.flac", "file", "own.flac", chosen=True))
+        assert "own.flac was chosen too late" in window._queue_tab.append_log.call_args.args[0]
+        assert window._queue_mgr.items == [first, second]
 
     def test_a_choice_that_comes_too_late_is_told(self, window):
         first, _second = self._songs(window, False, True)

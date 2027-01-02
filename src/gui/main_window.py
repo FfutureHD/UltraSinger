@@ -738,9 +738,8 @@ class MainWindow(QMainWindow):
         self._show_videos(item)
 
     def _song_to_choose_for(self, item_id: str) -> QueueItem | None:
-        """The song, unless its conversion started or is through."""
-        return next((it for it in self._queue_mgr.items
-                     if it.id == item_id and it.status in ("pending", "failed", "cancelled")), None)
+        """The song, unless it is converted now."""
+        return next((it for it in self._queue_mgr.items if it.id == item_id and it.status != "running"), None)
 
     def _show_videos(self, item: QueueItem, problem: str = ""):
         """Show the videos of a song, and search them when not all are known yet."""
@@ -786,8 +785,16 @@ class MainWindow(QMainWindow):
                         corner.y() - dialog.frameGeometry().height() - 16)
 
     def _on_audio_chosen(self, item_id: str, audio: SongAudio):
-        """Keep the chosen video or file with its song, then go on with the next song."""
-        if not self._queue_mgr.set_audio(item_id, audio):  # (it started while a file was picked)
+        """Keep the chosen video or file with its song, then go on with the next song.
+        A finished song stays as it is: it is added once more, with the video or file."""
+        item = self._song_to_choose_for(item_id)
+        # (not one that waited when the window opened, and was converted while a file was picked)
+        if item is not None and item.status == "done" and self._shown_in_dialog(item_id):
+            self._queue_mgr.clone_item(item_id, audio)
+            self._queue_tab.append_log(
+                f"[Queue] Added once more: {item.title}, to be converted from: {audio.title or audio.source}")
+            self._update_queue_buttons()
+        elif not self._queue_mgr.set_audio(item_id, audio):  # (it started while a file was picked)
             self._queue_tab.append_log(
                 f"[Queue] WARNING: {audio.title or audio.source} was chosen too late: the conversion of its song "
                 f"had started, or the song was removed.")

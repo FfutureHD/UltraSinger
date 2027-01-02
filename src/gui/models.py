@@ -90,6 +90,10 @@ class SongAudio:
         # (it becomes part of a file name: the download of a browser stream)
         return video_id if re.fullmatch(r"[A-Za-z0-9_-]{1,64}", video_id) else ""
 
+    def is_same(self, other: SongAudio) -> bool:
+        """Whether it is the same file or video (one video has several addresses)."""
+        return self.source == other.source or bool(self.video_id) and self.video_id == other.video_id
+
 
 @dataclass
 class QueueItem:
@@ -113,6 +117,7 @@ class QueueItem:
     #   failures: int          — how many steps failed while the conversion went on
     #   failure_lines: list    — one "step: error -> used instead" line each
     #   other_length: str      — that the audio is much longer or shorter than the Deezer track of the song
+    #   video: str             — URL of the video that the conversion of a Deezer link found itself
     #   output_folder: str     — path to the song output folder
     # Of a song that is a Deezer link (see video_search):
     audio: SongAudio | None = None  # None: not searched yet, or no sure video
@@ -135,6 +140,13 @@ class QueueItem:
     def needs_choice(self) -> bool:
         """Whether the song waits for the user to choose its video: it is not converted before."""
         return self.no_sure_video and self.audio is None
+
+    @property
+    def taken_audio(self) -> SongAudio | None:
+        """The video or file that the song has (``audio``); of a finished one, what it was
+        converted from, also when its conversion found the video itself (None: not known)."""
+        found = self.result_info.get("video") if self.status == "done" else None
+        return SongAudio(found, "url") if self.audio is None and found else self.audio
 
     @property
     def audio_source(self) -> str:

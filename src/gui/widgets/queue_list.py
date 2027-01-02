@@ -102,8 +102,8 @@ class QueueItemWidget(QWidget):
         self._title.setMinimumWidth(30)
         layout.addWidget(self._title)
 
-        # Video button (only for items that are a Deezer link, not converted yet): the
-        # video found or chosen for the song
+        # Video button (only for items that are a Deezer link, not while one is converted):
+        # the video found or chosen for the song
         self._video_btn = QPushButton("\U0001F3AC")  # 🎬
         self._video_btn.setFixedSize(22, 22)
         self._video_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -311,29 +311,34 @@ class QueueItemWidget(QWidget):
 
     def set_audio(self, item: QueueItem):
         """Show what is known of the video of a Deezer song (see QueueItem.audio)."""
-        self._is_deezer_song = item.named_by_link
-        self._needs_choice = item.needs_choice
-        audio = item.audio
-        if audio is None and item.no_sure_video:
-            tooltip = "No video is sure to be the recording of this Deezer track.\nClick to choose one."
-        elif audio is None:
-            tooltip = "No video is kept for this song yet.\nClick to see the videos that come close."
-        else:
-            name = " \u00B7 ".join(part for part in (audio.title or audio.source, audio.channel) if part)
-            kind = "file" if audio.source_type == "file" else "video"
-            tooltip = (f"{'Your' if audio.chosen else 'The'} {kind} for this song: {name}\n"
-                       "Click to look at it or to choose another one.")
-        self._video_btn.setToolTip(tooltip)
+        self._item = item
         self.update_status(self._status)
+
+    def _video_tooltip(self) -> str:
+        """What the video button says: the video of the song, and what a click does."""
+        audio = self._item.taken_audio
+        name = kind = ""
+        if audio is not None:
+            name = " \u00B7 ".join(part for part in (audio.title or audio.source, audio.channel) if part)
+            kind = f"{'your' if audio.chosen else 'the'} {'file' if audio.source_type == 'file' else 'video'}"
+        if self._status == "done":
+            return ((f"Converted from {kind}: {name}\n" if audio is not None
+                     else "Converted; which video it was converted from is not known.\n")
+                    + "Click to see the videos of this song, and to convert it once more from another one.")
+        if audio is not None:
+            return f"{kind.capitalize()} for this song: {name}\nClick to look at it or to choose another one."
+        if self._item.no_sure_video:
+            return "No video is sure to be the recording of this Deezer track.\nClick to choose one."
+        return "No video is kept for this song yet.\nClick to see the videos that come close."
 
     def update_status(self, status: str):
         """Update the visual status of this item."""
         self._status = status
-        waits_for_choice = status == "pending" and self._needs_choice
+        waits_for_choice = status == "pending" and self._item.needs_choice
         color = _CHOICE_COLOR if waits_for_choice else _STATUS_COLORS.get(status, "#a09888")
         self._choice_row.setVisible(waits_for_choice)
-        self._video_btn.setVisible(status in ("pending", "failed", "cancelled") and self._is_deezer_song
-                                   and not waits_for_choice)
+        self._video_btn.setVisible(self._item.named_by_link and status != "running" and not waits_for_choice)
+        self._video_btn.setToolTip(self._video_tooltip())
         self._status_dot.setStyleSheet(
             f"font-size: {12 if waits_for_choice else 8}px; color: {color}; background: transparent;"
         )

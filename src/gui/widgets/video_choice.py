@@ -150,15 +150,23 @@ class VideoChoiceDialog(QDialog):
         self._heading.setTextFormat(Qt.TextFormat.PlainText)
         found = item.search.to_choose_from(has_account) if item.search is not None else []
         videos = [audio_of_video(video, chosen=True) for video in found]
-        if item.audio is not None and item.audio.source not in [video.source for video in videos]:
-            videos.insert(0, item.audio)
+        taken = item.taken_audio
+        if taken is not None and not any(taken.is_same(video) for video in videos):
+            videos.insert(0, taken)
         self._note.setText(self._note_text(item, bool(videos), searching, problem))
         self._next.setText(f"Next song ({others} more)")
         self._next.setVisible(others > 0)
         self._fill(videos, track_length, {video.url for video in found if video.needs_account})
 
+    @classmethod
+    def _note_text(cls, item: QueueItem, listed: bool, searching: bool, problem: str) -> str:
+        if item.status == "done":
+            return ("This song is converted. Another video adds it to the queue once more; the finished one stays "
+                    f"as it is. {cls._search_text(item, listed, searching, problem)}")
+        return cls._search_text(item, listed, searching, problem)
+
     @staticmethod
-    def _note_text(item: QueueItem, listed: bool, searching: bool, problem: str) -> str:
+    def _search_text(item: QueueItem, listed: bool, searching: bool, problem: str) -> str:
         if searching:
             return "Searching for videos on YouTube Music and YouTube \u2026"
         if problem:
@@ -206,9 +214,14 @@ class VideoChoiceDialog(QDialog):
             layout.addWidget(self._connected(
                 _button("Watch", "ghostButton", "Play it in the browser of the Video tab; this window stays open"),
                 lambda: self.watch_requested.emit(video.source)))
-        taken = self._item is not None and self._item.audio is not None and self._item.audio.source == video.source
-        take = _button("Taken" if taken else "Take this one", "primaryButton",
-                       "The song is converted from this one" if taken else "")
+        audio = self._item.taken_audio if self._item is not None else None
+        taken = audio is not None and audio.is_same(video)
+        done = self._item is not None and self._item.status == "done"
+        if taken:
+            tooltip = f"The song {'was' if done else 'is'} converted from this one"
+        else:
+            tooltip = "Adds the song to the queue once more, to be converted from this one" if done else ""
+        take = _button("Taken" if taken else "Take this one", "primaryButton", tooltip)
         take.setEnabled(not taken)
         layout.addWidget(self._connected(take, lambda: self._take(video)))
         return row

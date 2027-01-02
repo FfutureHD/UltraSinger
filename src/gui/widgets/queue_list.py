@@ -44,6 +44,8 @@ _STATUS_COLORS = {
     "failed": "#ef5350",
     "cancelled": "#605848",
 }
+# A waiting Deezer song whose video the user has to choose
+_CHOICE_COLOR = "#ffa726"
 
 
 class QueueItemWidget(QWidget):
@@ -58,6 +60,7 @@ class QueueItemWidget(QWidget):
     requeue_requested = Signal(str)  # item_id
     retry_requested = Signal(str)  # item_id
     clone_requested = Signal(str)  # item_id
+    choose_requested = Signal(str)  # item_id
 
     def __init__(self, item: QueueItem, parent=None):
         super().__init__(parent)
@@ -98,6 +101,20 @@ class QueueItemWidget(QWidget):
         self._title.setSizePolicy(sp)
         self._title.setMinimumWidth(30)
         layout.addWidget(self._title)
+
+        # Video button (only for items that are a Deezer link, not while one is converted):
+        # the video found or chosen for the song
+        self._video_btn = QPushButton("\U0001F3AC")  # 🎬
+        self._video_btn.setFixedSize(22, 22)
+        self._video_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._video_btn.setStyleSheet(
+            "font-size: 13px; background: transparent; "
+            "border: none; padding: 0px; margin: 0px;"
+        )
+        self._video_btn.clicked.connect(
+            lambda: self.choose_requested.emit(self._item_id)
+        )
+        layout.addWidget(self._video_btn)
 
         # Settings gear button (only for pending items)
         self._gear_btn = QPushButton("\u2699")
@@ -158,6 +175,30 @@ class QueueItemWidget(QWidget):
         layout.addWidget(self._remove_btn)
 
         outer.addWidget(title_row)
+
+        # ── Row 2 of a Deezer song without a sure video: the user chooses ──
+        self._choice_row = QWidget()
+        self._choice_row.setFixedHeight(26)
+        choice_layout = QHBoxLayout(self._choice_row)
+        choice_layout.setContentsMargins(22, 0, 4, 2)
+        choice_layout.setSpacing(4)
+        choice_label = QLabel("No sure video")
+        choice_label.setStyleSheet(f"font-size: 11px; color: {_CHOICE_COLOR}; background: transparent;")
+        choice_label.setToolTip(
+            "No video is sure to be the recording of this Deezer track.\n"
+            "The song is not converted before you choose one."
+        )
+        choice_layout.addWidget(choice_label, 1)
+        self._choose_btn = QPushButton("Choose\u2026")
+        self._choose_btn.setObjectName("ghostButton")
+        self._choose_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._choose_btn.setStyleSheet("font-size: 12px; padding: 2px 8px;")
+        self._choose_btn.setToolTip("Look at the videos that come close, or give a file or a link of your own")
+        self._choose_btn.clicked.connect(
+            lambda: self.choose_requested.emit(self._item_id)
+        )
+        choice_layout.addWidget(self._choose_btn)
+        outer.addWidget(self._choice_row)
 
         # ── Row 2: info line (hidden until completion) ─────────────
         self._info_row = QWidget()
@@ -243,7 +284,8 @@ class QueueItemWidget(QWidget):
 
         outer.addWidget(self._info_row)
 
-        self.update_status(item.status)
+        self._status = item.status
+        self.set_audio(item)
         # An item can arrive with per-song settings (restored, imported or cloned)
         if item.settings_overrides:
             self.set_has_overrides(True)
@@ -267,11 +309,38 @@ class QueueItemWidget(QWidget):
         self._title.set_full_text(title)
         self._update_item_tooltip()
 
+    def set_audio(self, item: QueueItem):
+        """Show what is known of the video of a Deezer song (see QueueItem.audio)."""
+        self._item = item
+        self.update_status(self._status)
+
+    def _video_tooltip(self) -> str:
+        """What the video button says: the video of the song, and what a click does."""
+        audio = self._item.taken_audio
+        name = kind = ""
+        if audio is not None:
+            name = " \u00B7 ".join(part for part in (audio.title or audio.source, audio.channel) if part)
+            kind = f"{'your' if audio.chosen else 'the'} {'file' if audio.source_type == 'file' else 'video'}"
+        if self._status == "done":
+            return ((f"Converted from {kind}: {name}\n" if audio is not None
+                     else "Converted; which video it was converted from is not known.\n")
+                    + "Click to see the videos of this song, and to convert it once more from another one.")
+        if audio is not None:
+            return f"{kind.capitalize()} for this song: {name}\nClick to look at it or to choose another one."
+        if self._item.no_sure_video:
+            return "No video is sure to be the recording of this Deezer track.\nClick to choose one."
+        return "No video is kept for this song yet.\nClick to see the videos that come close."
+
     def update_status(self, status: str):
         """Update the visual status of this item."""
-        color = _STATUS_COLORS.get(status, "#a09888")
+        self._status = status
+        waits_for_choice = status == "pending" and self._item.needs_choice
+        color = _CHOICE_COLOR if waits_for_choice else _STATUS_COLORS.get(status, "#a09888")
+        self._choice_row.setVisible(waits_for_choice)
+        self._video_btn.setVisible(self._item.named_by_link and status != "running" and not waits_for_choice)
+        self._video_btn.setToolTip(self._video_tooltip())
         self._status_dot.setStyleSheet(
-            f"font-size: 8px; color: {color}; background: transparent;"
+            f"font-size: {12 if waits_for_choice else 8}px; color: {color}; background: transparent;"
         )
 
         # Gear only for pending items; completed items show the ℹ button in
@@ -482,6 +551,7 @@ class QueueListWidget(QWidget):
     requeue_requested = Signal(str)  # item_id
     retry_requested = Signal(str)  # item_id
     clone_requested = Signal(str)  # item_id
+    choose_requested = Signal(str)  # item_id
     file_dropped = Signal(str)  # file path
     link_dropped = Signal(str)  # link of a streaming service (text or web address)
 
@@ -539,6 +609,7 @@ class QueueListWidget(QWidget):
         widget.requeue_requested.connect(self.requeue_requested.emit)
         widget.retry_requested.connect(self.retry_requested.emit)
         widget.clone_requested.connect(self.clone_requested.emit)
+        widget.choose_requested.connect(self.choose_requested.emit)
         self._item_widgets[item.id] = widget
 
         # Insert before the stretch
@@ -559,6 +630,12 @@ class QueueListWidget(QWidget):
         widget = self._item_widgets.get(item_id)
         if widget:
             widget.update_status(status)
+
+    def set_audio(self, item: QueueItem):
+        """Show what is known of the video of a Deezer song."""
+        widget = self._item_widgets.get(item.id)
+        if widget:
+            widget.set_audio(item)
 
     def set_has_overrides(self, item_id: str, has_overrides: bool):
         """Update the override indicator for a queue item."""

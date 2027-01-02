@@ -126,13 +126,15 @@ class QueueTab(QWidget):
         self._elapsed_timer.start()
         self._tick_timer.start()
 
-    def on_queue_finished(self, failed_count: int = 0, cancelled: bool = False):
+    def on_queue_finished(self, failed_count: int = 0, cancelled: bool = False, choices: int = 0):
         """Handle batch processing completion.
 
         Args:
             failed_count: Number of items that failed.
             cancelled: Whether the queue was cancelled by the user.
+            choices: Number of songs that still need the user to choose their video.
         """
+        still = f"{choices} song{'s' if choices != 1 else ''} still need{'s' if choices == 1 else ''} a video"
         self._tick_timer.stop()
         self._cancel_btn.setEnabled(False)
 
@@ -147,10 +149,17 @@ class QueueTab(QWidget):
             self._status_icon.setText("\u26A0")
             self._status_icon.setStyleSheet("font-size: 20px;")
             self._status_label.setText(
-                f"Completed with {failed_count} error(s)"
+                f"Completed with {failed_count} error(s)" + (f", {still}" if choices else "")
             )
             self._status_label.setStyleSheet(
                 "font-size: 16px; font-weight: 600; color: #ef5350;"
+            )
+        elif choices:
+            self._status_icon.setText("\U0001F3AC")
+            self._status_icon.setStyleSheet("font-size: 20px;")
+            self._status_label.setText(f"Queue completed, {still}: Choose\u2026 in the queue")
+            self._status_label.setStyleSheet(
+                "font-size: 16px; font-weight: 600; color: #ffa726;"
             )
         else:
             self._status_icon.setText("\u2705")

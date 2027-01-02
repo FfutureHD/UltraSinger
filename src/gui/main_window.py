@@ -26,6 +26,7 @@ from .browser_tab import BrowserTab
 from .config import config_dir, load_config, save_config
 from .cookie_file import remove_cookie_file, remove_stale_copies
 from .link_reader import LinkReader
+from .models import QueueItem, SongAudio
 from .preferences_tab import PreferencesTab
 from .queue_file import (
     keep_unread_queue,
@@ -40,8 +41,10 @@ from .queue_manager import QueueManager
 from .queue_tab import QueueTab
 from .settings_dialog import PerSongSettingsDialog, ReadOnlySettingsDialog
 from .training_dialog import ChartConfidenceTrainingInfo, TrainingWindows
+from .video_search import VideoSearches
 from .widgets.llm_provider_list import shut_down_model_fetches
 from .widgets.sidebar import Sidebar
+from .widgets.video_choice import VideoChoiceDialog
 
 logger = logging.getLogger(__name__)
 
@@ -289,6 +292,15 @@ class MainWindow(QMainWindow):
             self._on_clone_item
         )
 
+        # Wire the videos of the Deezer songs: the window to choose one (the search in
+        # the background starts once the saved queue is back)
+        self._video_dialog: VideoChoiceDialog | None = None
+        # Whether the window goes on with the next song without a sure video
+        self._choosing_on = False
+        self._sidebar.queue_list.choose_requested.connect(self._on_choose_video)
+        self._queue_mgr.item_audio_changed.connect(self._on_item_audio_changed)
+        self._queue_mgr.item_removed.connect(self._on_song_not_waiting)
+
         # Wire Start All / Clear buttons
         self._sidebar.start_all_requested.connect(self._on_start_all)
         self._sidebar.clear_button.clicked.connect(self._on_clear_queue)
@@ -324,7 +336,13 @@ class MainWindow(QMainWindow):
         self._queue_mgr.item_added.connect(self._schedule_queue_save)
         self._queue_mgr.item_removed.connect(self._schedule_queue_save)
         self._queue_mgr.item_status_changed.connect(self._schedule_queue_save)
+        self._queue_mgr.item_audio_changed.connect(self._schedule_queue_save)
         self._restore_queue()
+
+        # Search the videos of the Deezer songs, also of those that came back
+        self._video_searches = VideoSearches(self._queue_mgr, self, has_account=self._conversions_get_cookies)
+        self._video_searches.said.connect(self._queue_tab.append_log)
+        self._video_searches.searched.connect(self._on_videos_searched)
 
         # Wire queue export / import
         self._sidebar.export_queue_requested.connect(self._on_export_queue)
@@ -708,6 +726,105 @@ class MainWindow(QMainWindow):
         self._queue_tab.append_log(f"[Error] {message}")
         self._sidebar.set_active(self._TAB_CONSOLE)
 
+    # ── The video of a Deezer song ─────────────────────────────────────
+
+    def _on_choose_video(self, item_id: str):
+        """Open the window to choose the video of a song ("Choose..." or the video button)."""
+        item = self._song_to_choose_for(item_id)
+        if item is None:
+            return
+        # Opened at a song without a sure video, the window goes on with the next one after a choice
+        self._choosing_on = item.needs_choice
+        self._show_videos(item)
+
+    def _song_to_choose_for(self, item_id: str) -> QueueItem | None:
+        """The song, unless it is converted now."""
+        return next((it for it in self._queue_mgr.items if it.id == item_id and it.status != "running"), None)
+
+    def _show_videos(self, item: QueueItem, problem: str = ""):
+        """Show the videos of a song, and search them when not all are known yet."""
+        if self._video_dialog is None:
+            self._video_dialog = VideoChoiceDialog(self)
+            self._video_dialog.watch_requested.connect(self._on_watch_video)
+            self._video_dialog.audio_chosen.connect(self._on_audio_chosen)
+            self._video_dialog.next_requested.connect(self._on_next_choice)
+        if not problem and (item.search is None or not item.search.complete or item.search.problem):
+            self._video_searches.search_now(item.id)
+        others = sum(1 for it in self._songs_to_choose() if it.id != item.id) if self._choosing_on else 0
+        self._video_dialog.show_song(item, others, self._video_searches.is_searching(item.id), problem,
+                                     has_account=self._conversions_get_cookies())
+        if not self._video_dialog.isVisible():
+            self._video_dialog.show()
+            self._video_dialog.raise_()
+            self._video_dialog.activateWindow()
+
+    def _songs_to_choose(self) -> list[QueueItem]:
+        return [it for it in self._queue_mgr.items if it.status == "pending" and it.needs_choice]
+
+    def _shown_in_dialog(self, item_id: str) -> bool:
+        return (self._video_dialog is not None and self._video_dialog.isVisible()
+                and self._video_dialog.item_id == item_id)
+
+    def _on_videos_searched(self, item_id: str, problem: str):
+        """Show what the search for the song in the window found."""
+        item = self._song_to_choose_for(item_id)
+        if item is not None and self._shown_in_dialog(item_id) and not self._video_searches.is_searching(item_id):
+            self._choosing_on = self._choosing_on or item.needs_choice
+            self._show_videos(item, problem)
+
+    def _on_watch_video(self, url: str):
+        """Play a video in the Video tab; the window stays open, out of its way."""
+        video_id = SongAudio(url, "url").video_id
+        self._browser_tab.navigate(f"https://www.youtube.com/watch?v={video_id}" if video_id else url)
+        self._sidebar.set_active(self._TAB_VIDEO)
+        dialog = self._video_dialog
+        if dialog is not None:
+            # To the lower right corner: the video plays at the top left of its page
+            corner = self.mapToGlobal(self.rect().bottomRight())
+            dialog.move(corner.x() - dialog.frameGeometry().width() - 16,
+                        corner.y() - dialog.frameGeometry().height() - 16)
+
+    def _on_audio_chosen(self, item_id: str, audio: SongAudio):
+        """Keep the chosen video or file with its song, then go on with the next song.
+        A finished song stays as it is: it is added once more, with the video or file."""
+        item = self._song_to_choose_for(item_id)
+        # (not one that waited when the window opened, and was converted while a file was picked)
+        if item is not None and item.status == "done" and self._shown_in_dialog(item_id):
+            self._queue_mgr.clone_item(item_id, audio)
+            self._queue_tab.append_log(
+                f"[Queue] Added once more: {item.title}, to be converted from: {audio.title or audio.source}")
+            self._update_queue_buttons()
+        elif not self._queue_mgr.set_audio(item_id, audio):  # (it started while a file was picked)
+            self._queue_tab.append_log(
+                f"[Queue] WARNING: {audio.title or audio.source} was chosen too late: the conversion of its song "
+                f"had started, or the song was removed.")
+            return
+        logger.info("Audio chosen for a Deezer song: %s", audio.source)
+        self._on_next_choice(item_id)
+
+    def _on_next_choice(self, item_id: str):
+        """Show the next song without a sure video after this one (in queue order, then
+        from the top), or close the window."""
+        ids = [it.id for it in self._queue_mgr.items]
+        start = ids.index(item_id) + 1 if item_id in ids else 0
+        unsure = {it.id: it for it in self._songs_to_choose() if it.id != item_id}
+        following = next((unsure[i] for i in ids[start:] + ids[:start] if i in unsure), None)
+        if following is not None and self._choosing_on:
+            self._show_videos(following)
+        elif self._video_dialog is not None:
+            self._video_dialog.close()
+
+    def _on_item_audio_changed(self, item_id: str):
+        item = next((it for it in self._queue_mgr.items if it.id == item_id), None)
+        if item is not None:
+            self._sidebar.queue_list.set_audio(item)
+        self._update_queue_buttons()
+
+    def _on_song_not_waiting(self, item_id: str):
+        """Close the window of a song that was removed or whose conversion started."""
+        if self._video_dialog is not None and self._shown_in_dialog(item_id):
+            self._video_dialog.close()
+
     def _on_remove_from_queue(self, item_id: str):
         """Remove a pending, failed or cancelled item from the queue."""
         self._queue_mgr.remove_item(item_id)
@@ -805,6 +922,14 @@ class MainWindow(QMainWindow):
 
     def _on_start_all(self):
         """Start processing all pending queue items."""
+        choices = self._queue_mgr.choice_count()
+        if choices and choices == self._queue_mgr.pending_count():
+            self._queue_tab.append_log(
+                f"[Queue] Nothing to convert yet: {choices} song{'s have' if choices != 1 else ' has'} no sure "
+                f"video. Press Choose... at {'each of them' if choices != 1 else 'it'} in the queue first."
+            )
+            self._sidebar.set_active(self._TAB_CONSOLE)
+            return
         if self._queue_mgr.pending_count() == 0:
             self._queue_tab.append_log(
                 "[Error] No items in queue. "
@@ -841,7 +966,7 @@ class MainWindow(QMainWindow):
 
     def _on_queue_finished(self, failed_count: int, cancelled: bool):
         """Handle queue batch completion."""
-        self._queue_tab.on_queue_finished(failed_count, cancelled)
+        self._queue_tab.on_queue_finished(failed_count, cancelled, self._queue_mgr.choice_count())
         self._update_queue_buttons()
         if self._queue_file_busy:
             return  # asked after the export or import (see _holding_update_prompt)
@@ -852,6 +977,8 @@ class MainWindow(QMainWindow):
     def _on_item_status_changed(self, item_id: str, status: str):
         """Update queue buttons when item status changes."""
         self._update_queue_buttons()
+        if status in ("running", "done"):
+            self._on_song_not_waiting(item_id)
 
     def _update_queue_buttons(self):
         """Sync Start All / Clear button states with queue state."""
@@ -1179,6 +1306,13 @@ class MainWindow(QMainWindow):
         self._sidebar.set_active(self._TAB_SETTINGS)
         self._settings_tab.show_signin_switch()
 
+    def _conversions_get_cookies(self) -> bool:
+        """Whether a conversion that starts now gets the browser's cookies (they are
+        exported at Start All, see ``_auto_export_cookies``)."""
+        cookie_path = self._config.get("cookie_file", "")
+        return (self._config.get("allow_platform_signin", False) is True and bool(cookie_path)
+                and (Path(cookie_path).exists() or self._browser_tab.cookie_manager.has_video_cookies))
+
     def _auto_export_cookies(self):
         """Export browser cookies to file if available (only while signing in is allowed)."""
         if self._config.get("allow_platform_signin", False) is not True:
@@ -1277,6 +1411,7 @@ class MainWindow(QMainWindow):
             reader.requestInterruption()
         for reader in list(self._link_readers):
             reader.wait()
+        self._video_searches.shutdown()
 
         # Stop a pending provider start / the server we launched
         self._shutdown_potoken_provider()

@@ -117,6 +117,8 @@ check_untyped_defs = true
 files = [
     "src/gui/link_reader.py",
     "src/gui/song_lookups.py",
+    "src/gui/video_search.py",
+    "src/gui/widgets/video_choice.py",
     "src/modules/Audio/streaming_platform.py",
     "src/modules/duet.py",
     "src/modules/errors.py",

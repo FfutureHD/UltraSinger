@@ -8,6 +8,11 @@ Export Queue and Import Queue use the same format in a file the user picks:
       "title": "Artist - Song Title", "video_id": "...", "status": "pending",
       "settings_overrides": {"language_mode": "manual", "language": "de"}}]}
 
+A song that is a Deezer link can also have "audio", the video found for it or the
+video or file that the user chose ({"source_type": "url", "source": "https://...",
+"title": "...", "channel": "...", "length": 241, "chosen": true}), or
+"no_sure_video": true when the user has to choose one.
+
 Finished songs are left out; a song that was running or was cancelled is
 written as waiting ("pending"), a failed one as "failed". An item is stored by
 its source (the video URL or the local file), never by the temporary file its
@@ -28,11 +33,13 @@ import tempfile
 import time
 from pathlib import Path
 
+from modules.Audio.streaming_platform import is_streaming_link
+
 from .config import (
     _DEFAULTS, _INVALID, LIMIT_SETTINGS, _back_up_file, _fit_type, _is_secret_key, config_dir, is_limit,
 )
 from .cookie_file import _replace
-from .models import QueueItem
+from .models import QueueItem, SongAudio, is_web_address
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +58,9 @@ _MAX_TITLE = 500
 
 # Longer sources are no song (a command line on Windows holds at most this many characters)
 _MAX_SOURCE = 32_767
+
+# Longer videos are none of a song (and infinity is no length)
+_MAX_LENGTH = 24 * 60 * 60
 
 # Settings that apply to all songs: the per-song settings dialog does not show them
 _GLOBAL_ONLY = frozenset({
@@ -209,11 +219,64 @@ def _stored_settings(settings, imported: bool = False, problems: list[str] | Non
     return stored
 
 
+def _source_problem(source_type, source) -> str:
+    """Why a queue file's source of a song cannot be one, or ""."""
+    if source_type not in ("url", "file"):
+        return "unknown source type"
+    if (not isinstance(source, str) or not source.strip() or "\x00" in source
+            or len(source) > _MAX_SOURCE):
+        return "no valid source"
+    if source_type == "url" and not source.lower().startswith(("https://", "http://")):
+        return "the source is not a web address"
+    if source_type == "file" and not Path(source).is_absolute():
+        return "the source is not a full file path"
+    return ""
+
+
+def _stored_audio(audio: SongAudio) -> dict:
+    return {
+        "source_type": audio.source_type,
+        "source": audio.source,
+        "title": audio.title[:_MAX_TITLE],
+        "channel": audio.channel[:_MAX_TITLE],
+        "length": audio.length,
+        "chosen": audio.chosen,
+    }
+
+
+def _audio(stored, where: str, problems: list[str]) -> SongAudio | None:
+    """The video or file of a song that is a Deezer link; None, with a note in
+    ``problems``, for one that cannot be used (the song is then searched again)."""
+    if not isinstance(stored, dict):
+        problems.append(f"{where}: its video ignored (not a video)")
+        return None
+    source_type, source = stored.get("source_type"), stored.get("source")
+    problem = _source_problem(source_type, source)
+    if not problem and source_type == "url" and not is_web_address(source):
+        problem = "the source is not a web address"
+    # (the command line refuses both together with the link that names the song)
+    if not problem and (is_streaming_link(source) or source.lower().endswith(".txt")):
+        problem = "the source has no audio of its own"
+    if problem:
+        problems.append(f"{where}: its video ignored ({problem})")
+        return None
+    title, channel, length = (stored.get(key) for key in ("title", "channel", "length"))
+    return SongAudio(
+        source=source,
+        source_type=source_type,
+        title=title[:_MAX_TITLE] if isinstance(title, str) else "",
+        channel=channel[:_MAX_TITLE] if isinstance(channel, str) else "",
+        length=float(length) if (isinstance(length, (int, float)) and not isinstance(length, bool)
+                                 and 0 <= length < _MAX_LENGTH) else 0.0,
+        chosen=stored.get("chosen") is True,
+    )
+
+
 def _entry(item: QueueItem) -> dict | None:
     """The queue-file entry of ``item``; None for a finished song."""
     if item.status == "done":
         return None
-    return {
+    entry = {
         "input_type": item.input_type,
         "input_source": item.input_source,
         # Cut and checked as on reading, so that reading the file again has nothing to note
@@ -223,6 +286,11 @@ def _entry(item: QueueItem) -> dict | None:
         "status": "failed" if item.status == "failed" else "pending",
         "settings_overrides": _stored_settings(item.settings_overrides),
     }
+    if item.audio is not None:
+        entry["audio"] = _stored_audio(item.audio)
+    elif item.no_sure_video:
+        entry["no_sure_video"] = True
+    return entry
 
 
 def _item(entry, number: int, imported: bool, problems: list[str]) -> QueueItem | None:
@@ -235,18 +303,9 @@ def _item(entry, number: int, imported: bool, problems: list[str]) -> QueueItem 
     where = f"entry {number}" + (f" '{_shortened(title)}'" if title else "")
     input_type = entry.get("input_type")
     source = entry.get("input_source")
-    if input_type not in ("url", "file"):
-        problems.append(f"{where} skipped (unknown source type)")
-        return None
-    if (not isinstance(source, str) or not source.strip() or "\x00" in source
-            or len(source) > _MAX_SOURCE):
-        problems.append(f"{where} skipped (no valid source)")
-        return None
-    if input_type == "url" and not source.lower().startswith(("https://", "http://")):
-        problems.append(f"{where} skipped (the source is not a web address)")
-        return None
-    if input_type == "file" and not Path(source).is_absolute():
-        problems.append(f"{where} skipped (the source is not a full file path)")
+    problem = _source_problem(input_type, source)
+    if problem:
+        problems.append(f"{where} skipped ({problem})")
         return None
     status = entry.get("status", "pending")
     if status == "done":
@@ -263,6 +322,9 @@ def _item(entry, number: int, imported: bool, problems: list[str]) -> QueueItem 
         # It becomes part of a file name (the download of a browser stream)
         problems.append(f"{where}: video ID ignored (not a plain video ID)")
         video_id = ""
+    audio = None
+    if input_type == "url" and is_streaming_link(source) and entry.get("audio") is not None:
+        audio = _audio(entry["audio"], where, problems)
     return QueueItem(
         input_source=source,
         input_type=input_type,
@@ -271,6 +333,8 @@ def _item(entry, number: int, imported: bool, problems: list[str]) -> QueueItem 
         status="failed" if status == "failed" and not imported else "pending",
         video_id=video_id,
         settings_overrides=_stored_settings(entry.get("settings_overrides"), imported, problems, where),
+        audio=audio,
+        no_sure_video=audio is None and is_streaming_link(source) and entry.get("no_sure_video") is True,
     )
 
 
@@ -421,13 +485,15 @@ def without_duplicates(imported: list[QueueItem],
     """The imported songs that do not wait in the queue already, and how many were left out.
 
     A song waits already when an item that has not finished (pending or
-    running) has the same source and the same per-song settings, as far as an
-    imported file can set them: re-importing an export adds nothing twice. A
+    running) has the same source, the same per-song settings, as far as an
+    imported file can set them, and the same video or file when the user chose
+    one: re-importing an export adds nothing twice. A
     song the queue has finished, or that failed or was cancelled, is added again.
     """
     def key(item: QueueItem):
         settings = _stored_settings(item.settings_overrides, imported=True)
-        return (item.input_type, item.input_source, json.dumps(settings, sort_keys=True))
+        chosen = item.audio.source if item.audio is not None and item.audio.chosen else ""
+        return (item.input_type, item.input_source, json.dumps(settings, sort_keys=True), chosen)
 
     waiting = {key(item) for item in queue if item.status in ("pending", "running")}
     added = [item for item in imported if key(item) not in waiting]

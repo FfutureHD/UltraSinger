@@ -25,6 +25,7 @@ def queue_manager():
         mgr._media_interceptor = None
         mgr._download_thread = None
         mgr._download_worker = None
+        mgr._video_state = ""
         # Mock signals
         mgr.item_added = MagicMock()
         mgr.item_removed = MagicMock()

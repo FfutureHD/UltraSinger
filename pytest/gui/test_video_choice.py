@@ -791,7 +791,12 @@ class TestTheWindow:
             dialog.show_song(item, 0, options.get("searching", False), options.get("problem", ""))
             assert dialog._note.text().startswith("This song is converted. Another video adds it to the queue")
             assert text in dialog._note.text()
-        item.search, item.result_info = None, {}
+        # The search for the window still runs: the video that the conversion found is there already
+        item.search = None
+        dialog.show_song(item, 0, True)
+        [taken] = _buttons(dialog, "Taken")
+        assert taken.parent().toolTip() == "https://www.youtube.com/watch?v=a" and not _buttons(dialog, "Take this one")
+        item.result_info = {}
         dialog.show_song(item, 0, False)
         assert dialog._note.text().startswith("This song is converted.") and "No video comes" in dialog._note.text()
 
@@ -868,6 +873,7 @@ class TestTheMainWindow:
         window = main_window.MainWindow({**_DEFAULTS, "cookie_file": ""})
         window._queue_mgr._runner.start = MagicMock()
         yield window
+        window._queue_mgr._running = False  # (after a failed test: the window would ask before it closes)
         window.close()
         window._video_searches.shutdown.assert_called_once()
 
@@ -999,6 +1005,16 @@ class TestTheMainWindow:
         assert (new.input_source, new.audio, new.settings_overrides) == (LINK, CHOSEN, {"language": "fr"})
         assert not dialog.isVisible() and not settings.called and window._sidebar._start_btn.isEnabled()
         assert "Added once more: Song 1" in window._queue_tab._log.toPlainText()
+
+    def test_a_finished_song_is_added_once_more_with_an_own_file(self, window, monkeypatch):
+        first, second = self._finished(window)
+        window._on_choose_video(first.id)
+        monkeypatch.setattr("src.gui.widgets.video_choice.QFileDialog.getOpenFileName",
+                            lambda *_a: ("/music/own.flac", ""))
+        _buttons(window._video_dialog, "Own file\u2026")[0].click()
+        [_, _, new] = window._queue_mgr.items
+        assert new.audio == SongAudio("/music/own.flac", "file", "own.flac", chosen=True) and new.status == "pending"
+        assert (first.status, first.audio) == ("done", FOUND) and second.needs_choice
 
     def test_a_finished_song_added_once_more_is_converted_in_the_same_run(self, window):
         first, second = self._songs(window, False, False)
